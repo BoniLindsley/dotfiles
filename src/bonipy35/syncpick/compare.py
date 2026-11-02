@@ -4,8 +4,10 @@
 # Standard libraries.
 import datetime
 import enum
+import os
 import re
 import sys
+import tempfile
 import typing
 
 from typing import Dict, List, Union
@@ -16,6 +18,7 @@ from .runner import RcloneError, argument_parser, runner_from_arguments
 
 _LIST = "operations/list"
 _CHECK = "operations/check"
+_COMMAND = "core/command"
 
 # RFC 3339 as rclone writes it, with up to nanoseconds.
 _TIME = re.compile(
@@ -57,15 +60,20 @@ def compare(daemon: Daemon, left: str, right: str) -> List[Entry]:
     Returns one entry per file, sorted by path.
     A path that does not exist compares as an empty directory.
     Content equality is decided by ``operations/check``,
-    using hashes where both sides support a common one.
+    using hashes where both sides support a common one,
+    or by `crypt_check` where they do not.
+    Otherwise sizes are compared.
     """
     left_files = list_files(daemon, left)
     right_files = list_files(daemon, right)
     result = daemon.call(
         _CHECK, {"srcFs": left, "dstFs": right, "combined": True}
     )
+    lines = _strings(result.get("combined"), path=_CHECK)
+    if result.get("hashType") == "none":
+        lines = crypt_check(daemon, left, right) or lines
     entries = []  # type: List[Entry]
-    for line in _strings(result.get("combined"), path=_CHECK):
+    for line in lines:
         marker, _, name = line.partition(" ")
         try:
             state = State(marker)
@@ -85,6 +93,57 @@ def compare(daemon: Daemon, left: str, right: str) -> List[Entry]:
         )
     entries.sort(key=lambda entry: entry.path)
     return entries
+
+
+def crypt_check(
+    daemon: Daemon, left: str, right: str
+) -> Union[None, List[str]]:
+    """Compare with ``rclone cryptcheck`` if either side is a crypt remote.
+
+    Returns the lines of ``rclone check --combined``, unsorted,
+    or ``None`` if neither side is a crypt remote.
+    """
+    lines = _cryptcheck(daemon, left, right)
+    if lines is None:
+        lines = _cryptcheck(daemon, right, left)
+        if lines is not None:
+            swapped = {"+": "-", "-": "+"}
+            lines = [
+                swapped.get(line[:1], line[:1]) + line[1:] for line in lines
+            ]
+    return lines
+
+
+def _cryptcheck(
+    daemon: Daemon, plain: str, crypt: str
+) -> Union[None, List[str]]:
+    """Run ``rclone cryptcheck``; ``None`` if ``crypt`` is not crypt."""
+    # The daemon is local; a file keeps the report apart from the log.
+    with tempfile.TemporaryDirectory() as directory:
+        combined = os.path.join(directory, "combined")
+        result = daemon.call(
+            _COMMAND,
+            {
+                "command": "cryptcheck",
+                "arg": [plain, crypt, "--combined", combined],
+            },
+        )
+        try:
+            with open(combined, encoding="utf-8", newline="") as file:
+                # Each line ends with a newline.
+                return file.read().split("\n")[:-1]
+        except FileNotFoundError:
+            pass
+    output = result.get("result")
+    if not isinstance(output, str):
+        raise RcError(
+            "Unexpected response: {!r}".format(result),
+            path=_COMMAND,
+            status=200,
+        )
+    if "is not a crypt remote" in output:
+        return None
+    raise RcError(output.strip(), path=_COMMAND, status=200)
 
 
 def list_files(daemon: Daemon, fs: str) -> Dict[str, Side]:

@@ -71,6 +71,10 @@ States are those of `rclone check --combined`:
 `=` same, `*` different, `+` left only, `-` right only, `!` error.
 A missing side shows `-` for its size and time,
 and a location that does not exist compares as empty.
+Contents are compared by hashes the two sides have in common;
+without one, by `rclone cryptcheck` if a side is a crypt remote,
+which reads the other side in full,
+and otherwise by size only.
 The exit status is 0 if all files are the same,
 1 if any differ, and 2 on errors.
 

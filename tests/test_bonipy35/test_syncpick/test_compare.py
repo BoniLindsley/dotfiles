@@ -5,7 +5,9 @@ import datetime
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
+import typing
 
 from typing import Dict, Iterator, List, Tuple, Union
 
@@ -18,6 +20,7 @@ from bonipy35.syncpick.compare import (
     Side,
     State,
     compare,
+    crypt_check,
     format_entry,
     format_side,
     list_files,
@@ -53,6 +56,7 @@ _CHECK = {
     "combined": ["- e/onlyb", "* diff", "+ d/onlya", "= same", "! gone"],
     "differ": ["diff"],
     "error": ["gone"],
+    "hashType": "md5",
     "missingOnDst": ["d/onlya"],
     "missingOnSrc": ["e/onlyb"],
     "status": "4 differences found",
@@ -87,6 +91,44 @@ def missing(path: str) -> RcError:
     return RcError(
         "error in ListJSON: directory not found", path=path, status=404
     )
+
+
+_NOT_CRYPT = (
+    "2026/11/02 21:58:38 NOTICE: Failed to cryptcheck:"
+    " local:plain is not a crypt remote\n"
+)
+
+
+class CryptDaemon(FakeDaemon):
+    """Runs ``cryptcheck`` from reports keyed by its two paths.
+
+    A report is written to the ``--combined`` file;
+    a string is the output of a run that writes none.
+    """
+
+    def __init__(
+        self,
+        responses: Dict[Tuple[str, str], Response],
+        reports: Dict[Tuple[str, str], Union[List[str], str]],
+    ) -> None:
+        super().__init__(responses)
+        self.reports = reports
+
+    def call(
+        self, path: str, parameters: Union[None, Dict[str, object]] = None
+    ) -> Dict[str, object]:
+        if path != "core/command":
+            return super().call(path, parameters)
+        parameters = parameters or {}
+        self.calls.append((path, parameters))
+        plain, crypt, _, combined = typing.cast(List[str], parameters["arg"])
+        report = self.reports[(plain, crypt)]
+        if isinstance(report, str):
+            return {"error": True, "result": report}
+        pathlib.Path(combined).write_text(
+            "".join(line + "\n" for line in report), encoding="utf-8"
+        )
+        return {"error": bool(report), "result": "log\n"}
 
 
 @pytest.fixture(name="daemon")
@@ -166,6 +208,100 @@ class TestCompare:
             compare(daemon, "left", "right:")
         assert str(raised.value) == message
         assert raised.value.path == "operations/check"
+
+
+class TestCompareWithoutHash:
+    def test_uses_crypt_check(self) -> None:
+        daemon = CryptDaemon(
+            {
+                ("operations/list", "left"): {"list": []},
+                ("operations/list", "secret:"): {"list": []},
+                ("operations/check", "left"): {
+                    "combined": ["= file"],
+                    "hashType": "none",
+                },
+            },
+            {("left", "secret:"): ["* file"]},
+        )
+        assert compare(daemon, "left", "secret:") == [
+            Entry(path="file", state=State.DIFFERENT, left=None, right=None)
+        ]
+
+    def test_compares_sizes_without_crypt(self) -> None:
+        daemon = CryptDaemon(
+            {
+                ("operations/list", "left"): {"list": []},
+                ("operations/list", "right:"): {"list": []},
+                ("operations/check", "left"): {
+                    "combined": ["= file"],
+                    "hashType": "none",
+                },
+            },
+            {("left", "right:"): _NOT_CRYPT, ("right:", "left"): _NOT_CRYPT},
+        )
+        assert compare(daemon, "left", "right:") == [
+            Entry(path="file", state=State.SAME, left=None, right=None)
+        ]
+
+
+class TestCryptCheck:
+    def test_crypt_right(self) -> None:
+        daemon = CryptDaemon(
+            {}, {("left", "secret:"): ["+ a", "* b c", "- d", "! e", "= f"]}
+        )
+        assert crypt_check(daemon, "left", "secret:") == [
+            "+ a",
+            "* b c",
+            "- d",
+            "! e",
+            "= f",
+        ]
+        assert len(daemon.calls) == 1
+        path, parameters = daemon.calls[0]
+        assert path == "core/command"
+        assert parameters["command"] == "cryptcheck"
+        arguments = typing.cast(List[str], parameters["arg"])
+        assert arguments[:3] == ["left", "secret:", "--combined"]
+        assert not pathlib.Path(arguments[3]).parent.exists()
+
+    def test_crypt_left_swaps_sides(self) -> None:
+        daemon = CryptDaemon(
+            {},
+            {
+                ("secret:", "right"): _NOT_CRYPT,
+                ("right", "secret:"): ["+ a", "- b", "= c"],
+            },
+        )
+        assert crypt_check(daemon, "secret:", "right") == [
+            "- a",
+            "+ b",
+            "= c",
+        ]
+
+    def test_empty(self) -> None:
+        daemon = CryptDaemon({}, {("left", "secret:"): []})
+        assert crypt_check(daemon, "left", "secret:") == []
+
+    def test_no_crypt(self) -> None:
+        daemon = CryptDaemon(
+            {}, {("left", "right"): _NOT_CRYPT, ("right", "left"): _NOT_CRYPT}
+        )
+        assert crypt_check(daemon, "left", "right") is None
+
+    def test_other_failures_raise(self) -> None:
+        daemon = CryptDaemon(
+            {}, {("left", "secret:"): "Failed to create file system\n"}
+        )
+        with pytest.raises(RcError) as raised:
+            crypt_check(daemon, "left", "secret:")
+        assert str(raised.value) == "Failed to create file system"
+        assert raised.value.path == "core/command"
+
+    def test_unexpected(self) -> None:
+        daemon = FakeDaemon({("core/command", "None"): {"error": True}})
+        with pytest.raises(RcError) as raised:
+            crypt_check(daemon, "left", "secret:")
+        assert str(raised.value) == "Unexpected response: {'error': True}"
 
 
 class TestListFiles:
@@ -297,9 +433,25 @@ class TestParseTime:
 
 
 @pytest.fixture(name="real_daemon")
-def fixture_real_daemon(tmp_path: pathlib.Path) -> Iterator[Daemon]:
+def fixture_real_daemon(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Daemon]:
     config = tmp_path / "rclone.conf"
     config.write_text("")
+    # A crypt remote "secret:" over a local directory, outside the file.
+    monkeypatch.setenv("RCLONE_CONFIG_SECRET_TYPE", "crypt")
+    monkeypatch.setenv(
+        "RCLONE_CONFIG_SECRET_REMOTE", str(tmp_path / "encrypted")
+    )
+    monkeypatch.setenv(
+        "RCLONE_CONFIG_SECRET_PASSWORD",
+        subprocess.run(
+            [typing.cast(str, RCLONE), "obscure", "test"],
+            stdout=subprocess.PIPE,
+            check=True,
+            universal_newlines=True,
+        ).stdout.strip(),
+    )
     with Daemon(Runner(config=config)) as daemon:
         yield daemon
 
@@ -360,6 +512,37 @@ class TestRealCompare:
             (entry.path, entry.state)
             for entry in compare(real_daemon, missing_path, str(left))
         ] == [("file", State.RIGHT_ONLY)]
+
+    def test_crypt(self, real_daemon: Daemon, tmp_path: pathlib.Path) -> None:
+        plain = tmp_path / "plain"
+        mtime_ns = 1792789415123456789
+        write(plain / "same", "s", mtime_ns=mtime_ns)
+        write(plain / "samesize", "a", mtime_ns=mtime_ns)
+        write(plain / "onlycrypt", "c", mtime_ns=mtime_ns)
+        real_daemon.call(
+            "sync/copy", {"srcFs": str(plain), "dstFs": "secret:"}
+        )
+        write(plain / "samesize", "b", mtime_ns=mtime_ns)
+        (plain / "onlycrypt").unlink()
+        write(plain / "onlyplain", "p", mtime_ns=mtime_ns)
+        expected = [
+            ("onlycrypt", State.RIGHT_ONLY),
+            ("onlyplain", State.LEFT_ONLY),
+            ("same", State.SAME),
+            ("samesize", State.DIFFERENT),
+        ]
+        assert [
+            (entry.path, entry.state)
+            for entry in compare(real_daemon, str(plain), "secret:")
+        ] == expected
+        swapped = {
+            State.LEFT_ONLY: State.RIGHT_ONLY,
+            State.RIGHT_ONLY: State.LEFT_ONLY,
+        }
+        assert [
+            (entry.path, entry.state)
+            for entry in compare(real_daemon, "secret:", str(plain))
+        ] == [(path, swapped.get(state, state)) for path, state in expected]
 
     @pytest.mark.skipif(
         not hasattr(os, "geteuid") or os.geteuid() == 0,
