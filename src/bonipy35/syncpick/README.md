@@ -26,6 +26,11 @@ Each file's result shows as it finishes,
 and the comparison refreshes afterwards.
 Stop ends copying within a file or two.
 Nothing is deleted.
+A different file's "diff" button shows a unified diff under the table,
+`+` for lines only on the left and `-` for lines only on the right.
+Binary files, files over 1 MB
+and files differing only in line endings
+are reported instead.
 Press Ctrl+C to stop the server.
 `--port PORT` picks the port instead of any free one.
 
