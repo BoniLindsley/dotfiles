@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Show a comparison as a tree of directories, for any frontend.
 
-The rules match the web page: identical files are shown,
+The rules match the web page, except that frontends choose the states shown:
 directories start expanded only if something below them differs,
 and picking a directory picks every shown file below it.
 """
@@ -81,14 +81,20 @@ def build(entries: Iterable[compare.Entry]) -> Directory:
 class Model:
     """Which entries are shown, expanded and picked.
 
-    Starts with every state shown and nothing picked.
+    Starts with the ``shown`` states, every state by default,
+    and nothing picked.
     Directories the user has not toggled are expanded
     only if an entry below them is not the same on both sides.
     """
 
-    def __init__(self, entries: Iterable[compare.Entry] = ()) -> None:
+    def __init__(
+        self,
+        entries: Iterable[compare.Entry] = (),
+        *,
+        shown: Iterable[compare.State] = tuple(compare.State)
+    ) -> None:
         self.entries = list(entries)
-        self.shown = set(compare.State)  # type: Set[compare.State]
+        self.shown = set(shown)  # type: Set[compare.State]
         self.expanded = {}  # type: Dict[str, bool]
         self.picked = set()  # type: Set[str]
 

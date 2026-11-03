@@ -132,6 +132,15 @@ class TestModel:
             model.toggle_state(State.SAME)
             assert describe(model.rows())[0] == "same/"
 
+        def test_shown_states(self) -> None:
+            model = Model(ENTRIES, shown=[State.DIFFERENT])
+            assert model.shown == {State.DIFFERENT}
+            assert describe(model.rows()) == [
+                "sub/",
+                "  deep/",
+                "    changed",
+            ]
+
     class TestPick:
         def test_file(self, model: Model) -> None:
             row = file(model, "sub/theirs")

@@ -20,7 +20,7 @@ from bonipy35.syncpick.rc import RcError
 from bonipy35.syncpick.screen import Screen, Style
 from bonipy35.syncpick.transfer import Direction, Result
 from bonipy35.syncpick.tree import Model
-from bonipy35.syncpick.tui import App, attributes, draw, run
+from bonipy35.syncpick.tui import App, attributes, draw, run, start_view
 
 SIDE = Side(size=1, modified=datetime.datetime(2026, 1, 1))
 
@@ -349,3 +349,12 @@ class TestRun:
             loop_factory=lambda: EventLoop(InputSelector(window=window)),
         )
         assert window.addnstr.call_args_list[0][0][2] == "a  <->  b"
+
+
+class TestStartView:
+    def test_hides_identical(self) -> None:
+        screen = start_view(left="a", right="b")
+        screen.refresh(ENTRIES)
+        assert [row.name for row in screen.rows] == ["new", "old"]
+        screen.key(ord("="))
+        assert [row.name for row in screen.rows] == ["new", "old", "same"]

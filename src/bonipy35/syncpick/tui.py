@@ -225,13 +225,22 @@ class App:
         self.view.message = summary + " " + self.view.message
 
 
+def start_view(*, left: str, right: str) -> screen.Screen:
+    """The screen the app starts with, hiding identical files."""
+    return screen.Screen(
+        tree.Model(shown=set(compare.State) - {compare.State.SAME}),
+        left=left,
+        right=right,
+    )
+
+
 async def run(
     daemon: rc.Daemon, window: "curses.window", *, left: str, right: str
 ) -> None:
     """Run the app in ``window``, on an ``input_loop.EventLoop``."""
     window_input = input_loop.WindowInput(window)
     app = App(
-        view=screen.Screen(tree.Model(), left=left, right=right),
+        view=start_view(left=left, right=right),
         window=window,
         compare_files=functools.partial(compare.compare, daemon),
         copy_files=functools.partial(transfer.copy_files, daemon),
