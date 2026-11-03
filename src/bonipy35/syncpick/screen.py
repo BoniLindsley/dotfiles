@@ -136,7 +136,11 @@ class Screen:
         self.update()
 
     def key(self, key: int) -> Action:
-        """Handle a key code, returning what the caller should do."""
+        """Handle a key code, returning what the caller should do.
+
+        A message lasts until the next key.
+        """
+        self.message = ""
         offset = self._offsets().get(key)
         if offset is not None:
             self._move(offset)

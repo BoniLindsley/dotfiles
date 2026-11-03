@@ -237,15 +237,15 @@ class TestApp:
             assert app.view.busy
             await app.task
             assert not app.view.busy
+            assert app.view.message == (
+                "Copied 1 of 2, 1 failed. 3 files, 1 the same."
+            )
             await keys.press("q")
 
         app = play(window, fakes, scenario)
         assert fakes.copied == [(["new", "old"], Direction.LEFT_TO_RIGHT)]
         assert fakes.compared == 2
         assert app.view.results == {"new": None, "old": "denied"}
-        assert app.view.message == (
-            "Copied 1 of 2, 1 failed. 3 files, 1 the same."
-        )
         # Failed files stay picked.
         assert app.view.model.picked == {"old"}
 
@@ -263,11 +263,11 @@ class TestApp:
             await keys.press(" ")
             await keys.press("<")
             await app.task
+            assert app.view.message.startswith("Copied 1 of 1. ")
             await keys.press("q")
 
-        app = play(window, fakes, scenario)
+        play(window, fakes, scenario)
         assert fakes.copied == [(["theirs"], Direction.RIGHT_TO_LEFT)]
-        assert app.view.message.startswith("Copied 1 of 1. ")
 
     def test_stops_between_files(self, window: Mock) -> None:
         fakes = Fakes()
@@ -281,11 +281,11 @@ class TestApp:
             for key in (" ", " ", ">"):
                 await keys.press(key)
             await app.task
+            assert app.view.message.startswith("Stopped after 1 of 2. ")
             await keys.press("q")
 
         app = play(window, fakes, scenario)
         assert app.view.results == {"new": None}
-        assert app.view.message.startswith("Stopped after 1 of 2. ")
 
     def test_escape_sets_stopping(self, window: Mock) -> None:
         fakes = Fakes()

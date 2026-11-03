@@ -132,6 +132,11 @@ class TestScreen:
             press(screen, "=")
             assert screen.message == "Identical files shown."
 
+        def test_clears_message(self, screen: Screen) -> None:
+            screen.message = "Hello"
+            press(screen, curses.KEY_DOWN)
+            assert screen.message == ""
+
         def test_actions(self, screen: Screen) -> None:
             assert press(screen, "q", "r", 27, "x") == [
                 Action.QUIT,
@@ -158,7 +163,7 @@ class TestScreen:
             screen.busy = True
             press(screen, curses.KEY_END)
             assert (
-                press(screen, " ", "=", "r", ">", "<", "x")
+                press(screen, "x", " ", "=", "r", ">", "<")
                 == [Action.NONE] * 6
             )
             assert screen.message == "Busy; Esc stops copying."
