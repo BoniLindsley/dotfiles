@@ -162,11 +162,11 @@ class TestDraw:
         window.erase.assert_called_once_with()
         calls = window.addnstr.call_args_list
         assert calls[0] == call(0, 0, "a  <->  b", 40, curses.A_BOLD)
-        cursor = [c for c in calls if c[0][0] == 1]
+        cursor = [c for c in calls if c[0][0] == 2]
         assert all(c[0][4] == curses.A_REVERSE for c in cursor)
         # The cursor row is filled to the edge.
         assert cursor[-1][0][1] + cursor[-1][0][3] == 40
-        assert all(c[0][4] == 0 for c in calls if c[0][0] == 2)
+        assert all(c[0][4] == 0 for c in calls if c[0][0] == 3)
         window.noutrefresh.assert_called_once_with()
 
     def test_fills_cursor_row(self, window: Mock) -> None:
@@ -175,7 +175,7 @@ class TestDraw:
         nested = [entry._replace(path="d/" + entry.path) for entry in ENTRIES]
         view = Screen(Model(nested), left="a", right="b")
         draw(window, view, {style: 0 for style in Style})
-        cursor = [c[0] for c in window.addnstr.call_args_list if c[0][0] == 1]
+        cursor = [c[0] for c in window.addnstr.call_args_list if c[0][0] == 2]
         assert cursor[-1][2].strip() == ""
         assert cursor[-1][1] + cursor[-1][3] == 120
 

@@ -70,7 +70,7 @@ def draw(
     # Leave the final column free to avoid the bottom-right error.
     width = max(0, width - 1)
     window.erase()
-    cursor = view.cursor - view.top + 1 if view.rows else -1
+    cursor = view.cursor - view.top + screen.HEADER_ROWS if view.rows else -1
     for row, line in enumerate(view.lines(width)[:height]):
         extra = curses.A_REVERSE if row == cursor else 0
         column = 0

@@ -44,16 +44,30 @@ class Style(enum.Enum):
 Segment = Tuple[str, Style]
 Line = List[Segment]
 
+# Rows above the page: the locations and the column headings.
+HEADER_ROWS = 2
+
 HELP = (
     "Space pick  > copy to right  < copy to left"
     "  = identical  r compare  Esc stop  q quit"
 )
 
-# Width of the state, sizes and times after the name column.
+# States as shown after the pick box; one-sided files name their side.
+_STATES = {
+    compare.State.SAME: "same",
+    compare.State.DIFFERENT: "diff",
+    compare.State.LEFT_ONLY: "left",
+    compare.State.RIGHT_ONLY: "right",
+    compare.State.ERROR: "error",
+}
+_STATE_WIDTH = max(len(state) for state in _STATES.values())
+# Width of the pick box and state before the names.
+_PREFIX_WIDTH = len("[ ] ") + _STATE_WIDTH + 1
+# Width of the sizes and times after the name column.
 _SIZE_WIDTH = 7
 _TIME_WIDTH = 16
-_WIDE_COLUMNS = 3 + 2 * (1 + _SIZE_WIDTH + 1 + _TIME_WIDTH)
-_NARROW_COLUMNS = 3 + 2 * (1 + _SIZE_WIDTH)
+_WIDE_COLUMNS = 2 * (1 + _SIZE_WIDTH + 1 + _TIME_WIDTH)
+_NARROW_COLUMNS = 2 * (1 + _SIZE_WIDTH)
 # Narrower names than this leave out the times.
 _MIN_NAME_WIDTH = 20
 
@@ -68,8 +82,8 @@ _COMMANDS = tuple(ord(key) for key in " =r><")
 class Screen:
     """The comparison of ``left`` and ``right`` as a scrollable tree.
 
-    ``height`` is the number of terminal rows; one is the header and one
-    the status line. ``busy`` is set by the caller while comparing or
+    ``height`` is the number of terminal rows; one names the locations,
+    one the columns, and one is the status line. ``busy`` is set by the caller while comparing or
     copying, which blocks keys that would start or change those.
     ``results`` holds copy results by path, ``None`` for success.
     """
@@ -96,7 +110,7 @@ class Screen:
     @property
     def page(self) -> int:
         """Number of rows shown at once."""
-        return max(1, self.height - 2)
+        return max(1, self.height - HEADER_ROWS - 1)
 
     def current(self) -> Union[None, tree.Row]:
         return self.rows[self.cursor] if self.rows else None
@@ -223,9 +237,12 @@ class Screen:
         """Lines to draw for ``height`` rows of ``width`` columns."""
         header = "{}  <->  {}".format(self.left, self.right)
         lines = [[(_fit(header, width), Style.HEADER)]]  # type: List[Line]
-        wide = width - _WIDE_COLUMNS >= _MIN_NAME_WIDTH
+        wide = width - _PREFIX_WIDTH - _WIDE_COLUMNS >= _MIN_NAME_WIDTH
         name_width = max(
             1, width - (_WIDE_COLUMNS if wide else _NARROW_COLUMNS)
+        )
+        lines.append(
+            [(_fit(_heading(name_width, wide), width), Style.HEADER)]
         )
         shown = self.rows[self.top : self.top + self.page]
         for row in shown:
@@ -250,10 +267,18 @@ class Screen:
         indent = "  " * row.depth
         if isinstance(row, tree.Directory):
             toggle = "v " if self.model.is_expanded(row) else "> "
-            name = _fit(mark + indent + toggle + row.name + "/", name_width)
+            name = _fit(
+                mark
+                + " " * (_STATE_WIDTH + 1)
+                + indent
+                + toggle
+                + row.name
+                + "/",
+                name_width,
+            )
             counts = row.counts()
-            summary = " ".join(
-                state.value + str(counts[state])
+            summary = ", ".join(
+                "{} {}".format(counts[state], _STATES[state])
                 for state in compare.State
                 if state in counts
             )
@@ -262,11 +287,9 @@ class Screen:
                 (" " + summary, Style.MUTED),
             ]
         entry = row.entry
-        name = _fit(mark + indent + "  " + row.name, name_width)
-        line = [
-            (name.ljust(name_width), Style.NORMAL),
-            (" " + entry.state.value + " ", Style.NORMAL),
-        ]  # type: Line
+        state = _STATES[entry.state].ljust(_STATE_WIDTH)
+        name = _fit(mark + state + " " + indent + "  " + row.name, name_width)
+        line = [(name.ljust(name_width), Style.NORMAL)]  # type: Line
         line.extend(_sides(entry, wide))
         if entry.path in self.results:
             error = self.results[entry.path]
@@ -276,6 +299,18 @@ class Screen:
                 else (" failed: " + error, Style.BAD)
             )
         return line
+
+
+def _heading(name_width: int, wide: bool) -> str:
+    """Names of the columns, aligned with the rows below."""
+    heading = ("    " + "State".ljust(_STATE_WIDTH) + " Name").ljust(
+        name_width
+    )
+    for side in ("Left", "Right"):
+        heading += " " + side.rjust(_SIZE_WIDTH)
+        if wide:
+            heading += " " + "modified".ljust(_TIME_WIDTH)
+    return heading.rstrip()
 
 
 def _sides(entry: compare.Entry, wide: bool) -> List[Segment]:
