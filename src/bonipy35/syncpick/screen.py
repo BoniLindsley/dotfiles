@@ -47,10 +47,31 @@ Line = List[Segment]
 # Rows above the page: the locations and the column headings.
 HEADER_ROWS = 2
 
-HELP = (
-    "Space pick  > copy to right  < copy to left"
-    "  = identical  r compare  Esc stop  q quit"
-)
+HELP = "? help"
+
+# Lines of the help screen, opened by "?".
+HELP_LINES = [
+    "Keys",
+    "  Up k, Down j      move",
+    "  PgUp PgDn         move by a page",
+    "  Home End          go to the first or last row",
+    "  Right Enter       expand a directory",
+    "  Left              collapse, or go to the parent directory",
+    "  Space             pick or unpick, then move down",
+    "  >                 copy picked files from left to right",
+    "  <                 copy picked files from right to left",
+    "  =                 show or hide identical files",
+    "  r                 compare again",
+    "  Esc               stop copying after the current file",
+    "  ?                 show this help",
+    "  q                 quit",
+    "",
+    "States",
+    "  same              the same on both sides",
+    "  diff              different on each side",
+    "  left, right       only on that side",
+    "  error             could not be compared",
+]
 
 # States as shown after the pick box; one-sided files name their side.
 _STATES = {
@@ -101,6 +122,7 @@ class Screen:
         self.right = right
         self.height = height
         self.busy = False
+        self.help = False
         self.message = ""
         self.results = {}  # type: Dict[str, Union[None, str]]
         self.cursor = 0
@@ -141,8 +163,13 @@ class Screen:
         A message lasts until the next key.
         """
         self.message = ""
+        if self.help:
+            self.help = False
+            return Action.NONE
         offset = self._offsets().get(key)
-        if offset is not None:
+        if key == ord("?"):
+            self.help = True
+        elif offset is not None:
             self._move(offset)
         elif key in _EXPAND:
             self._expand()
@@ -239,6 +266,8 @@ class Screen:
 
     def lines(self, width: int) -> List[Line]:
         """Lines to draw for ``height`` rows of ``width`` columns."""
+        if self.help:
+            return self._help_lines(width)
         header = "{}  <->  {}".format(self.left, self.right)
         lines = [[(_fit(header, width), Style.HEADER)]]  # type: List[Line]
         wide = width - _PREFIX_WIDTH - _WIDE_COLUMNS >= _MIN_NAME_WIDTH
@@ -253,6 +282,23 @@ class Screen:
             lines.append(self._row_line(row, name_width, wide))
         lines.extend([] for _ in range(self.page - len(shown)))
         lines.append([(_fit(self._status(), width), Style.NORMAL)])
+        return lines
+
+    def _help_lines(self, width: int) -> List[Line]:
+        """The help screen, cut to fit above the status line."""
+        lines = [
+            [
+                (
+                    _fit(text, width),
+                    Style.HEADER if index == 0 else Style.NORMAL,
+                )
+            ]
+            for index, text in enumerate(
+                HELP_LINES[: max(0, self.height - 1)]
+            )
+        ]  # type: List[Line]
+        lines.extend([] for _ in range(self.height - 1 - len(lines)))
+        lines.append([(_fit("Any key closes help.", width), Style.NORMAL)])
         return lines
 
     def _status(self) -> str:

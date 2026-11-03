@@ -186,6 +186,12 @@ class TestDraw:
         for args in (c[0] for c in window.addnstr.call_args_list):
             assert args[1] < 11 and args[1] + args[3] == 11
 
+    def test_help_without_cursor(self, window: Mock) -> None:
+        view = Screen(Model(ENTRIES), left="a", right="b")
+        view.help = True
+        draw(window, view, {style: 0 for style in Style})
+        assert all(c[0][4] == 0 for c in window.addnstr.call_args_list)
+
     def test_without_rows(self, window: Mock) -> None:
         draw(window, Screen(Model()), {style: 0 for style in Style})
         assert all(c[0][4] == 0 for c in window.addnstr.call_args_list)

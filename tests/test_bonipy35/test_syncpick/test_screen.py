@@ -137,6 +137,28 @@ class TestScreen:
             press(screen, curses.KEY_DOWN)
             assert screen.message == ""
 
+        def test_help(self, screen: Screen) -> None:
+            assert press(screen, "?") == [Action.NONE]
+            lines = screen.lines(80)
+            assert len(lines) == screen.height
+            assert lines[0] == [("Keys", Style.HEADER)]
+            assert text(lines[-1]) == "Any key closes help."
+            # Any key closes help without acting, even while busy.
+            screen.busy = True
+            assert press(screen, "q", "?") == [Action.NONE] * 2
+            assert screen.help
+            assert press(screen, curses.KEY_DOWN) == [Action.NONE]
+            assert (screen.help, screen.cursor) == (False, 0)
+            screen.busy = False
+            assert text(screen.lines(80)[-1]) == "1/7  ? help"
+
+        def test_help_fits(self, screen: Screen) -> None:
+            press(screen, "?")
+            screen.resize(30)
+            lines = screen.lines(80)
+            assert len(lines) == 30
+            assert lines[-2] == []
+
         def test_actions(self, screen: Screen) -> None:
             assert press(screen, "q", "r", 27, "x") == [
                 Action.QUIT,
@@ -215,8 +237,9 @@ class TestScreen:
             assert lines[1] == [
                 ("    State Name    Left   Right", Style.HEADER)
             ]
-            assert text(lines[-1]).startswith("1/7  Space pick")
-            assert len(text(lines[-1])) == 30
+            assert text(lines[-1]) == "1/7  ? help"
+            screen.message = "Too long to fit in thirty columns."
+            assert len(text(screen.lines(30)[-1])) == 30
             screen.message = "Hello"
             assert text(screen.lines(30)[-1]) == "Hello"
 
@@ -256,7 +279,7 @@ class TestScreen:
         def test_pick_summary(self, screen: Screen) -> None:
             screen.model.picked = {"sub/deep/new"}
             assert text(screen.lines(80)[-1]).startswith(
-                "1/7  > 1  < 0  Space"
+                "1/7  > 1  < 0  ? help"
             )
             # Files on both sides count both ways and would be overwritten.
             screen.model.picked = {
@@ -265,13 +288,13 @@ class TestScreen:
                 "sub/theirs",
             }
             assert text(screen.lines(120)[-1]).startswith(
-                "1/7  > 2 (overwrites 1)  < 2 (overwrites 1)  Space"
+                "1/7  > 2 (overwrites 1)  < 2 (overwrites 1)  ? help"
             )
             # Hidden files are not copied, so they are not counted.
             screen.model.toggle_state(State.SAME)
             screen.update()
             screen.model.picked = {"top"}
-            assert text(screen.lines(80)[-1]).startswith("1/5  Space")
+            assert text(screen.lines(80)[-1]).startswith("1/5  ? help")
 
         def test_pads_short_pages(self) -> None:
             screen = Screen(Model(ENTRIES[:1]), height=6)
