@@ -234,8 +234,8 @@ class TestScreen:
             line = screen.lines(80)[7]
             assert line[0][0].strip() == "[ ]   top"
             assert line[4:] == [
-                ("    same", Style.MUTED),
-                (" same            ", Style.MUTED),
+                ("       1", Style.MUTED),
+                (" 2026-10-26 19:40", Style.MUTED),
             ]
 
         def test_narrow_file(self, screen: Screen) -> None:

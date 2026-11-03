@@ -279,7 +279,7 @@ class Screen:
 
 
 def _sides(entry: compare.Entry, wide: bool) -> List[Segment]:
-    """Sizes and times, with right values equal to the left's as "same"."""
+    """Sizes and times, with right values equal to the left's muted."""
     left = entry.left
     right = entry.right
     # Times compare as shown, since backends keep different precisions.
@@ -303,12 +303,14 @@ def _sides(entry: compare.Entry, wide: bool) -> List[Segment]:
             )
         )
     if left and right and left.size == right.size:
-        segments.append((" " + "same".rjust(_SIZE_WIDTH), Style.MUTED))
+        segments.append((" " + _size(right).rjust(_SIZE_WIDTH), Style.MUTED))
     else:
         segments.append((" " + _size(right).rjust(_SIZE_WIDTH), Style.NORMAL))
     if wide:
         if same_time:
-            segments.append((" " + "same".ljust(_TIME_WIDTH), Style.MUTED))
+            segments.append(
+                (" " + _time(right).ljust(_TIME_WIDTH), Style.MUTED)
+            )
         else:
             segments.append(
                 (
