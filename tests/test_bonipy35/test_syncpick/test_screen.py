@@ -253,6 +253,26 @@ class TestScreen:
                 "[ ] {:5}   f".format(shown)
             )
 
+        def test_pick_summary(self, screen: Screen) -> None:
+            screen.model.picked = {"sub/deep/new"}
+            assert text(screen.lines(80)[-1]).startswith(
+                "1/7  > 1  < 0  Space"
+            )
+            # Files on both sides count both ways and would be overwritten.
+            screen.model.picked = {
+                "sub/deep/changed",
+                "sub/deep/new",
+                "sub/theirs",
+            }
+            assert text(screen.lines(120)[-1]).startswith(
+                "1/7  > 2 (overwrites 1)  < 2 (overwrites 1)  Space"
+            )
+            # Hidden files are not copied, so they are not counted.
+            screen.model.toggle_state(State.SAME)
+            screen.update()
+            screen.model.picked = {"top"}
+            assert text(screen.lines(80)[-1]).startswith("1/5  Space")
+
         def test_pads_short_pages(self) -> None:
             screen = Screen(Model(ENTRIES[:1]), height=6)
             assert screen.lines(30)[3:5] == [[], []]

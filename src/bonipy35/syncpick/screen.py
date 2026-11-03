@@ -260,7 +260,25 @@ class Screen:
             return self.message
         if not self.rows:
             return "No files shown.  " + HELP
-        return "{}/{}  {}".format(self.cursor + 1, len(self.rows), HELP)
+        position = "{}/{}".format(self.cursor + 1, len(self.rows))
+        return "  ".join(filter(None, [position, self._picks(), HELP]))
+
+    def _picks(self) -> str:
+        """Files each copy key would copy, and how many it would overwrite."""
+        picked = [
+            entry
+            for entry in self.model.shown_entries()
+            if entry.path in self.model.picked
+        ]
+        if not picked:
+            return ""
+        to_right = sum(1 for entry in picked if entry.left)
+        to_left = sum(1 for entry in picked if entry.right)
+        # Files on both sides are overwritten whichever way they go.
+        both = sum(1 for entry in picked if entry.left and entry.right)
+        return (
+            _copies(">", to_right, both) + "  " + _copies("<", to_left, both)
+        )
 
     def _row_line(self, row: tree.Row, name_width: int, wide: bool) -> Line:
         mark = {
@@ -303,6 +321,14 @@ class Screen:
                 else (" failed: " + error, Style.BAD)
             )
         return line
+
+
+def _copies(key: str, count: int, overwrites: int) -> str:
+    """What a copy key would do, such as ``> 2 (overwrites 1)``."""
+    text = "{} {}".format(key, count)
+    if overwrites:
+        text += " (overwrites {})".format(overwrites)
+    return text
 
 
 def _heading(name_width: int, wide: bool) -> str:
