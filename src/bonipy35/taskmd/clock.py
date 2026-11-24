@@ -351,7 +351,9 @@ def list_open_clocks(
 
 
 def _find_enclosing_clock(
-    clocks: List[model.ClockEntry], heading_lines: List[int], line: int
+    clocks: List[model.ClockEntry],
+    heading_lines: typing.Iterable[int],
+    line: int,
 ) -> Union[None, model.ClockEntry]:
     """The clock among `clocks` whose section contains `line`, or `None`.
 
@@ -401,7 +403,7 @@ def _find_clock_around_line(
             "no task found at line {0}".format(line),
         )
     enclosing = _find_enclosing_clock(
-        task.clocks, task_file.heading_lines, line
+        task.clocks, task_file.heading_levels, line
     )
     if enclosing is not None:
         if enclosing.is_open():

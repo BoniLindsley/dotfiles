@@ -340,12 +340,12 @@ class TestBuildTreeLenient:
         assert tf.tasks == []
         assert len(tf.warnings) == 1
 
-    def test_heading_lines_include_skipped_headings(
+    def test_heading_levels_include_skipped_headings(
         self, lenient: parser.ParseConfig
     ) -> None:
         text = "# TODO a\nbody\n## CLOCK: [2025-07-06T09:00:00Z]--\n# Notes\n"
         tf = parser.parse_string(text, config=lenient)
-        assert tf.heading_lines == [1, 3, 4]
+        assert tf.heading_levels == {1: 1, 3: 2, 4: 1}
 
     def test_unparseable_datetime_in_clock_is_error(
         self, lenient: parser.ParseConfig
