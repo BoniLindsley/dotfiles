@@ -384,6 +384,35 @@ class TestClockStart:
         open_count = sum(1 for c in write_parser.clocks if c.is_open())
         assert open_count == 2
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            (  # A skipped heading after the task ends it.
+                "# TODO Task\nBody.\n# Notes\nFree text.\n",
+                "# TODO Task\nBody.\n"
+                "## CLOCK: [2025-07-06T09:00:00+00:00]--\n"
+                "# Notes\nFree text.\n",
+            ),
+            (  # A skipped heading inside the task does not.
+                "# TODO Task\n## Notes\nFree text.\n# TODO Other\n",
+                "# TODO Task\n## Notes\nFree text.\n"
+                "## CLOCK: [2025-07-06T09:00:00+00:00]--\n"
+                "# TODO Other\n",
+            ),
+        ],
+        ids=["after-task", "inside-task"],
+    )
+    def test_lenient_mode_keeps_the_clock_on_the_task(
+        self, tmp_path: pathlib.Path, text: str, expected: str
+    ) -> None:
+        path = tmp_path / "skipped.task.md"
+        path.write_text(text, encoding="utf-8")
+        config = parser.ParseConfig(strict=False)
+        clock.clock_start(path, config, line=1, now=_utc(2025, 7, 6, 9, 0))
+        assert path.read_text(encoding="utf-8") == expected
+        task_file = parser.parse_file(path, config=config)
+        assert len(task_file.tasks[0].clocks) == 1
+
     def test_uses_default_config_and_now_when_omitted(
         self, tmp_path: pathlib.Path
     ) -> None:
