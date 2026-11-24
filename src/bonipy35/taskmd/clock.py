@@ -350,21 +350,85 @@ def list_open_clocks(
     ]
 
 
+def _find_enclosing_clock(
+    clocks: List[model.ClockEntry], heading_lines: List[int], line: int
+) -> Union[None, model.ClockEntry]:
+    """The clock among `clocks` whose section contains `line`, or `None`.
+
+    A clock's section runs from its heading up to the next heading of
+    any level, including headings the parser skipped in lenient mode,
+    which is why `heading_lines` comes from scanning the text.
+    """
+    for clock in clocks:
+        later = [
+            number for number in heading_lines if number > clock.source_line
+        ]
+        end_line = min(later) if later else None
+        if clock.source_line <= line and (
+            end_line is None or line < end_line
+        ):
+            return clock
+    return None
+
+
+def _task_ancestors(
+    task_file: model.TaskFile, task: model.Task
+) -> List[model.Task]:
+    """The tasks enclosing `task`, innermost first."""
+    parents = {}  # type: typing.Dict[int, model.Task]
+    for parent in task_file.walk():
+        for child in parent.tasks:
+            parents[id(child)] = parent
+    ancestors = []
+    while id(task) in parents:
+        task = parents[id(task)]
+        ancestors.append(task)
+    return ancestors
+
+
+def _find_clock_around_line(
+    task_file: model.TaskFile, line: int, heading_lines: List[int]
+) -> Tuple[model.Task, model.ClockEntry]:
+    """The open clock to stop for the cursor at `line`.
+
+    The clock enclosing `line` if it is open, an error if it is closed.
+    Otherwise the first open clock of the innermost task at `line`,
+    then of the tasks inside it, depth first in document order,
+    then of each task enclosing it, outwards.
+    """
+    task = find_task_at_line(task_file, line)
+    if task is None:
+        raise TaskNotFoundError(
+            "no task found at line {0}".format(line),
+        )
+    enclosing = _find_enclosing_clock(task.clocks, heading_lines, line)
+    if enclosing is not None:
+        if enclosing.is_open():
+            return task, enclosing
+        raise NoOpenSessionError(
+            "CLOCK: session at line {0} is already closed".format(
+                enclosing.source_line,
+            ),
+        )
+    # The task and its subtasks first, as their time counts towards it.
+    inwards = list(task.walk())
+    outwards = _task_ancestors(task_file, task)
+    for candidate in inwards + outwards:
+        for clock in candidate.clocks:
+            if clock.is_open():
+                return candidate, clock
+    raise NoOpenSessionError(
+        "no open CLOCK: session in or around task {0!r}".format(task.title),
+    )
+
+
 def _find_stop_target(
-    task_file: model.TaskFile, line: Union[None, int]
+    task_file: model.TaskFile,
+    line: Union[None, int],
+    heading_lines: List[int],
 ) -> Tuple[model.Task, model.ClockEntry]:
     if line is not None:
-        task = find_task_at_line(task_file, line)
-        if task is None:
-            raise TaskNotFoundError(
-                "no task found at line {0}".format(line),
-            )
-        open_clocks = [c for c in task.clocks if c.is_open()]
-        if not open_clocks:
-            raise NoOpenSessionError(
-                "task {0!r} has no open CLOCK: session".format(task.title),
-            )
-        return task, open_clocks[0]
+        return _find_clock_around_line(task_file, line, heading_lines)
 
     open_sessions = list_open_clocks(task_file)
     if not open_sessions:
@@ -402,14 +466,20 @@ def clock_stop(
     if at is None:
         at = datetime.datetime.now(config.local_timezone)
 
+    text = path.read_bytes().decode("utf-8")
     task_file = parser.parse_file(path, config=config)
-    task, clock = _find_stop_target(task_file, line)
+    heading_lines = [
+        token.line_number
+        for token in parser.scan_lines(text)
+        if isinstance(token, parser.HeadingToken)
+    ]
+    task, clock = _find_stop_target(task_file, line, heading_lines)
 
     description = note if note is not None else clock.description
     depth = _clock_heading_depth(task)
     heading_text = _format_clock_heading(depth, clock.start, at, description)
 
-    rewriter = LineRewriter(path.read_bytes().decode("utf-8"))
+    rewriter = LineRewriter(text)
     rewriter.replace_line(clock.source_line, heading_text)
     rewriter.write_atomic(path)
 

@@ -480,6 +480,110 @@ class TestClockStop:
         titles = {task.title for task, _ in exc_info.value.open_sessions}
         assert titles == {"Write the parser", "Add logging"}
 
+    _TWO_OPEN = (
+        "# TODO Task\n"
+        "Body.\n"
+        "## CLOCK: [2025-07-06T08:00:00Z]--[2025-07-06T08:30:00Z] Done\n"
+        "Closed notes.\n"
+        "## CLOCK: [2025-07-06T09:00:00Z]-- First\n"
+        "First notes.\n"
+        "## CLOCK: [2025-07-06T10:00:00Z]-- Second\n"
+        "Second notes.\n"
+    )
+
+    @pytest.mark.parametrize(
+        ("line", "closed_description"),
+        [
+            (7, "Second"),  # Heading of the second open clock (AC-065).
+            (8, "Second"),  # Inside the second open clock's notes.
+            (5, "First"),  # Heading of the first open clock.
+            (1, "First"),  # Task heading: the first open clock.
+            (2, "First"),  # Task body, outside every clock.
+        ],
+    )
+    def test_line_closes_the_clock_enclosing_it(
+        self,
+        tmp_path: pathlib.Path,
+        line: int,
+        closed_description: str,
+    ) -> None:
+        path = tmp_path / "two-open.task.md"
+        path.write_text(self._TWO_OPEN, encoding="utf-8")
+        stop_at = _utc(2025, 7, 6, 11, 0)
+        result = clock.clock_stop(
+            path, parser.ParseConfig(strict=False), line=line, at=stop_at
+        )
+        assert result.description == closed_description
+        clocks = (
+            parser.parse_file(path, config=parser.ParseConfig(strict=False))
+            .tasks[0]
+            .clocks
+        )
+        closed = {c.description for c in clocks if c.end == stop_at}
+        assert closed == {closed_description}
+        assert sum(1 for c in clocks if c.is_open()) == 1
+
+    @pytest.mark.parametrize("line", [3, 4])
+    def test_line_in_a_closed_clock_raises(
+        self, tmp_path: pathlib.Path, line: int
+    ) -> None:
+        path = tmp_path / "two-open.task.md"
+        path.write_text(self._TWO_OPEN, encoding="utf-8")
+        original = path.read_bytes()
+        with pytest.raises(clock.NoOpenSessionError, match="line 3"):
+            clock.clock_stop(
+                path, parser.ParseConfig(strict=False), line=line
+            )
+        assert path.read_bytes() == original
+
+    _NESTED = (
+        "# TODO Parent\n"
+        "## CLOCK: [2025-07-06T09:00:00Z]-- Parent clock\n"
+        "## TODO Child\n"
+        "Child body.\n"
+        "### TODO Grandchild\n"
+        "#### CLOCK: [2025-07-06T10:00:00Z]-- Grandchild clock\n"
+        "## TODO Sibling\n"
+        "# TODO Other\n"
+        "## TODO Other child\n"
+        "### TODO Deep\n"
+        "#### CLOCK: [2025-07-06T11:00:00Z]-- Deep clock\n"
+        "#### CLOCK: [2025-07-06T12:00:00Z]-- Deep second clock\n"
+    )
+
+    @pytest.mark.parametrize(
+        ("line", "closed_description"),
+        [
+            (5, "Grandchild clock"),  # The task's own clock.
+            (4, "Grandchild clock"),  # Inwards before outwards.
+            (3, "Grandchild clock"),  # Inwards from the child heading.
+            (7, "Parent clock"),  # Outwards from a task without clocks.
+            (8, "Deep clock"),  # Inwards, recursively, first in order.
+            (9, "Deep clock"),  # Inwards from a middle task.
+        ],
+    )
+    def test_line_searches_inwards_then_outwards(
+        self,
+        tmp_path: pathlib.Path,
+        line: int,
+        closed_description: str,
+    ) -> None:
+        path = tmp_path / "nested.task.md"
+        path.write_text(self._NESTED, encoding="utf-8")
+        result = clock.clock_stop(path, line=line, at=_utc(2025, 7, 6, 13, 0))
+        assert result.description == closed_description
+
+    def test_line_with_no_open_clock_around_raises(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "nested.task.md"
+        path.write_text(
+            self._NESTED + "# TODO Lonely\n## TODO Lonely child\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(clock.NoOpenSessionError, match="Lonely child"):
+            clock.clock_stop(path, line=14)
+
     def test_uses_default_config_and_at_when_omitted(
         self, tmp_path: pathlib.Path
     ) -> None:
