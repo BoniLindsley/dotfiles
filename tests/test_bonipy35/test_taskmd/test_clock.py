@@ -3,8 +3,11 @@
 # Standard libraries.
 import datetime
 import json
+import os
 import pathlib
 import shutil
+import stat
+import sys
 
 # External dependencies.
 import pytest
@@ -287,6 +290,46 @@ class TestLineRewriter:
         assert target.read_text() == (
             "# DONE a\nsome notes\nmore notes\n# DONE b\n"
         )
+
+    @pytest.mark.skipif(
+        sys.platform == "win32", reason="Windows has no permission bits"
+    )
+    @pytest.mark.parametrize(
+        "mode", [0o600, 0o640, 0o755], ids=["0600", "0640", "0755"]
+    )
+    def test_write_atomic_keeps_the_files_mode(
+        self, tmp_path: pathlib.Path, mode: int
+    ) -> None:
+        target = tmp_path / "f.task.md"
+        target.write_text("# TODO x\n")
+        target.chmod(mode)
+        clock.LineRewriter("# DONE x\n").write_atomic(target)
+        assert stat.S_IMODE(target.stat().st_mode) == mode
+
+    def test_write_atomic_writes_through_a_symlink(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        target = tmp_path / "real" / "f.task.md"
+        target.parent.mkdir()
+        target.write_text("# TODO x\n")
+        link = tmp_path / "link.task.md"
+        try:
+            os.symlink(str(target), str(link))
+        except OSError as error:  # Windows without the privilege.
+            pytest.skip("Cannot create a symlink: {0}".format(error))
+        clock.LineRewriter("# DONE x\n").write_atomic(link)
+        assert link.is_symlink()
+        assert target.read_text() == "# DONE x\n"
+        assert sorted(os.listdir(str(tmp_path))) == ["link.task.md", "real"]
+        assert os.listdir(str(target.parent)) == ["f.task.md"]
+
+    def test_write_atomic_creates_a_missing_file(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        target = tmp_path / "new.task.md"
+        clock.LineRewriter("# TODO x\n").write_atomic(target)
+        assert target.read_text() == "# TODO x\n"
+        assert os.listdir(str(tmp_path)) == ["new.task.md"]
 
 
 # ---------------------------------------------------------------------------

@@ -5,7 +5,9 @@ import argparse
 import datetime
 import json
 import logging
+import os
 import pathlib
+import shutil
 import sys
 import typing
 
@@ -238,10 +240,22 @@ class LineRewriter:
         """Write the current contents to `path` atomically: write to
         `path.name + ".tmp"` first, then rename over the original, so
         a crash mid-write can never leave `path` truncated or
-        half-written."""
-        path = pathlib.Path(path)
+        half-written.
+
+        A symlink is kept: its resolved target is written instead.
+        The file's permission bits are kept,
+        but not its owner, group, extended attributes or ACLs,
+        and a hard link is split from the file's other names.
+        """
+        # `os.path.realpath`, as `Path.resolve` in Python 3.5
+        # raises for a missing file.
+        path = pathlib.Path(os.path.realpath(str(path)))
         tmp_path = path.with_name(path.name + ".tmp")
         tmp_path.write_bytes(self.render().encode("utf-8"))
+        try:
+            shutil.copymode(str(path), str(tmp_path))
+        except FileNotFoundError:
+            pass  # A new file keeps the default mode.
         tmp_path.replace(path)
 
 
