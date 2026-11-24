@@ -495,15 +495,18 @@ def clock_status(
     task_file: model.TaskFile, line: Union[None, int] = None
 ) -> int:
     """Exit-code-style status check: `0` = an open session exists
-    (for the task at `line`, or anywhere in the file if `line` is
-    omitted); `1` = none is open; `2` = `line` was given but no task
-    was found there."""
+    (the one `clock_stop` would close at `line`, or anywhere in the
+    file if `line` is omitted); `1` = none is open; `2` = `line` was
+    given but no task was found there."""
     if line is None:
         return 0 if list_open_clocks(task_file) else 1
-    task = find_task_at_line(task_file, line)
-    if task is None:
+    try:
+        _find_clock_around_line(task_file, line)
+    except TaskNotFoundError:
         return 2
-    return 0 if any(clock.is_open() for clock in task.clocks) else 1
+    except NoOpenSessionError:
+        return 1
+    return 0
 
 
 def _clock_config(args: argparse.Namespace) -> parser.ParseConfig:
@@ -674,7 +677,8 @@ def main(argv: Union[None, List[str]] = None) -> int:
         "--line",
         type=int,
         metavar="LINE",
-        help="line number identifying the target task "
+        help="cursor line: close the open clock enclosing it, else the "
+        "first open clock of its task, its subtasks, then its parents "
         "(omit to close the file's single open session)",
     )
     stop_parser.add_argument(
@@ -709,8 +713,8 @@ def main(argv: Union[None, List[str]] = None) -> int:
         "--line",
         type=int,
         metavar="LINE",
-        help="line number identifying the target task "
-        "(omit to check the whole file)",
+        help="cursor line: check for the clock that clock stop would "
+        "close there (omit to check the whole file)",
     )
     cli_args.add_mode_flags(status_parser)
 

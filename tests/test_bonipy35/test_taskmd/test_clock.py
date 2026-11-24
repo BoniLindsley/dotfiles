@@ -666,6 +666,34 @@ class TestClockStatus:
         task_file = parser.parse_file(path)
         assert clock.clock_status(task_file, line=9999) == 2
 
+    @pytest.mark.parametrize(
+        ("line", "code"),
+        [
+            (3, 0),  # Inwards: the grandchild's open clock.
+            (7, 0),  # Outwards: the parent's open clock.
+            (14, 1),  # Nothing open in or around the lonely child.
+        ],
+    )
+    def test_line_uses_the_stop_search(
+        self, tmp_path: pathlib.Path, line: int, code: int
+    ) -> None:
+        path = tmp_path / "nested.task.md"
+        path.write_text(
+            _NESTED + "# TODO Lonely\n## TODO Lonely child\n",
+            encoding="utf-8",
+        )
+        assert clock.clock_status(parser.parse_file(path), line=line) == code
+
+    def test_line_in_a_closed_clock_is_closed(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "two-open.task.md"
+        path.write_text(_TWO_OPEN, encoding="utf-8")
+        task_file = parser.parse_file(
+            path, config=parser.ParseConfig(strict=False)
+        )
+        assert clock.clock_status(task_file, line=4) == 1
+
 
 # ---------------------------------------------------------------------------
 # CLI integration

@@ -54,7 +54,13 @@ In strict mode,
 Lenient mode permits it.
 `clock stop` without a task selection
 requires exactly one open task clock in the file.
-Selecting a task closes its first open clock.
+`clock stop --line` takes the cursor line.
+Inside an open clock, it closes that clock;
+inside a closed clock, it is an error.
+Elsewhere it closes the first open clock of the task at the line,
+then of its subtasks, depth first,
+then of the tasks enclosing it, outwards.
+`clock status --line` reports whether that search finds an open clock.
 
 Lenient parsing preserves malformed recurrence text with a warning,
 but currently supplies a daily recurrence fallback
@@ -100,7 +106,7 @@ taskmd clock start notes.task.md --task-title "Write the parser"
 # See every currently-open session across the file (as JSON)
 taskmd clock list-open notes.task.md
 
-# Check whether a specific task has an open session (0=open,1=closed,2=not found)
+# Check whether clock stop --line would find an open session (0=open,1=closed,2=not found)
 taskmd clock status notes.task.md --line 12
 ```
 
