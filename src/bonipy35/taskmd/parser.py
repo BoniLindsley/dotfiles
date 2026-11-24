@@ -257,6 +257,11 @@ def build_tree(  # pylint: disable=too-many-branches,too-many-locals,too-many-st
 
     set_text(accumulator_target, accumulator_lines)
 
+    task_file.heading_lines = [
+        token.line_number
+        for token in tokens
+        if isinstance(token, HeadingToken)
+    ]
     task_file.total_lines = tokens[-1].line_number if tokens else 0
     task_file.warnings = config.collected_warnings()
 

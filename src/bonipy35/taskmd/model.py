@@ -152,10 +152,11 @@ class Task:
 
 
 class TaskFile:
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         *args: typing.Any,
         events: Union[None, List["Event"]] = None,
+        heading_lines: Union[None, List[int]] = None,
         path: Union[None, pathlib.Path],
         tasks: Union[None, List[Task]] = None,
         total_lines: Union[None, int] = None,
@@ -165,6 +166,8 @@ class TaskFile:
         super().__init__(*args, **kwargs)
         if events is None:
             events = []
+        if heading_lines is None:
+            heading_lines = []
         if tasks is None:
             tasks = []
         if total_lines is None:
@@ -172,6 +175,9 @@ class TaskFile:
         if warnings is None:
             warnings = []
         self.events = events
+        # Line numbers of every heading, including those skipped in
+        # lenient mode, which end a clock's or update's section.
+        self.heading_lines = heading_lines
         self.path = path
         self.tasks = tasks
         self.total_lines = total_lines
