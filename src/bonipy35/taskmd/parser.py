@@ -598,7 +598,7 @@ def parse_update_heading(
     Tuple[datetime.datetime, str],
 ]:
     update_timestamp_re = re.compile(
-        r"^(?P<timestamp>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?"
+        r"^(?P<timestamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?"
         r"(?:Z|[+-]\d{2}:?\d{2})?)"
         r"(?:\s+(?P<rest>.*))?$",
     )

@@ -143,6 +143,9 @@ Work continued on the tokeniser.
 ```
 
 If no timestamp is present, the update simply has no recorded time.
+Heading text starting with a datetime in any other form,
+such as with a space in place of `T`,
+is the update's title, with no recorded time.
 
 ### 4.3 Clock entries
 

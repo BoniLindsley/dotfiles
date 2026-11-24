@@ -182,6 +182,20 @@ class TestBuildTreeStrict:
         assert update.title == "Just a note"
         assert update.body == "Some body text."
 
+    @pytest.mark.parametrize(
+        "strict", [True, False], ids=["strict", "lenient"]
+    )
+    def test_update_with_space_separated_datetime_is_freeform(
+        self, strict: bool
+    ) -> None:
+        text = "# TODO title\n## 2025-06-10 14:30+02:00 progress\n"
+        tf = parser.parse_string(
+            text, config=parser.ParseConfig(strict=strict)
+        )
+        update = tf.tasks[0].updates[0]
+        assert update.timestamp is None
+        assert update.title == "2025-06-10 14:30+02:00 progress"
+
     def test_closed_clock_entry(self) -> None:
         text = (
             "# TODO title\n"
