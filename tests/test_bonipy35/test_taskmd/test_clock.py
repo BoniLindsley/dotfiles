@@ -381,6 +381,34 @@ class TestClockStart:
 # ---------------------------------------------------------------------------
 
 
+_TWO_OPEN = (
+    "# TODO Task\n"
+    "Body.\n"
+    "## CLOCK: [2025-07-06T08:00:00Z]--[2025-07-06T08:30:00Z] Done\n"
+    "Closed notes.\n"
+    "## CLOCK: [2025-07-06T09:00:00Z]-- First\n"
+    "First notes.\n"
+    "## CLOCK: [2025-07-06T10:00:00Z]-- Second\n"
+    "Second notes.\n"
+)
+
+
+_NESTED = (
+    "# TODO Parent\n"
+    "## CLOCK: [2025-07-06T09:00:00Z]-- Parent clock\n"
+    "## TODO Child\n"
+    "Child body.\n"
+    "### TODO Grandchild\n"
+    "#### CLOCK: [2025-07-06T10:00:00Z]-- Grandchild clock\n"
+    "## TODO Sibling\n"
+    "# TODO Other\n"
+    "## TODO Other child\n"
+    "### TODO Deep\n"
+    "#### CLOCK: [2025-07-06T11:00:00Z]-- Deep clock\n"
+    "#### CLOCK: [2025-07-06T12:00:00Z]-- Deep second clock\n"
+)
+
+
 class TestClockStop:
     def test_closes_by_line(self, tmp_path: pathlib.Path) -> None:
         path = _copy_fixture("clocked.task.md", tmp_path)
@@ -480,17 +508,6 @@ class TestClockStop:
         titles = {task.title for task, _ in exc_info.value.open_sessions}
         assert titles == {"Write the parser", "Add logging"}
 
-    _TWO_OPEN = (
-        "# TODO Task\n"
-        "Body.\n"
-        "## CLOCK: [2025-07-06T08:00:00Z]--[2025-07-06T08:30:00Z] Done\n"
-        "Closed notes.\n"
-        "## CLOCK: [2025-07-06T09:00:00Z]-- First\n"
-        "First notes.\n"
-        "## CLOCK: [2025-07-06T10:00:00Z]-- Second\n"
-        "Second notes.\n"
-    )
-
     @pytest.mark.parametrize(
         ("line", "closed_description"),
         [
@@ -508,7 +525,7 @@ class TestClockStop:
         closed_description: str,
     ) -> None:
         path = tmp_path / "two-open.task.md"
-        path.write_text(self._TWO_OPEN, encoding="utf-8")
+        path.write_text(_TWO_OPEN, encoding="utf-8")
         stop_at = _utc(2025, 7, 6, 11, 0)
         result = clock.clock_stop(
             path, parser.ParseConfig(strict=False), line=line, at=stop_at
@@ -528,28 +545,13 @@ class TestClockStop:
         self, tmp_path: pathlib.Path, line: int
     ) -> None:
         path = tmp_path / "two-open.task.md"
-        path.write_text(self._TWO_OPEN, encoding="utf-8")
+        path.write_text(_TWO_OPEN, encoding="utf-8")
         original = path.read_bytes()
         with pytest.raises(clock.NoOpenSessionError, match="line 3"):
             clock.clock_stop(
                 path, parser.ParseConfig(strict=False), line=line
             )
         assert path.read_bytes() == original
-
-    _NESTED = (
-        "# TODO Parent\n"
-        "## CLOCK: [2025-07-06T09:00:00Z]-- Parent clock\n"
-        "## TODO Child\n"
-        "Child body.\n"
-        "### TODO Grandchild\n"
-        "#### CLOCK: [2025-07-06T10:00:00Z]-- Grandchild clock\n"
-        "## TODO Sibling\n"
-        "# TODO Other\n"
-        "## TODO Other child\n"
-        "### TODO Deep\n"
-        "#### CLOCK: [2025-07-06T11:00:00Z]-- Deep clock\n"
-        "#### CLOCK: [2025-07-06T12:00:00Z]-- Deep second clock\n"
-    )
 
     @pytest.mark.parametrize(
         ("line", "closed_description"),
@@ -569,7 +571,7 @@ class TestClockStop:
         closed_description: str,
     ) -> None:
         path = tmp_path / "nested.task.md"
-        path.write_text(self._NESTED, encoding="utf-8")
+        path.write_text(_NESTED, encoding="utf-8")
         result = clock.clock_stop(path, line=line, at=_utc(2025, 7, 6, 13, 0))
         assert result.description == closed_description
 
@@ -578,7 +580,7 @@ class TestClockStop:
     ) -> None:
         path = tmp_path / "nested.task.md"
         path.write_text(
-            self._NESTED + "# TODO Lonely\n## TODO Lonely child\n",
+            _NESTED + "# TODO Lonely\n## TODO Lonely child\n",
             encoding="utf-8",
         )
         with pytest.raises(clock.NoOpenSessionError, match="Lonely child"):
