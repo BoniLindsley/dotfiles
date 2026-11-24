@@ -86,20 +86,20 @@ class Bound:
 
 
 def compute_bounds(task_file: model.TaskFile) -> List[Bound]:
-    flat = list(task_file.walk())
-    headings = sorted(
-        flat + list(task_file.walk_events()),
-        key=lambda node: node.source_line,
-    )
+    """The line range of every task, from its heading
+    up to the next heading at its level or shallower, of any kind:
+    a clock or update after a subtask still belongs to the task.
+    """
+    headings = sorted(task_file.heading_levels.items())
     bounds = []
-    for task in flat:
+    for task in task_file.walk():
         end_line = 0
-        for later in headings:
+        for heading_line, heading_level in headings:
             if (
-                later.source_line > task.source_line
-                and later.level <= task.level
+                heading_line > task.source_line
+                and heading_level <= task.level
             ):
-                end_line = later.source_line
+                end_line = heading_line
                 break
         if not end_line and task_file.total_lines:
             end_line = task_file.total_lines + 1

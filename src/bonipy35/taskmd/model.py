@@ -177,7 +177,7 @@ class TaskFile:
         self.events = events
         # The level of every heading by its line number, including
         # headings skipped in lenient mode, which end a clock's or
-        # update's section.
+        # update's section and the range of a task at their level or deeper.
         self.heading_levels = heading_levels
         self.path = path
         self.tasks = tasks

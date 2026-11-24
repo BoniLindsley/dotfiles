@@ -92,6 +92,36 @@ class TestFindTaskAtLine:
         task_file = model.TaskFile(path=None, total_lines=10)
         assert clock.find_task_at_line(task_file, 5) is None
 
+    @pytest.mark.parametrize(
+        ("line", "title"),
+        [
+            (2, "Subtask"),
+            (3, "Task"),  # A clock after the subtask belongs to the task.
+            (4, "Task"),  # So does its body.
+        ],
+    )
+    def test_any_heading_at_the_tasks_level_ends_a_subtask(
+        self, line: int, title: str
+    ) -> None:
+        task_file = parser.parse_string(
+            "# TODO Task\n"
+            "## TODO Subtask\n"
+            "## CLOCK: [2025-07-06T09:00:00Z]--\n"
+            "Clock notes.\n"
+        )
+        task = clock.find_task_at_line(task_file, line)
+        assert task is not None
+        assert task.title == title
+
+    def test_skipped_heading_ends_a_task(self) -> None:
+        task_file = parser.parse_string(
+            "# TODO Task\nBody.\n# Notes\nFree text.\n",
+            config=parser.ParseConfig(strict=False),
+        )
+        assert clock.find_task_at_line(task_file, 2) is not None
+        assert clock.find_task_at_line(task_file, 3) is None
+        assert clock.find_task_at_line(task_file, 4) is None
+
     def test_last_tasks_range_is_capped_at_total_lines(
         self, tmp_path: pathlib.Path
     ) -> None:
@@ -574,6 +604,23 @@ class TestClockStop:
         path.write_text(_NESTED, encoding="utf-8")
         result = clock.clock_stop(path, line=line, at=_utc(2025, 7, 6, 13, 0))
         assert result.description == closed_description
+
+    def test_line_in_a_clock_after_a_subtask_closes_it(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "after-subtask.task.md"
+        path.write_text(
+            "# TODO Task\n"
+            "## TODO Subtask\n"
+            "### CLOCK: [2025-07-06T09:00:00Z]-- Subtask clock\n"
+            "## CLOCK: [2025-07-06T10:00:00Z]-- Task clock\n",
+            encoding="utf-8",
+        )
+        result = clock.clock_stop(path, line=4, at=_utc(2025, 7, 6, 11, 0))
+        assert result.description == "Task clock"
+        task = parser.parse_file(path).tasks[0]
+        assert not task.clocks[0].is_open()
+        assert task.tasks[0].clocks[0].is_open()
 
     def test_line_with_no_open_clock_around_raises(
         self, tmp_path: pathlib.Path
