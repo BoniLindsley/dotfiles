@@ -87,28 +87,32 @@ class Bound:
         self.task = task
 
 
+def _end_line(task_file: model.TaskFile, task: model.Task) -> int:
+    """The line ending the range of `task`:
+    the next heading at its level or shallower, of any kind,
+    so a clock or update after a subtask still belongs to the task.
+    """
+    for heading_line, heading_level in sorted(
+        task_file.heading_levels.items()
+    ):
+        if heading_line > task.source_line and heading_level <= task.level:
+            return heading_line
+    return task_file.total_lines + 1
+
+
 def compute_bounds(task_file: model.TaskFile) -> List[Bound]:
     """The line range of every task, from its heading
     up to the next heading at its level or shallower, of any kind:
     a clock or update after a subtask still belongs to the task.
     """
-    headings = sorted(task_file.heading_levels.items())
-    bounds = []
-    for task in task_file.walk():
-        end_line = 0
-        for heading_line, heading_level in headings:
-            if (
-                heading_line > task.source_line
-                and heading_level <= task.level
-            ):
-                end_line = heading_line
-                break
-        if not end_line and task_file.total_lines:
-            end_line = task_file.total_lines + 1
-        bounds.append(
-            Bound(task=task, start_line=task.source_line, end_line=end_line)
+    return [
+        Bound(
+            task=task,
+            start_line=task.source_line,
+            end_line=_end_line(task_file, task),
         )
-    return bounds
+        for task in task_file.walk()
+    ]
 
 
 def find_task_at_line(
