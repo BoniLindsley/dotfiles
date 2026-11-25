@@ -302,6 +302,12 @@ Tasks cannot be nested inside events.
 Tags are inherited from enclosing tasks and events
 using the rules in section 3.1.
 
+Two event occurrences conflict when their scheduled spans overlap.
+An event never conflicts with an event it is nested inside, at any depth,
+including any occurrence of a recurring enclosing event:
+it is a planned part of that event.
+Events nested side by side, and unrelated events, can conflict.
+
 ### 7.3 Recurrence rules
 
 ```

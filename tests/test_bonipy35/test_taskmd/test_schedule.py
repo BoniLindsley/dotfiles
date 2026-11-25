@@ -209,6 +209,45 @@ class TestFindConflicts:
     def test_no_conflicts(self) -> None:
         assert schedule.render_conflicts_text([]) == "(no conflicts in range)"
 
+    def test_nested_events_do_not_conflict_with_ancestors(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-09-01T09:00Z--2025-09-01T12:00Z] Workshop\n"
+            "## EVENT [2025-09-01T09:00Z--2025-09-01T10:00Z] Session\n"
+            "### EVENT [2025-09-01T09:00Z--2025-09-01T09:30Z] Talk\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 1, 23)
+        )
+        assert not schedule.find_conflicts(occurrences)
+
+    def test_nested_event_does_not_conflict_with_recurring_parent(
+        self,
+    ) -> None:
+        task_file = _parse(
+            "# EVENT [2025-09-01T09:00Z--2025-09-01T12:00Z] Workshop"
+            " RECUR +1d\n"
+            "## EVENT [2025-09-02T09:00Z--2025-09-02T10:00Z] Session\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 3)
+        )
+        assert not schedule.find_conflicts(occurrences)
+
+    def test_sibling_nested_events_conflict(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-09-01T09:00Z--2025-09-01T12:00Z] Workshop\n"
+            "## EVENT [2025-09-01T09:00Z--2025-09-01T10:00Z] Session 1\n"
+            "## EVENT [2025-09-01T09:30Z--2025-09-01T10:30Z] Session 2\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 1, 23)
+        )
+        conflicts = schedule.find_conflicts(occurrences)
+        assert [
+            (conflict.first.event.title, conflict.second.event.title)
+            for conflict in conflicts
+        ] == [("Session 1", "Session 2")]
+
 
 class TestSummarize:
     def test_group_by_tag(self) -> None:

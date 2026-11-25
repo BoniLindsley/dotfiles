@@ -55,15 +55,18 @@ class ScheduleFilter:
 class EventMatch:
     """One `Event`, together with the tag set it should be filtered
     on (its own tags plus any inherited from an enclosing task or
-    event) and the nearest enclosing `Task`, if any."""
+    event), the events enclosing it, outermost first,
+    and the nearest enclosing `Task`, if any."""
 
     def __init__(
         self,
         *,
+        ancestors: List[model.Event],
         event: model.Event,
         tags: List[str],
         task: Union[None, model.Task]
     ) -> None:
+        self.ancestors = ancestors
         self.event = event
         self.tags = tags
         self.task = task
@@ -80,12 +83,15 @@ def _combine_tags(parent_tags: List[str], own_tags: List[str]) -> List[str]:
 
 
 def _walk_event(
-    event: model.Event, parent_tags: List[str], task: Union[None, model.Task]
+    event: model.Event,
+    parent_tags: List[str],
+    task: Union[None, model.Task],
+    ancestors: List[model.Event],
 ) -> "typing.Iterator[EventMatch]":
     tags = _combine_tags(parent_tags, event.tags)
-    yield EventMatch(event=event, tags=tags, task=task)
+    yield EventMatch(ancestors=ancestors, event=event, tags=tags, task=task)
     for sub_event in event.sub_events:
-        yield from _walk_event(sub_event, tags, task)
+        yield from _walk_event(sub_event, tags, task, ancestors + [event])
 
 
 def _walk_tasks_with_tags(
@@ -101,10 +107,10 @@ def iter_events(task_file: model.TaskFile) -> "typing.Iterator[EventMatch]":
     """Every `Event` reachable from `task_file`, paired with its
     (inherited) tag set and nearest enclosing task, if any."""
     for event in task_file.events:
-        yield from _walk_event(event, [], None)
+        yield from _walk_event(event, [], None, [])
     for task, tags in _walk_tasks_with_tags(task_file.tasks, []):
         for event in task.events:
-            yield from _walk_event(event, tags, task)
+            yield from _walk_event(event, tags, task, [])
 
 
 def matches_event_filter(
@@ -131,15 +137,17 @@ def matches_event_filter(
 
 
 class Occurrence:
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         *,
+        ancestors: List[model.Event],
         end: datetime.datetime,
         event: model.Event,
         is_anchor: bool,
         start: datetime.datetime,
         tags: List[str]
     ) -> None:
+        self.ancestors = ancestors
         self.end = end
         self.event = event
         self.is_anchor = is_anchor
@@ -156,6 +164,7 @@ def expand_occurrences(
     duration = event.scheduled_duration()
     for start in event.occurrences(window_from, window_to):
         yield Occurrence(
+            ancestors=match.ancestors,
             event=event,
             start=start,
             end=start + duration,
@@ -284,6 +293,12 @@ class Conflict:
         self.second = second
 
 
+def is_nested(inner: Occurrence, outer: Occurrence) -> bool:
+    """Whether `inner`'s event lies inside `outer`'s at any depth.
+    Nested events are planned parts of their parent, not conflicts."""
+    return any(ancestor is outer.event for ancestor in inner.ancestors)
+
+
 def find_conflicts(occurrences: List[Occurrence]) -> List[Conflict]:
     """`occurrences` must already be sorted by start time (as
     returned by `collect_occurrences`)."""
@@ -292,6 +307,8 @@ def find_conflicts(occurrences: List[Occurrence]) -> List[Conflict]:
         for second in occurrences[index + 1 :]:
             if second.start >= first.end:
                 break
+            if is_nested(first, second) or is_nested(second, first):
+                continue
             overlap_start = max(first.start, second.start)
             overlap_end = min(first.end, second.end)
             if overlap_end > overlap_start:
