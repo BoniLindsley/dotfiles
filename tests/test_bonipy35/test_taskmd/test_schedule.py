@@ -19,6 +19,9 @@ def _utc(
     )
 
 
+_PLUS_TWO = datetime.timezone(datetime.timedelta(hours=2))
+
+
 def _parse(text: str) -> model.TaskFile:
     return parser.parse_string(text)
 
@@ -186,6 +189,36 @@ class TestRenderAgenda:
         payload = json.loads(schedule.render_agenda_json(occurrences))
         assert payload[0]["divergence"] == "[+8m late, -8m short]"
 
+    def test_text_shows_local_times(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-03-31T10:00+01:00--2025-03-31T11:00+01:00]"
+            " Standup\n"
+            "# EVENT [2025-03-31T23:30Z--2025-04-01T00:30Z] Late\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 3, 31), _utc(2025, 4, 1, 23)
+        )
+        text = schedule.render_agenda_text(
+            occurrences, local_timezone=_PLUS_TWO
+        )
+        assert text.splitlines() == [
+            "Mon 2025-03-31",
+            "  11:00\u201312:00  Standup",
+            "",
+            "Tue 2025-04-01",
+            "  01:30\u201302:30  Late",
+        ]
+
+    def test_json_keeps_stored_offsets(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-03-31T10:00+01:00--2025-03-31T11:00+01:00] S\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 3, 31), _utc(2025, 3, 31, 23)
+        )
+        payload = json.loads(schedule.render_agenda_json(occurrences))
+        assert payload[0]["start"] == "2025-03-31T10:00:00+01:00"
+
     def test_json_round_trips(self) -> None:
         task_file = _parse(_TOP_LEVEL_EVENT)
         occurrences = schedule.collect_occurrences(
@@ -216,6 +249,23 @@ class TestFindConflicts:
         assert "overlaps" in schedule.render_conflicts_text(conflicts)
         payload = json.loads(schedule.render_conflicts_json(conflicts))
         assert len(payload) == 1
+
+    def test_render_text_in_local_time(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-03-31T10:00+01:00--2025-03-31T11:00+01:00] A\n"
+            "# EVENT [2025-03-31T10:30+01:00--2025-03-31T11:30+01:00] B\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 3, 31), _utc(2025, 3, 31, 23)
+        )
+        text = schedule.render_conflicts_text(
+            schedule.find_conflicts(occurrences), local_timezone=_PLUS_TWO
+        )
+        assert text == (
+            "A (2025-03-31T11:00+02:00--2025-03-31T12:00+02:00)"
+            " overlaps B (2025-03-31T11:30+02:00--2025-03-31T12:30+02:00)"
+            " by 30m"
+        )
 
     def test_no_conflicts(self) -> None:
         assert schedule.render_conflicts_text([]) == "(no conflicts in range)"
@@ -354,13 +404,17 @@ class TestSummarize:
         )
         assert summary.total.actual == datetime.timedelta(minutes=90)
 
-    def test_clocks_are_split_at_midnight_in_their_timezone(self) -> None:
+    def test_clocks_are_split_at_midnight_in_local_time(self) -> None:
         task_file = _parse(
-            "# EVENT [2025-01-05T09:00+02:00--2025-01-05T10:00+02:00] E\n"
-            "## CLOCK: [2025-01-05T23:00+02:00]--[2025-01-07T01:00+02:00]\n"
+            "# EVENT [2025-01-05T07:00Z--2025-01-05T08:00Z] E\n"
+            "## CLOCK: [2025-01-05T21:00Z]--[2025-01-06T23:00Z]\n"
         )
         groups = schedule.summarize(
-            [task_file], _utc(2025, 1, 1), _utc(2025, 1, 31), group_by="day"
+            [task_file],
+            _utc(2025, 1, 1),
+            _utc(2025, 1, 31),
+            group_by="day",
+            local_timezone=_PLUS_TWO,
         ).groups
         assert [
             (key, groups[key].count, groups[key].actual)
@@ -370,6 +424,19 @@ class TestSummarize:
             ("2025-01-06", 0, datetime.timedelta(hours=24)),
             ("2025-01-07", 0, datetime.timedelta(hours=1)),
         ]
+
+    def test_occurrences_group_by_local_day(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-01-05T23:00Z--2025-01-05T23:30Z] Late\n"
+        )
+        groups = schedule.summarize(
+            [task_file],
+            _utc(2025, 1, 1),
+            _utc(2025, 1, 31),
+            group_by="day",
+            local_timezone=_PLUS_TWO,
+        ).groups
+        assert sorted(groups) == ["2025-01-06"]
 
     def test_render_empty(self) -> None:
         assert (

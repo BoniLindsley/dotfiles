@@ -302,7 +302,8 @@ Clocks are not tied to occurrences of a recurring event.
 Time summaries take scheduled time from the occurrences in their range
 and actual time from the clocks,
 counting only the part of each clock inside the range,
-and placing it by its own time, in its own timezone.
+and placing it by its own time.
+Schedule views show times, days and weeks in the reader's local time.
 Tasks cannot be nested inside events.
 Tags are inherited from enclosing tasks and events
 using the rules in section 3.1.

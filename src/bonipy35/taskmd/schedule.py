@@ -224,26 +224,35 @@ def format_divergence(event: model.Event) -> Union[None, str]:
     return "[{0}]".format(", ".join(parts))
 
 
-def render_agenda_text(occurrences: List[Occurrence]) -> str:
+def render_agenda_text(
+    occurrences: List[Occurrence],
+    *,
+    local_timezone: Union[None, datetime.tzinfo] = None
+) -> str:
+    """Occurrences by day, at their times in `local_timezone`,
+    the system's local offset by default."""
     if not occurrences:
         return "(no events in range)"
+    if local_timezone is None:
+        local_timezone = parser.get_local_timezone()
 
     lines = []  # type: List[str]
     current_day = None  # type: Union[None, datetime.date]
     for occurrence in occurrences:
-        day = occurrence.start.date()
+        start = occurrence.start.astimezone(local_timezone)
+        end = occurrence.end.astimezone(local_timezone)
+        day = start.date()
         if day != current_day:
             if current_day is not None:
                 lines.append("")
-            lines.append(occurrence.start.strftime("%a %Y-%m-%d"))
+            lines.append(start.strftime("%a %Y-%m-%d"))
             current_day = day
 
         title = occurrence.event.title
         if not occurrence.is_anchor:
             title += " (recurring)"
         span = "{0}\u2013{1}".format(
-            occurrence.start.strftime("%H:%M"),
-            occurrence.end.strftime("%H:%M"),
+            start.strftime("%H:%M"), end.strftime("%H:%M")
         )
         tags = "".join(":{0}:".format(tag) for tag in occurrence.tags)
         pieces = ["  {0}  {1}".format(span, title)]
@@ -325,27 +334,33 @@ def find_conflicts(occurrences: List[Occurrence]) -> List[Conflict]:
     return conflicts
 
 
-def render_conflicts_text(conflicts: List[Conflict]) -> str:
+def render_conflicts_text(
+    conflicts: List[Conflict],
+    *,
+    local_timezone: Union[None, datetime.tzinfo] = None
+) -> str:
+    """Conflicts at their times in `local_timezone`,
+    the system's local offset by default."""
     if not conflicts:
         return "(no conflicts in range)"
+    if local_timezone is None:
+        local_timezone = parser.get_local_timezone()
+
+    def local(value: datetime.datetime) -> str:
+        return datetime_ext.format_datetime(
+            value.astimezone(local_timezone), minutes=True
+        )
+
     lines = []
     for conflict in conflicts:
         lines.append(
             "{0} ({1}--{2}) overlaps {3} ({4}--{5}) by {6}".format(
                 conflict.first.event.title,
-                datetime_ext.format_datetime(
-                    conflict.first.start, minutes=True
-                ),
-                datetime_ext.format_datetime(
-                    conflict.first.end, minutes=True
-                ),
+                local(conflict.first.start),
+                local(conflict.first.end),
                 conflict.second.event.title,
-                datetime_ext.format_datetime(
-                    conflict.second.start, minutes=True
-                ),
-                datetime_ext.format_datetime(
-                    conflict.second.end, minutes=True
-                ),
+                local(conflict.second.start),
+                local(conflict.second.end),
                 report.format_duration(conflict.overlap),
             ),
         )
@@ -436,9 +451,11 @@ def clipped_clock_spans(
     event: model.Event,
     window_from: datetime.datetime,
     window_to: datetime.datetime,
+    *,
+    local_timezone: datetime.tzinfo
 ) -> "typing.Iterator[Tuple[datetime.datetime, datetime.datetime]]":
     """The parts of `event`'s closed clocks inside the window,
-    cut at midnights in each clock's timezone.
+    cut at midnights in `local_timezone`.
 
     `window_to` is inclusive, as `_window` gives it
     (`datetime.time.max`), so the clipped span ends just after it."""
@@ -446,23 +463,28 @@ def clipped_clock_spans(
     for clock in event.clocks:
         if clock.end is None:
             continue
-        start = max(clock.start, window_from).astimezone(clock.start.tzinfo)
+        start = max(clock.start, window_from).astimezone(local_timezone)
         end = min(clock.end, window_end)
         if end > start:
             yield from split_by_day(start, end)
 
 
-def summarize(
+def summarize(  # pylint: disable=too-many-arguments
     task_files: List[model.TaskFile],
     window_from: datetime.datetime,
     window_to: datetime.datetime,
     *,
     filter_: Union[None, ScheduleFilter] = None,
-    group_by: str = "tag"
+    group_by: str = "tag",
+    local_timezone: Union[None, datetime.tzinfo] = None
 ) -> Summary:
     """Scheduled time of the occurrences starting in the window,
     and actual time of the clocks clipped to it, by group.
-    Clocks count by their own time, not by occurrence (`SPEC.md` 7.2)."""
+    Clocks count by their own time, not by occurrence (`SPEC.md` 7.2).
+    Days and weeks are those of `local_timezone`,
+    the system's local offset by default."""
+    if local_timezone is None:
+        local_timezone = parser.get_local_timezone()
     summary = Summary()
     for task_file in task_files:
         for match in iter_events(task_file):
@@ -473,11 +495,18 @@ def summarize(
             ):
                 scheduled = occurrence.end - occurrence.start
                 summary.total.add_occurrence(scheduled)
-                for key in _group_keys(group_by, match, occurrence.start):
+                for key in _group_keys(
+                    group_by,
+                    match,
+                    occurrence.start.astimezone(local_timezone),
+                ):
                     row = summary.groups.setdefault(key, SummaryRow())
                     row.add_occurrence(scheduled)
             for start, end in clipped_clock_spans(
-                match.event, window_from, window_to
+                match.event,
+                window_from,
+                window_to,
+                local_timezone=local_timezone,
             ):
                 summary.total.add_actual(end - start)
                 for key in _group_keys(group_by, match, start):
