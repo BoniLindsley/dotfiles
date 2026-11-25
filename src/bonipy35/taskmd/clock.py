@@ -24,6 +24,9 @@ from . import parser
 
 _logger = logging.getLogger(__name__)
 
+Owner = Union[model.Task, model.Event]
+"""A task or an event: what a clock can belong to."""
+
 
 def parse_iso_datetime(value: str) -> datetime.datetime:
     try:
@@ -61,7 +64,7 @@ class AmbiguousOpenSessionError(ControlError):
     def __init__(
         self,
         message: object,
-        open_sessions: List[Tuple[model.Task, model.ClockEntry]],
+        open_sessions: List[Tuple[Owner, model.ClockEntry]],
     ):
         super().__init__(message)
         self.open_sessions = open_sessions
@@ -87,15 +90,46 @@ class Bound:
         self.task = task
 
 
-def _end_line(task_file: model.TaskFile, task: model.Task) -> int:
-    """The line ending the range of `task`:
+def _children(owner: Owner) -> List[Owner]:
+    """The tasks and events directly inside `owner`, in document order."""
+    if isinstance(owner, model.Event):
+        return list(owner.sub_events)
+    children = list(owner.tasks)  # type: List[Owner]
+    children.extend(owner.events)
+    children.sort(key=lambda child: child.source_line)
+    return children
+
+
+def _walk_owner(owner: Owner) -> typing.Iterator[Owner]:
+    """`owner`, then every task and event inside it,
+    depth first in document order."""
+    yield owner
+    for child in _children(owner):
+        yield from _walk_owner(child)
+
+
+def _top_level_owners(task_file: model.TaskFile) -> List[Owner]:
+    owners = list(task_file.tasks)  # type: List[Owner]
+    owners.extend(task_file.events)
+    owners.sort(key=lambda owner: owner.source_line)
+    return owners
+
+
+def walk_owners(task_file: model.TaskFile) -> typing.Iterator[Owner]:
+    """Every task and event in the file, depth first in document order."""
+    for owner in _top_level_owners(task_file):
+        yield from _walk_owner(owner)
+
+
+def _end_line(task_file: model.TaskFile, owner: Owner) -> int:
+    """The line ending the range of `owner`:
     the next heading at its level or shallower, of any kind,
-    so a clock or update after a subtask still belongs to the task.
+    so a clock or update after a subtask still belongs to it.
     """
     for heading_line, heading_level in sorted(
         task_file.heading_levels.items()
     ):
-        if heading_line > task.source_line and heading_level <= task.level:
+        if heading_line > owner.source_line and heading_level <= owner.level:
             return heading_line
     return task_file.total_lines + 1
 
@@ -113,6 +147,23 @@ def compute_bounds(task_file: model.TaskFile) -> List[Bound]:
         )
         for task in task_file.walk()
     ]
+
+
+def find_owner_at_line(
+    task_file: model.TaskFile, line: int
+) -> Union[None, Owner]:
+    """Return the innermost task or event whose range contains `line`,
+    or `None` if no range contains it.
+    Ranges nest, so the innermost is the deepest."""
+    matches = [
+        owner
+        for owner in walk_owners(task_file)
+        if owner.source_line <= line < _end_line(task_file, owner)
+    ]
+    if not matches:
+        return None
+    matches.sort(key=lambda owner: (owner.level, owner.source_line))
+    return matches[-1]
 
 
 def find_task_at_line(
@@ -178,20 +229,22 @@ def resolve_task(
     return task
 
 
-def task_breadcrumb(task_file: model.TaskFile, target: model.Task) -> str:
+def task_breadcrumb(task_file: model.TaskFile, target: Owner) -> str:
+    """The titles of the tasks and events enclosing `target`, and its own,
+    outermost first."""
     path = []
 
-    def _search(tasks: List[model.Task], trail: List[str]) -> bool:
-        for task in tasks:
-            new_trail = trail + [task.title]
-            if task is target:
+    def _search(owners: List[Owner], trail: List[str]) -> bool:
+        for owner in owners:
+            new_trail = trail + [owner.title]
+            if owner is target:
                 path.extend(new_trail)
                 return True
-            if _search(task.tasks, new_trail):
+            if _search(_children(owner), new_trail):
                 return True
         return False
 
-    _search(task_file.tasks, [])
+    _search(_top_level_owners(task_file), [])
     return " > ".join(path) if path else target.title
 
 
@@ -272,8 +325,8 @@ def _format_datetime(value: datetime.datetime) -> str:
     return datetime_ext.format_datetime(value)
 
 
-def _clock_heading_depth(task: model.Task) -> int:
-    return task.level + 1
+def _clock_heading_depth(owner: Owner) -> int:
+    return owner.level + 1
 
 
 def _format_clock_heading(
@@ -357,13 +410,14 @@ def clock_start(  # pylint: disable=too-many-arguments
 
 def list_open_clocks(
     task_file: model.TaskFile,
-) -> List[Tuple[model.Task, model.ClockEntry]]:
-    """Every open `CLOCK:` entry in the file, as `(task, clock)`
-    pairs, in document order."""
+) -> List[Tuple[Owner, model.ClockEntry]]:
+    """Every open `CLOCK:` entry in the file,
+    as `(owner, clock)` pairs where the owner is a task or an event,
+    in document order of their owners."""
     return [
-        (task, clock)
-        for task in task_file.walk()
-        for clock in task.clocks
+        (owner, clock)
+        for owner in walk_owners(task_file)
+        for clock in owner.clocks
         if clock.is_open()
     ]
 
@@ -390,63 +444,66 @@ def _find_enclosing_clock(
     return None
 
 
-def _task_ancestors(
-    task_file: model.TaskFile, task: model.Task
-) -> List[model.Task]:
-    """The tasks enclosing `task`, innermost first."""
-    parents = {}  # type: typing.Dict[int, model.Task]
-    for parent in task_file.walk():
-        for child in parent.tasks:
+def _owner_ancestors(task_file: model.TaskFile, owner: Owner) -> List[Owner]:
+    """The tasks and events enclosing `owner`, innermost first."""
+    parents = {}  # type: typing.Dict[int, Owner]
+    for parent in walk_owners(task_file):
+        for child in _children(parent):
             parents[id(child)] = parent
     ancestors = []
-    while id(task) in parents:
-        task = parents[id(task)]
-        ancestors.append(task)
+    while id(owner) in parents:
+        owner = parents[id(owner)]
+        ancestors.append(owner)
     return ancestors
 
 
 def _find_clock_around_line(
     task_file: model.TaskFile, line: int
-) -> Tuple[model.Task, model.ClockEntry]:
+) -> Tuple[Owner, model.ClockEntry]:
     """The open clock to stop for the cursor at `line`.
 
     The clock enclosing `line` if it is open, an error if it is closed.
-    Otherwise the first open clock of the innermost task at `line`,
-    then of the tasks inside it, depth first in document order,
-    then of each task enclosing it, outwards.
+    Otherwise the first open clock of the innermost task or event
+    at `line`, then of the tasks and events inside it,
+    depth first in document order,
+    then of each task or event enclosing it, outwards.
     """
-    task = find_task_at_line(task_file, line)
-    if task is None:
+    owner = find_owner_at_line(task_file, line)
+    if owner is None:
         raise TaskNotFoundError(
-            "no task found at line {0}".format(line),
+            "no task or event found at line {0}".format(line),
         )
     enclosing = _find_enclosing_clock(
-        task.clocks, task_file.heading_levels, line
+        owner.clocks, task_file.heading_levels, line
     )
     if enclosing is not None:
         if enclosing.is_open():
-            return task, enclosing
+            return owner, enclosing
         raise NoOpenSessionError(
             "CLOCK: session at line {0} is already closed".format(
                 enclosing.source_line,
             ),
         )
-    # The task and its subtasks first, as their time counts towards it.
-    inwards = list(task.walk())
-    outwards = _task_ancestors(task_file, task)
+    # The owner and what is inside it first,
+    # as their time counts towards it.
+    inwards = list(_walk_owner(owner))
+    outwards = _owner_ancestors(task_file, owner)
     for candidate in inwards + outwards:
         for clock in candidate.clocks:
             if clock.is_open():
                 return candidate, clock
     raise NoOpenSessionError(
-        "no open CLOCK: session in or around task {0!r}".format(task.title),
+        "no open CLOCK: session in or around {0} {1!r}".format(
+            "event" if isinstance(owner, model.Event) else "task",
+            owner.title,
+        ),
     )
 
 
 def _find_stop_target(
     task_file: model.TaskFile,
     line: Union[None, int],
-) -> Tuple[model.Task, model.ClockEntry]:
+) -> Tuple[Owner, model.ClockEntry]:
     if line is not None:
         return _find_clock_around_line(task_file, line)
 
@@ -487,10 +544,10 @@ def clock_stop(
         at = datetime.datetime.now(config.local_timezone)
 
     task_file = parser.parse_file(path, config=config)
-    task, clock = _find_stop_target(task_file, line)
+    owner, clock = _find_stop_target(task_file, line)
 
     description = note if note is not None else clock.description
-    depth = _clock_heading_depth(task)
+    depth = _clock_heading_depth(owner)
     heading_text = _format_clock_heading(depth, clock.start, at, description)
 
     rewriter = LineRewriter(path.read_bytes().decode("utf-8"))
@@ -517,7 +574,7 @@ def clock_status(
     """Exit-code-style status check: `0` = an open session exists
     (the one `clock_stop` would close at `line`, or anywhere in the
     file if `line` is omitted); `1` = none is open; `2` = `line` was
-    given but no task was found there."""
+    given but no task or event was found there."""
     if line is None:
         return 0 if list_open_clocks(task_file) else 1
     try:
@@ -568,11 +625,11 @@ def _run_clock_stop(args: argparse.Namespace) -> int:
     except AmbiguousOpenSessionError as error:
         print("taskmd clock stop: {0}".format(error), file=sys.stderr)
         task_file = parser.parse_file(args.path, config=config)
-        for task, open_clock in error.open_sessions:
+        for owner, open_clock in error.open_sessions:
             print(
                 "  line {0}: {1} (started {2})".format(
                     open_clock.source_line,
-                    task_breadcrumb(task_file, task),
+                    task_breadcrumb(task_file, owner),
                     datetime_ext.format_datetime(open_clock.start),
                 ),
                 file=sys.stderr,
@@ -605,12 +662,12 @@ def _run_clock_list_open(args: argparse.Namespace) -> int:
         return 1
     payload = [
         {
-            "task": task_breadcrumb(task_file, task),
+            "task": task_breadcrumb(task_file, owner),
             "line": open_clock.source_line,
             "start": datetime_ext.format_datetime(open_clock.start),
             "description": open_clock.description,
         }
-        for task, open_clock in list_open_clocks(task_file)
+        for owner, open_clock in list_open_clocks(task_file)
     ]
     print(json.dumps(payload, indent=2))
     return 0
@@ -698,7 +755,8 @@ def main(argv: Union[None, List[str]] = None) -> int:
         type=int,
         metavar="LINE",
         help="cursor line: close the open clock enclosing it, else the "
-        "first open clock of its task, its subtasks, then its parents "
+        "first open clock of its task or event, of the tasks and events "
+        "inside it, then of those enclosing it "
         "(omit to close the file's single open session)",
     )
     stop_parser.add_argument(

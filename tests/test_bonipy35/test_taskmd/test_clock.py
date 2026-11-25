@@ -193,6 +193,17 @@ class TestTaskBreadcrumb:
             "Ship taskmd v0.1 > Write the parser > Handle edge cases"
         )
 
+    def test_event_breadcrumb_includes_enclosing_tasks_and_events(
+        self,
+    ) -> None:
+        task_file = parser.parse_string(_EVENTS)
+        event = next(
+            e for e in task_file.walk_events() if e.title == "Breakout"
+        )
+        assert clock.task_breadcrumb(task_file, event) == (
+            "Project > Meeting > Breakout"
+        )
+
     def test_task_not_in_tree_falls_back_to_its_own_title(self) -> None:
         task_file = model.TaskFile(path=None, tasks=[])
         orphan = model.Task(level=1, status=model.Status.TODO, title="orphan")
@@ -511,6 +522,22 @@ _NESTED = (
 )
 
 
+_EVENTS = (
+    "# TODO Project\n"
+    "## EVENT [2025-07-06T09:00:00Z--2025-07-06T10:00:00Z] Meeting\n"
+    "### CLOCK: [2025-07-06T09:00:00Z]-- Meeting clock\n"
+    "Meeting notes.\n"
+    "### EVENT [2025-07-06T09:30:00Z--2025-07-06T09:45:00Z] Breakout\n"
+    "#### CLOCK: [2025-07-06T09:30:00Z]-- Breakout clock\n"
+    "## TODO Follow-up\n"
+    "### CLOCK: [2025-07-06T11:00:00Z]-- Follow-up clock\n"
+    "### EVENT [2025-07-06T11:00:00Z--2025-07-06T11:30:00Z] Review\n"
+    "# EVENT [2025-07-06T12:00:00Z--2025-07-06T13:00:00Z] Standalone\n"
+    "## CLOCK: [2025-07-06T12:00:00Z]-- Standalone clock\n"
+    "# EVENT [2025-07-06T14:00:00Z--2025-07-06T15:00:00Z] Empty\n"
+)
+
+
 class TestClockStop:
     def test_closes_by_line(self, tmp_path: pathlib.Path) -> None:
         path = _copy_fixture("clocked.task.md", tmp_path)
@@ -694,6 +721,74 @@ class TestClockStop:
         assert not task.clocks[0].is_open()
         assert task.tasks[0].clocks[0].is_open()
 
+    @pytest.mark.parametrize(
+        ("line", "closed_description"),
+        [
+            (2, "Meeting clock"),  # Event heading: its own clock.
+            (3, "Meeting clock"),  # Heading of the event's open clock.
+            (4, "Meeting clock"),  # Inside the event clock's notes.
+            (5, "Breakout clock"),  # Sub-event heading.
+            (6, "Breakout clock"),  # The sub-event's clock.
+            (1, "Meeting clock"),  # Inwards from a task into its events.
+            (9, "Follow-up clock"),  # Outwards from an event to its task.
+            (10, "Standalone clock"),  # Top-level event heading.
+            (11, "Standalone clock"),  # Top-level event's clock.
+        ],
+    )
+    def test_line_closes_open_clocks_of_events(
+        self,
+        tmp_path: pathlib.Path,
+        line: int,
+        closed_description: str,
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(_EVENTS, encoding="utf-8")
+        stop_at = _utc(2025, 7, 6, 16, 0)
+        result = clock.clock_stop(path, line=line, at=stop_at)
+        assert result.description == closed_description
+        task_file = parser.parse_file(path)
+        closed = [
+            entry.description
+            for owner in clock.walk_owners(task_file)
+            for entry in owner.clocks
+            if not entry.is_open()
+        ]
+        assert closed == [closed_description]
+        assert len(clock.list_open_clocks(task_file)) == 3
+
+    def test_event_clock_keeps_its_heading_depth(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(_EVENTS, encoding="utf-8")
+        clock.clock_stop(path, line=6, at=_utc(2025, 7, 6, 16, 0))
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert lines[5].startswith("#### CLOCK: ")
+        assert lines[5].endswith(" Breakout clock")
+
+    def test_the_single_open_clock_of_an_event_closes_without_line(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "event.task.md"
+        path.write_text(
+            "# EVENT [2025-07-06T12:00:00Z--2025-07-06T13:00:00Z] Talk\n"
+            "## CLOCK: [2025-07-06T12:00:00Z]-- Listening\n",
+            encoding="utf-8",
+        )
+        stop_at = _utc(2025, 7, 6, 13, 0)
+        result = clock.clock_stop(path, at=stop_at)
+        assert result.description == "Listening"
+        event = parser.parse_file(path).events[0]
+        assert event.clocks[0].end == stop_at
+
+    def test_line_in_an_event_with_no_open_clock_around_raises(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(_EVENTS, encoding="utf-8")
+        with pytest.raises(clock.NoOpenSessionError, match="event 'Empty'"):
+            clock.clock_stop(path, line=12)
+
     def test_line_with_no_open_clock_around_raises(
         self, tmp_path: pathlib.Path
     ) -> None:
@@ -751,6 +846,18 @@ class TestListOpenClocks:
             "Document the CLI",
         ]
 
+    def test_finds_open_sessions_of_events(self) -> None:
+        task_file = parser.parse_string(_EVENTS)
+        open_sessions = clock.list_open_clocks(task_file)
+        assert [
+            (owner.title, entry.description) for owner, entry in open_sessions
+        ] == [
+            ("Meeting", "Meeting clock"),
+            ("Breakout", "Breakout clock"),
+            ("Follow-up", "Follow-up clock"),
+            ("Standalone", "Standalone clock"),
+        ]
+
 
 # ---------------------------------------------------------------------------
 # clock_status
@@ -802,6 +909,28 @@ class TestClockStatus:
             encoding="utf-8",
         )
         assert clock.clock_status(parser.parse_file(path), line=line) == code
+
+    def test_file_wide_open_with_only_an_event_clock(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-07-06T12:00:00Z--2025-07-06T13:00:00Z] Talk\n"
+            "## CLOCK: [2025-07-06T12:00:00Z]--\n"
+        )
+        assert clock.clock_status(task_file) == 0
+
+    @pytest.mark.parametrize(
+        ("line", "code"),
+        [
+            (3, 0),  # The event's own open clock.
+            (9, 0),  # Outwards from an event to its task.
+            (10, 0),  # A top-level event's open clock.
+            (12, 1),  # Nothing open in or around the empty event.
+        ],
+    )
+    def test_line_reports_open_clocks_of_events(
+        self, line: int, code: int
+    ) -> None:
+        task_file = parser.parse_string(_EVENTS)
+        assert clock.clock_status(task_file, line=line) == code
 
     def test_line_in_a_closed_clock_is_closed(
         self, tmp_path: pathlib.Path
@@ -940,6 +1069,21 @@ class TestCliClock:
         assert payload[0]["task"] == "Write the parser"
         assert "line" in payload[0]
         assert "start" in payload[0]
+
+    def test_list_open_outputs_event_clocks(
+        self, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(_EVENTS, encoding="utf-8")
+        exit_code = clock.main(["clock", "list-open", str(path)])
+        assert exit_code == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert [(entry["task"], entry["line"]) for entry in payload] == [
+            ("Project > Meeting", 3),
+            ("Project > Meeting > Breakout", 6),
+            ("Project > Follow-up", 8),
+            ("Standalone", 11),
+        ]
 
     def test_status_open(
         self, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
