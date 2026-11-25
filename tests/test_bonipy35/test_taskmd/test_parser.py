@@ -288,12 +288,23 @@ class TestBuildTreeLenient:
         assert tf.tasks[0].clocks == []
         assert len(tf.warnings) == 1
 
-    def test_lowercase_status_accepted(
+    def test_lowercase_status_top_level_is_skipped_with_warning(
         self, lenient: parser.ParseConfig
     ) -> None:
         tf = parser.parse_string("# todo lowercase\n", config=lenient)
-        assert tf.tasks[0].status.name == "TODO"
-        assert tf.tasks[0].title == "lowercase"
+        assert tf.tasks == []
+        assert len(tf.warnings) == 1
+
+    def test_lowercase_status_word_nested_is_update(
+        self, lenient: parser.ParseConfig
+    ) -> None:
+        tf = parser.parse_string(
+            "# TODO A\n## done for today\nnotes\n", config=lenient
+        )
+        task = tf.tasks[0]
+        assert task.tasks == []
+        assert [update.title for update in task.updates] == ["done for today"]
+        assert tf.warnings == []
 
     def test_missing_double_dash_is_best_effort_parsed(
         self, lenient: parser.ParseConfig
@@ -329,11 +340,12 @@ class TestBuildTreeLenient:
         assert clock.end is not None
         assert clock.end.tzinfo is not None
 
-    def test_mixed_case_status_accepted(
+    def test_mixed_case_status_top_level_is_skipped_with_warning(
         self, lenient: parser.ParseConfig
     ) -> None:
         tf = parser.parse_string("# ToDo mixed case\n", config=lenient)
-        assert tf.tasks[0].status.name == "TODO"
+        assert tf.tasks == []
+        assert len(tf.warnings) == 1
 
     def test_unclosed_clock_is_silently_accepted_no_warning(
         self, lenient: parser.ParseConfig
@@ -930,7 +942,6 @@ class TestParseStatusHeadingDefensiveGuard:
         with pytest.raises(errors.StatusError):
             parser.parse_status_heading(
                 "not a status keyword",
-                config=parser.ParseConfig(),
                 line_number=1,
             )
 

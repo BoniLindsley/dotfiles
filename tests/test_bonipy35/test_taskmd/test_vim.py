@@ -191,8 +191,8 @@ class TestClockStart:
     def test_start_lenient_flag_is_forwarded(
         self, runner: "vim.Runner", tmp_path: pathlib.Path
     ) -> None:
-        path = tmp_path / "lower.task.md"
-        path.write_text("# todo lowercase\nsome text\n")
+        path = tmp_path / "stray.task.md"
+        path.write_text("# TODO A\nsome text\n# Notes\nfree text\n")
         result = vim.clock_start(runner, path, line=1, lenient=True)
         assert result.returncode == 0
 

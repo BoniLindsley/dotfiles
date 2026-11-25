@@ -1114,8 +1114,8 @@ class TestCliClock:
     def test_lenient_flag_threaded_through(
         self, tmp_path: pathlib.Path
     ) -> None:
-        path = tmp_path / "lower.task.md"
-        path.write_text("# todo lowercase\nsome text\n")
+        path = tmp_path / "stray.task.md"
+        path.write_text("# TODO A\nsome text\n# Notes\nfree text\n")
         exit_code = clock.main(
             ["clock", "start", str(path), "--line", "1", "--lenient"],
         )

@@ -801,11 +801,13 @@ class TestCliReport:
         assert "clocked.task.md" in captured.out
         assert "nested.task.md" in captured.out
 
-    def test_lenient_flag_accepts_lowercase_status(
+    def test_lenient_flag_skips_heading_without_task(
         self, capsys: pytest.CaptureFixture[str], tmp_path: pathlib.Path
     ) -> None:
-        lenient_file = tmp_path / "lower.task.md"
-        lenient_file.write_text("# todo lowercase status\nSome notes.\n")
+        lenient_file = tmp_path / "stray.task.md"
+        lenient_file.write_text(
+            "# TODO lowercase status\nSome notes.\n# Notes\nfree text\n"
+        )
         exit_code = main(["taskmd", "report", str(lenient_file), "--lenient"])
         captured = capsys.readouterr()
         assert exit_code == 0

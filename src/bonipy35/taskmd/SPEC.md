@@ -93,7 +93,7 @@ because it is one level deeper and immediately follows it.
 | Component | Rule |
 |---|---|
 | `{HASHES}` | One to six `#` characters. Depth determines nesting. |
-| `{STATUS}` | One of `TODO`, `DONE`, `DROP`, `WAIT`. Case-sensitive in strict mode; case-insensitive in lenient mode. |
+| `{STATUS}` | One of `TODO`, `DONE`, `DROP`, `WAIT`. Case-sensitive in both modes. |
 | `{TITLE}` | Free text. Must not itself end in something that parses as a tag block unless a tag block is intended. |
 | Tag block | Optional. Must be the last token on the line: `:tag1:tag2:...`. |
 
@@ -146,6 +146,9 @@ If no timestamp is present, the update simply has no recorded time.
 Heading text starting with a datetime in any other form,
 such as with a space in place of `T`,
 is the update's title, with no recorded time.
+Status keywords are case-sensitive in both modes,
+so a heading such as `## done for today` inside a task
+is an update, not a task.
 
 ### 4.3 Clock entries
 
@@ -215,7 +218,8 @@ Warnings are collected for the caller, rather than raised as errors.
 
 | Rule | Strict | Lenient |
 |---|---|---|
-| Task status and `EVENT` keywords | Case-sensitive | Case-insensitive |
+| Task status keywords | Case-sensitive | Case-sensitive |
+| `EVENT` keyword | Case-sensitive | Case-insensitive |
 | `CLOCK:` keyword | Case-sensitive | Case-sensitive |
 | Timezone in datetime | Required; error if absent | Warning; assume local system timezone |
 | Offset without a colon (`+0200`, `+02`) | Error | Warning; offset applied |

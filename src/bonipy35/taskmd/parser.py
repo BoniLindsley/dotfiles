@@ -152,9 +152,9 @@ def build_tree(  # pylint: disable=too-many-branches,too-many-locals,too-many-st
         while stack and stack[-1].depth >= depth:
             stack.pop()
 
-        if matches_status(text, config=config):
+        if matches_status(text):
             status, title, tags = parse_status_heading(
-                text, config=config, line_number=line_number
+                text, line_number=line_number
             )
             task = model.Task(
                 level=depth,
@@ -315,10 +315,10 @@ STATUS_HEADING_RE = re.compile(
 )
 
 
-def matches_status(text: str, *, config: ParseConfig) -> bool:
-    if config.strict:
-        return bool(STATUS_HEADING_RE.match(text))
-    return bool(STATUS_HEADING_RE.match(text.upper()))
+def matches_status(text: str) -> bool:
+    # Case-sensitive in both modes (D-025), so that an update such as
+    # `## done for today` is not read as a DONE task in lenient mode.
+    return bool(STATUS_HEADING_RE.match(text))
 
 
 EVENT_HEADING_RE = re.compile(
@@ -584,18 +584,16 @@ def parse_file(
 
 
 def parse_status_heading(
-    text: str, *, config: ParseConfig, line_number: int
+    text: str, *, line_number: int
 ) -> Tuple[model.Status, str, List[str]]:
     body, tags = extract_tags(text)
-    match = STATUS_HEADING_RE.match(body if config.strict else body.upper())
+    match = STATUS_HEADING_RE.match(body)
     if not match:
         raise errors.StatusError(
             "heading {0!r} does not start with a status keyword".format(text),
             line_number,
         )
     status = model.Status[match.group(1)]
-    # Recover the original-case title from `body`, not the upper-cased
-    # copy used only for matching in lenient mode.
     title = body[match.end(1) :].strip()
     return status, title, tags
 
