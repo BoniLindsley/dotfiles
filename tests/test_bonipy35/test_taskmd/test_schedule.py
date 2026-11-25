@@ -209,6 +209,24 @@ class TestRenderAgenda:
             "  01:30\u201302:30  Late",
         ]
 
+    def test_local_recurring_event_keeps_its_time_across_dst(
+        self,
+    ) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-03-17T10:00--2025-03-17T11:00] Standup"
+            " RECUR +1w\n",
+            config=parser.ParseConfig(local_timezone=_PLUS_TWO),
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 3, 17), _utc(2025, 4, 7, 23)
+        )
+        text = schedule.render_agenda_text(
+            occurrences, local_timezone=_PLUS_TWO
+        )
+        assert [line for line in text.splitlines() if "Standup" in line] == [
+            "  10:00\u201311:00  Standup"
+        ] + ["  10:00\u201311:00  Standup (recurring)"] * 3
+
     def test_json_keeps_stored_offsets(self) -> None:
         task_file = _parse(
             "# EVENT [2025-03-31T10:00+01:00--2025-03-31T11:00+01:00] S\n"

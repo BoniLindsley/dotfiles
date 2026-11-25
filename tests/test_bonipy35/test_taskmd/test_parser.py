@@ -1178,6 +1178,47 @@ class TestEventParsing:
             hours=1, minutes=40
         )
 
+    def test_offset_times_are_not_local(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00Z--2025-09-01T11:00Z] E\n"
+        )
+        assert not task_file.events[0].local_time
+
+    @pytest.mark.parametrize("strict", [True, False])
+    def test_times_without_offsets_are_local(self, strict: bool) -> None:
+        plus_two = datetime.timezone(datetime.timedelta(hours=2))
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00--2025-09-01T11:00] E\n",
+            config=parser.ParseConfig(local_timezone=plus_two, strict=strict),
+        )
+        event = task_file.events[0]
+        assert (
+            event.local_time,
+            event.scheduled_start,
+            task_file.warnings,
+        ) == (
+            True,
+            datetime.datetime(2025, 9, 1, 10, tzinfo=plus_two),
+            [],
+        )
+
+    def test_strict_rejects_one_offset(self) -> None:
+        with pytest.raises(errors.TimezoneError, match="only one"):
+            parser.parse_string(
+                "# EVENT [2025-09-01T10:00--2025-09-01T11:00Z] E\n"
+            )
+
+    def test_lenient_warns_about_one_offset(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00Z--2025-09-01T11:00] E\n",
+            config=parser.ParseConfig(strict=False),
+        )
+        assert not task_file.events[0].local_time
+        assert [
+            ("only one" in str(warning), warning.line_number)
+            for warning in task_file.warnings
+        ] == [(True, 1)]
+
     def test_event_with_recur_and_tags(self) -> None:
         task_file = parser.parse_string(
             "# EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00] "

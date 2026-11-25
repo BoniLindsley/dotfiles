@@ -64,6 +64,13 @@ def get_local_timezone() -> datetime.timezone:
     Python 3.6; this needs to work on Python 3.5. `time.timezone` /
     `time.altzone` and `datetime.timezone` are both available back to
     Python 3.2, so this works everywhere `taskmd` claims to support.
+
+    This is today's offset, used for every date,
+    so that no timezone dependency is needed
+    (`zoneinfo` is only in Python 3.9 and later).
+    Datetimes without an offset should otherwise use
+    the offset of their own date, which differs across
+    a daylight saving change.
     """
     if time.daylight and time.localtime().tm_isdst:
         offset_seconds = -time.altzone
@@ -184,11 +191,12 @@ def build_tree(  # pylint: disable=too-many-branches,too-many-locals,too-many-st
             continue
 
         if matches_event(text):
-            start, end, title, tags, recur_ = parse_event_heading(
+            start, end, title, tags, recur_, local_time = parse_event_heading(
                 text, config=config, line_number=line_number
             )
             event = model.Event(
                 level=depth,
+                local_time=local_time,
                 scheduled_start=start,
                 scheduled_end=end,
                 title=title,
@@ -380,15 +388,28 @@ def parse_event_heading(
     str,
     List[str],
     Union[None, recur.RecurRule],
+    bool,
 ]:
+    """Parse an EVENT heading.
+
+    The last item is whether its times have no offset
+    and are in local time (`SPEC.md` 4.5);
+    see `event_times_are_local`."""
     match = EVENT_HEADING_RE.match(text)
     assert match  # `matches_event` already confirmed this matches.
 
     start_raw, end_raw = split_event_span(
         match.group("span"), config=config, line_number=line_number
     )
-    start = parse_datetime(start_raw, config=config, line_number=line_number)
-    end = parse_datetime(end_raw, config=config, line_number=line_number)
+    start = parse_datetime(
+        start_raw, config=config, line_number=line_number, allow_local=True
+    )
+    end = parse_datetime(
+        end_raw, config=config, line_number=line_number, allow_local=True
+    )
+    local_time = event_times_are_local(
+        text, start_raw, end_raw, config=config, line_number=line_number
+    )
 
     body, tags = extract_tags(match.group("rest"))
 
@@ -404,7 +425,33 @@ def parse_event_heading(
     else:
         title = body.strip()
 
-    return start, end, title, tags, recur_
+    return start, end, title, tags, recur_, local_time
+
+
+def event_times_are_local(
+    text: str,
+    start_raw: str,
+    end_raw: str,
+    *,
+    config: ParseConfig,
+    line_number: int
+) -> bool:
+    """Whether both of an EVENT heading's times have no offset.
+
+    A strict parse rejects one with an offset and one without,
+    and a lenient one warns."""
+    start_local, end_local = (
+        split_timezone_suffix(raw.strip())[1] is None
+        for raw in (start_raw, end_raw)
+    )
+    if start_local != end_local:
+        message = "event {0!r} has an offset on only one of its times".format(
+            text
+        )
+        if config.strict:
+            raise errors.TimezoneError(message, line_number)
+        config.record_warning(errors.ParseWarning(message, line_number))
+    return start_local and end_local
 
 
 def parse_clock_heading(
@@ -506,7 +553,11 @@ def split_timezone_suffix(
 
 
 def parse_datetime(
-    raw: str, *, config: "ParseConfig", line_number: int
+    raw: str,
+    *,
+    allow_local: bool = False,
+    config: "ParseConfig",
+    line_number: int
 ) -> datetime.datetime:
     """Parse a single datetime string per the active `ParseConfig`.
 
@@ -516,6 +567,8 @@ def parse_datetime(
     `config.record_warning`, if set); a colonless offset is applied,
     and for a missing one `config.local_timezone` (or the system local
     zone) is.
+    With `allow_local`, a missing offset is neither an error
+    nor a warning, and `config.local_timezone` is applied.
     """
     raw = raw.strip()
     naive_part, tzinfo_value = split_timezone_suffix(
@@ -547,6 +600,8 @@ def parse_datetime(
             config.record_warning(errors.ParseWarning(message, line_number))
 
     if parsed.tzinfo is None:
+        if allow_local:
+            return parsed.replace(tzinfo=config.local_timezone)
         if config.strict:
             raise errors.TimezoneError(
                 "datetime {0!r} is missing a required timezone offset".format(

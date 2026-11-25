@@ -206,6 +206,7 @@ class Event:
         clocks: Union[None, List[ClockEntry]] = None,
         description: Union[None, str] = None,
         level: int,
+        local_time: bool = False,
         recur: Union[None, RecurRule] = None,
         scheduled_end: datetime.datetime,
         scheduled_start: datetime.datetime,
@@ -234,6 +235,9 @@ class Event:
         self.clocks = clocks
         self.description = description
         self.level = level
+        # The heading's times had no offset and were resolved
+        # with the reader's local offset (`SPEC.md` 4.5).
+        self.local_time = local_time
         self.recur = recur
         self.scheduled_end = scheduled_end
         self.scheduled_start = scheduled_start

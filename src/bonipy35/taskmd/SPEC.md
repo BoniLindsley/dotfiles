@@ -204,6 +204,12 @@ A signed offset expresses the difference from UTC.
 Lenient mode also accepts the same datetime
 without an offset (section 5).
 
+An `EVENT` heading's datetimes may omit the offset in both modes,
+for both ends of its span together (section 7.1).
+They are then in the reader's local time,
+taken as the local UTC offset on the day the file is read,
+for every date.
+
 A date alone, such as a recurrence's UNTIL date, uses `YYYY-MM-DD`
 and has no timezone suffix.
 
@@ -221,6 +227,8 @@ Warnings are collected for the caller, rather than raised as errors.
 | Task status, `EVENT` and `RECUR` keywords | Case-sensitive | Case-sensitive |
 | `CLOCK:` keyword | Case-sensitive | Case-sensitive |
 | Timezone in datetime | Required; error if absent | Warning; assume local system timezone |
+| Timezone in both `EVENT` datetimes | Optional; local time if absent | Optional; local time if absent |
+| Timezone in only one `EVENT` datetime | Error | Warning; local time for the one without |
 | Offset without a colon (`+0200`, `+02`) | Error | Warning; offset applied |
 | Open `CLOCK:` | Valid, with a warning by default | Valid, without a warning by default |
 | Freeform heading inside a task or event | Update section | Update section |
@@ -278,7 +286,7 @@ of any existing task, update, or clock syntax.
 | Component | Rule |
 |---|---|
 | `EVENT` | Literal keyword, case-sensitive in both modes. |
-| `[DATETIME--DATETIME]` | Mandatory scheduled span. Both ends required. Same datetime rules as `CLOCK:` (§4.5). |
+| `[DATETIME--DATETIME]` | Mandatory scheduled span. Both ends required. Same datetime rules as `CLOCK:` (§4.5), except that both ends may omit the offset together, for local time. |
 | `{TITLE}` | Free text describing the event. |
 | `RECUR {RULE}` | Optional inline recurrence rule (§7.3), placed after the title and before the tag block. `RECUR` is case-sensitive in both modes. |
 | Tag block | Same `:tag1:tag2:` syntax as tasks. |
@@ -288,6 +296,7 @@ Example:
 ```markdown
 ## EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] Sprint planning :meeting:
 ## EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00] Focus: parser work RECUR +1w :block:
+## EVENT [2025-09-04T08:30--2025-09-04T08:45] Standup RECUR +1d :meeting:
 ```
 
 ### 7.2 EVENT body structure
@@ -343,7 +352,15 @@ A selector with no matching date produces no occurrence that month.
 Selectors are not valid for daily or yearly rules.
 
 For an anchored recurrence,
-the event's start supplies the initial date, time, and timezone.
+the event's start supplies the initial date, time, and UTC offset.
+Every occurrence keeps that offset,
+so across a daylight saving change
+an event written with an offset moves by an hour in local time.
+An event written without offsets (section 4.5)
+takes one local offset for all its occurrences,
+so schedule views show it at its written local time on every date;
+on dates across a daylight saving change from the day it is read,
+that stands for an instant an hour away.
 Occurrences do not precede the anchor.
 Calendar rules:
 

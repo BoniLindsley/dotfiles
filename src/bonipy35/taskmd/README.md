@@ -47,6 +47,9 @@ clock and event timestamps accept `±HHMM` and `±HH` offsets.
 Library callers can configure additional datetime formats.
 Lenient mode assumes the local system timezone for timestamps
 without an offset and collects a warning.
+Event timestamps may omit the offset in both modes, without a warning.
+Local time is today's UTC offset, used for every date,
+to avoid a timezone dependency on Python 3.5.
 
 Multiple open clocks can be parsed.
 In strict mode,
