@@ -243,6 +243,29 @@ class TestFilterTasksDateRange:
         assert len(kept[0].clocks) == 1
         assert kept[0].clocks[0] is early
 
+    def test_sessions_are_clipped_to_the_range(self) -> None:
+        clocks = [
+            _clock(_utc(2025, 6, 4, 23), _utc(2025, 6, 5, 1)),
+            _clock(_utc(2025, 6, 6, 23), _utc(2025, 6, 7, 2)),
+            _clock(_utc(2025, 6, 4, 22), _utc(2025, 6, 5)),
+        ]
+        kept = report.filter_tasks(
+            [_task("t", clocks=clocks)],
+            report.Filter(
+                from_date=datetime.date(2025, 6, 5),
+                to_date=datetime.date(2025, 6, 6),
+            ),
+        )
+        assert [(c.start, c.end) for c in kept[0].clocks] == [
+            (_utc(2025, 6, 5), _utc(2025, 6, 5, 1)),
+            (_utc(2025, 6, 6, 23), _utc(2025, 6, 7)),
+        ]
+        assert [(c.start, c.end) for c in clocks] == [
+            (_utc(2025, 6, 4, 23), _utc(2025, 6, 5, 1)),
+            (_utc(2025, 6, 6, 23), _utc(2025, 6, 7, 2)),
+            (_utc(2025, 6, 4, 22), _utc(2025, 6, 5)),
+        ]
+
     def test_open_session_always_passes_from_date(self) -> None:
         open_clock = _clock(_utc(2025, 1, 1))
         task = _task("t", clocks=[open_clock])

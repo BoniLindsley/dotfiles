@@ -93,7 +93,7 @@ taskmd report path/to/notes.task.md
 # Recursively scan a directory, filter by tag and status
 taskmd report --dir ~/tasks --tag core --status TODO
 
-# Only sessions in a date range, as JSON
+# Only time inside a date range, as JSON; sessions crossing its ends are cut
 taskmd report notes.task.md --from 2025-06-01 --to 2025-06-30 --format json
 
 # Start/stop time tracking on the task at a given line

@@ -98,6 +98,54 @@ def build_nodes(tasks: List[model.Task]) -> List[ReportNode]:
     return nodes
 
 
+def clip_clock(
+    clock: model.ClockEntry, filter_: Filter
+) -> Union[None, model.ClockEntry]:
+    """`clock` cut to the filter's dates, each end in its own timezone,
+    or `None` when nothing of it is in range.
+    Returns `clock` itself when it is not cut; open clocks are not cut."""
+    if not clock_in_range(clock, filter_):
+        return None
+    if clock.end is None:
+        return clock
+    start = clock.start
+    end = clock.end
+    if filter_.from_date is not None:
+        start = max(
+            start,
+            datetime.datetime.combine(
+                filter_.from_date, datetime.time.min
+            ).replace(tzinfo=start.tzinfo),
+        )
+    if filter_.to_date is not None:
+        end = min(
+            end,
+            datetime.datetime.combine(
+                filter_.to_date + datetime.timedelta(days=1),
+                datetime.time.min,
+            ).replace(tzinfo=end.tzinfo),
+        )
+    if (start, end) == (clock.start, clock.end):
+        return clock
+    if end <= start:
+        return None
+    clipped = copy.copy(clock)
+    clipped.start = start
+    clipped.end = end
+    return clipped
+
+
+def clip_clocks(
+    clocks: List[model.ClockEntry], filter_: Filter
+) -> List[model.ClockEntry]:
+    kept = []
+    for clock in clocks:
+        clipped = clip_clock(clock, filter_)
+        if clipped is not None:
+            kept.append(clipped)
+    return kept
+
+
 def clock_in_range(clock: model.ClockEntry, filter_: Filter) -> bool:
     if filter_.from_date is not None and clock.end is not None:
         if clock.end.date() < filter_.from_date:
@@ -173,13 +221,10 @@ def filter_tasks(
         if not (self_matches or filtered_subtasks):
             continue
 
-        filtered_clocks = [
-            c
-            for c in task.clocks
-            if self_matches and clock_in_range(c, filter_)
-        ]
         task = copy.copy(task)
-        task.clocks = filtered_clocks
+        task.clocks = (
+            clip_clocks(task.clocks, filter_) if self_matches else []
+        )
         task.events = (
             filter_events(task.events, filter_) if self_matches else []
         )
@@ -194,7 +239,7 @@ def filter_events(
     filtered = []
     for event in events:
         clone = copy.copy(event)
-        clone.clocks = [c for c in event.clocks if clock_in_range(c, filter_)]
+        clone.clocks = clip_clocks(event.clocks, filter_)
         clone.sub_events = filter_events(event.sub_events, filter_)
         filtered.append(clone)
     return filtered
