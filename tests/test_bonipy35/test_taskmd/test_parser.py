@@ -1005,6 +1005,50 @@ class TestSplitTimezoneSuffix:
         )
         assert parsed.utcoffset() == -datetime.timedelta(hours=5)
 
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "2025-01-01T09:00+25:00",
+            "2025-01-01T09:00-24:00",
+            "2025-01-01T09:00+02:75",
+            "2025-01-01T09:00+0260",
+        ],
+    )
+    def test_out_of_range_offset_is_timezone_error(self, raw: str) -> None:
+        with pytest.raises(errors.TimezoneError) as excinfo:
+            parser.split_timezone_suffix(raw, line_number=7)
+        assert excinfo.value.line_number == 7
+
+    def test_largest_offset_is_accepted(self) -> None:
+        naive_part, tzinfo_value = parser.split_timezone_suffix(
+            "2025-01-01T09:00-23:59",
+        )
+        assert naive_part == "2025-01-01T09:00"
+        assert tzinfo_value == datetime.timezone(
+            -datetime.timedelta(hours=23, minutes=59)
+        )
+
+
+class TestParseStringOutOfRangeOffset:
+    @pytest.mark.parametrize("strict", [True, False])
+    @pytest.mark.parametrize(
+        "heading",
+        [
+            "## CLOCK: [2025-01-01T09:00+25:00]--",
+            "## CLOCK: [2025-01-01T09:00+02:75]--",
+            "## 2025-01-01T09:00+02:75 progress",
+        ],
+    )
+    def test_is_parse_error_on_its_line(
+        self, strict: bool, heading: str
+    ) -> None:
+        with pytest.raises(errors.TimezoneError) as excinfo:
+            parser.parse_string(
+                "# TODO A\n{0}\n".format(heading),
+                config=parser.ParseConfig(strict=strict),
+            )
+        assert excinfo.value.line_number == 2
+
 
 class TestGetLocalTimezone:
     def test_returns_a_fixed_offset_timezone(self) -> None:

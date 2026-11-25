@@ -476,13 +476,15 @@ _TZ_SUFFIX_RE = re.compile(r"(Z|[+-]\d{2}(?::?\d{2})?)$")
 
 
 def split_timezone_suffix(
-    raw: str,
+    raw: str, *, line_number: Union[None, int] = None
 ) -> Tuple[str, Union[None, datetime.timezone]]:
     """Split a trailing timezone offset off `raw`.
 
     Returns `(naive_part, tzinfo_or_None)`. Recognizes a trailing `Z`
     (UTC) or a numeric offset (`+02:00`, `+0200`, or `+02`), with or
-    without a colon. Written by hand rather than relying on
+    without a colon. Raises `errors.TimezoneError`, at `line_number`,
+    if the offset's hours exceed 23 or its minutes exceed 59.
+    Written by hand rather than relying on
     `datetime.strptime`'s `%z` directive, since `%z` only gained
     support for colons and a literal `Z` suffix in Python 3.7; this
     needs to work on Python 3.5. The pattern is anchored to the end of
@@ -500,6 +502,11 @@ def split_timezone_suffix(
     digits = suffix[1:].replace(":", "")
     hours = int(digits[:2])
     minutes = int(digits[2:]) if len(digits) > 2 else 0
+    if hours > 23 or minutes > 59:
+        raise errors.TimezoneError(
+            "datetime {0!r} has an out-of-range timezone offset".format(raw),
+            line_number,
+        )
     offset = sign * datetime.timedelta(hours=hours, minutes=minutes)
     return naive_part, datetime.timezone(offset)
 
@@ -515,7 +522,9 @@ def parse_datetime(
     `config.local_timezone` (or the system local zone) is applied.
     """
     raw = raw.strip()
-    naive_part, tzinfo_value = split_timezone_suffix(raw)
+    naive_part, tzinfo_value = split_timezone_suffix(
+        raw, line_number=line_number
+    )
 
     parsed = None
     for fmt in config.datetime_formats:
