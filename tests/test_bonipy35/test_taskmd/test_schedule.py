@@ -174,7 +174,17 @@ class TestRenderAgenda:
         assert "Mon 2025-09-01" in text
         assert "Mon 2025-09-08" in text
         assert "(recurring)" in text
+        assert "late" not in text
+
+    def test_divergence_shown_for_non_recurring_events(self) -> None:
+        task_file = _parse(_TOP_LEVEL_EVENT.replace(" RECUR +1w", ""))
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 8, 23)
+        )
+        text = schedule.render_agenda_text(occurrences)
         assert "[+8m late, -8m short]" in text
+        payload = json.loads(schedule.render_agenda_json(occurrences))
+        assert payload[0]["divergence"] == "[+8m late, -8m short]"
 
     def test_json_round_trips(self) -> None:
         task_file = _parse(_TOP_LEVEL_EVENT)
@@ -184,6 +194,7 @@ class TestRenderAgenda:
         payload = json.loads(schedule.render_agenda_json(occurrences))
         assert payload[0]["title"] == "Sprint planning"
         assert payload[0]["recurring"] is False
+        assert payload[0]["divergence"] is None
 
 
 class TestFindConflicts:
@@ -307,6 +318,58 @@ class TestSummarize:
         assert "Total:" in text
         payload = json.loads(schedule.render_summary_json(summary))
         assert "meeting" in payload
+
+    def test_recurring_clock_counts_outside_the_anchor(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-01-01T09:00Z--2025-01-01T10:00Z] Standup RECUR +1d\n"
+            "## CLOCK: [2025-01-05T09:00Z]--[2025-01-05T10:00Z]\n"
+        )
+        summary = schedule.summarize(
+            [task_file],
+            _utc(2025, 1, 5),
+            _utc(2025, 1, 5, 23),
+            group_by="day",
+        )
+        row = summary.groups["2025-01-05"]
+        assert (row.count, row.scheduled, row.actual) == (
+            1,
+            datetime.timedelta(hours=1),
+            datetime.timedelta(hours=1),
+        )
+
+    def test_clocks_are_clipped_to_the_window(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-01-05T09:00Z--2025-01-05T10:00Z] E\n"
+            "## CLOCK: [2025-01-04T23:00Z]--[2025-01-05T01:00Z]\n"
+            "## CLOCK: [2025-01-05T23:30Z]--[2025-01-06T00:30Z]\n"
+            "## CLOCK: [2025-01-07T09:00Z]--[2025-01-07T10:00Z]\n"
+            "## CLOCK: [2025-01-05T12:00Z]--\n"
+        )
+        summary = schedule.summarize(
+            [task_file],
+            _utc(2025, 1, 5),
+            datetime.datetime.combine(
+                datetime.date(2025, 1, 5), datetime.time.max
+            ).replace(tzinfo=datetime.timezone.utc),
+        )
+        assert summary.total.actual == datetime.timedelta(minutes=90)
+
+    def test_clocks_are_split_at_midnight_in_their_timezone(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-01-05T09:00+02:00--2025-01-05T10:00+02:00] E\n"
+            "## CLOCK: [2025-01-05T23:00+02:00]--[2025-01-07T01:00+02:00]\n"
+        )
+        groups = schedule.summarize(
+            [task_file], _utc(2025, 1, 1), _utc(2025, 1, 31), group_by="day"
+        ).groups
+        assert [
+            (key, groups[key].count, groups[key].actual)
+            for key in sorted(groups)
+        ] == [
+            ("2025-01-05", 1, datetime.timedelta(hours=1)),
+            ("2025-01-06", 0, datetime.timedelta(hours=24)),
+            ("2025-01-07", 0, datetime.timedelta(hours=1)),
+        ]
 
     def test_render_empty(self) -> None:
         assert (

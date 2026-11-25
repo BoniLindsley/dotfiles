@@ -200,7 +200,10 @@ def format_divergence(event: model.Event) -> Union[None, str]:
     """`[+8m late, -8m short]`-style annotation, derived by comparing
     the earliest/latest `CLOCK:` timestamps against the scheduled
     span. Returns `None` when there is nothing to report (no closed
-    clocks, or actual matches scheduled exactly)."""
+    clocks, or actual matches scheduled exactly).
+
+    Agendas show it only for non-recurring events:
+    clocks are not tied to occurrences (`SPEC.md` 7.2)."""
     closed = [clock for clock in event.clocks if clock.end is not None]
     if not closed:
         return None
@@ -246,7 +249,7 @@ def render_agenda_text(occurrences: List[Occurrence]) -> str:
         pieces = ["  {0}  {1}".format(span, title)]
         if tags:
             pieces.append(tags)
-        if occurrence.is_anchor:
+        if occurrence.event.recur is None:
             divergence = format_divergence(occurrence.event)
             if divergence is not None:
                 pieces.append(divergence)
@@ -264,7 +267,7 @@ def occurrence_to_dict(occurrence: Occurrence) -> Dict[str, typing.Any]:
         "recurring": not occurrence.is_anchor,
         "divergence": (
             format_divergence(occurrence.event)
-            if occurrence.is_anchor
+            if occurrence.event.recur is None
             else None
         ),
     }
@@ -376,11 +379,11 @@ class SummaryRow:
     def delta(self) -> datetime.timedelta:
         return self.actual - self.scheduled
 
-    def add(
-        self, *, actual: datetime.timedelta, scheduled: datetime.timedelta
-    ) -> None:
-        self.count += 1
+    def add_actual(self, actual: datetime.timedelta) -> None:
         self.actual += actual
+
+    def add_occurrence(self, scheduled: datetime.timedelta) -> None:
+        self.count += 1
         self.scheduled += scheduled
 
 
@@ -398,18 +401,55 @@ class Summary:
 
 
 def _group_keys(
-    group_by: str, occurrence: Occurrence, match_task: Union[None, model.Task]
+    group_by: str, match: EventMatch, start: datetime.datetime
 ) -> List[str]:
+    """Keys of the rows that time starting at `start` in `match`'s
+    event counts in."""
     if group_by == "tag":
-        return list(occurrence.tags) or ["(untagged)"]
+        return list(match.tags) or ["(untagged)"]
     if group_by == "task":
-        return [match_task.title if match_task is not None else "(no task)"]
+        return [match.task.title if match.task is not None else "(no task)"]
     if group_by == "day":
-        return [occurrence.start.date().isoformat()]
+        return [start.date().isoformat()]
     if group_by == "week":
-        year, week, _ = occurrence.start.isocalendar()
+        year, week, _ = start.isocalendar()
         return ["{0}-W{1:02d}".format(year, week)]
     raise ValueError("unknown group_by: {0!r}".format(group_by))
+
+
+def split_by_day(
+    start: datetime.datetime, end: datetime.datetime
+) -> "typing.Iterator[Tuple[datetime.datetime, datetime.datetime]]":
+    """`[start, end)` cut at each midnight in `start`'s timezone."""
+    while True:
+        midnight = datetime.datetime.combine(
+            start.date() + datetime.timedelta(days=1), datetime.time.min
+        ).replace(tzinfo=start.tzinfo)
+        if end <= midnight:
+            yield start, end
+            return
+        yield start, midnight
+        start = midnight
+
+
+def clipped_clock_spans(
+    event: model.Event,
+    window_from: datetime.datetime,
+    window_to: datetime.datetime,
+) -> "typing.Iterator[Tuple[datetime.datetime, datetime.datetime]]":
+    """The parts of `event`'s closed clocks inside the window,
+    cut at midnights in each clock's timezone.
+
+    `window_to` is inclusive, as `_window` gives it
+    (`datetime.time.max`), so the clipped span ends just after it."""
+    window_end = window_to + datetime.timedelta(microseconds=1)
+    for clock in event.clocks:
+        if clock.end is None:
+            continue
+        start = max(clock.start, window_from).astimezone(clock.start.tzinfo)
+        end = min(clock.end, window_end)
+        if end > start:
+            yield from split_by_day(start, end)
 
 
 def summarize(
@@ -420,6 +460,9 @@ def summarize(
     filter_: Union[None, ScheduleFilter] = None,
     group_by: str = "tag"
 ) -> Summary:
+    """Scheduled time of the occurrences starting in the window,
+    and actual time of the clocks clipped to it, by group.
+    Clocks count by their own time, not by occurrence (`SPEC.md` 7.2)."""
     summary = Summary()
     for task_file in task_files:
         for match in iter_events(task_file):
@@ -428,16 +471,18 @@ def summarize(
             for occurrence in expand_occurrences(
                 match, window_from, window_to
             ):
-                actual = (
-                    occurrence.event.actual_duration()
-                    if occurrence.is_anchor
-                    else datetime.timedelta(0)
-                )
                 scheduled = occurrence.end - occurrence.start
-                summary.total.add(actual=actual, scheduled=scheduled)
-                for key in _group_keys(group_by, occurrence, match.task):
+                summary.total.add_occurrence(scheduled)
+                for key in _group_keys(group_by, match, occurrence.start):
                     row = summary.groups.setdefault(key, SummaryRow())
-                    row.add(actual=actual, scheduled=scheduled)
+                    row.add_occurrence(scheduled)
+            for start, end in clipped_clock_spans(
+                match.event, window_from, window_to
+            ):
+                summary.total.add_actual(end - start)
+                for key in _group_keys(group_by, match, start):
+                    row = summary.groups.setdefault(key, SummaryRow())
+                    row.add_actual(end - start)
     return summary
 
 
