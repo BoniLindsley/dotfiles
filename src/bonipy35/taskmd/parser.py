@@ -473,6 +473,8 @@ def parse_clock_heading(
 
 
 _TZ_SUFFIX_RE = re.compile(r"(Z|[+-]\d{2}(?::?\d{2})?)$")
+# The only offset forms SPEC.md 4.5 allows; others are lenient-only.
+_SPEC_TZ_SUFFIX_RE = re.compile(r"(?:Z|[+-]\d{2}:\d{2})$")
 
 
 def split_timezone_suffix(
@@ -517,9 +519,11 @@ def parse_datetime(
     """Parse a single datetime string per the active `ParseConfig`.
 
     Raises `errors.TimezoneError` in strict mode if `raw` has no
-    timezone offset. In lenient mode, a missing timezone is recorded
-    as a warning on `config` (via `config.record_warning`, if set) and
-    `config.local_timezone` (or the system local zone) is applied.
+    timezone offset, or one without a colon (`+0200`, `+02`). In
+    lenient mode, both are recorded as warnings on `config` (via
+    `config.record_warning`, if set); a colonless offset is applied,
+    and for a missing one `config.local_timezone` (or the system local
+    zone) is.
     """
     raw = raw.strip()
     naive_part, tzinfo_value = split_timezone_suffix(
@@ -540,6 +544,15 @@ def parse_datetime(
         )
     if tzinfo_value is not None:
         parsed = parsed.replace(tzinfo=tzinfo_value)
+        if not _SPEC_TZ_SUFFIX_RE.search(raw):
+            message = (
+                "datetime {0!r} has a timezone offset without a colon".format(
+                    raw
+                )
+            )
+            if config.strict:
+                raise errors.TimezoneError(message, line_number)
+            config.record_warning(errors.ParseWarning(message, line_number))
 
     if parsed.tzinfo is None:
         if config.strict:
@@ -608,7 +621,7 @@ def parse_update_heading(
 ]:
     update_timestamp_re = re.compile(
         r"^(?P<timestamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?"
-        r"(?:Z|[+-]\d{2}:?\d{2})?)"
+        r"(?:Z|[+-]\d{2}(?::?\d{2})?)?)"
         r"(?:\s+(?P<rest>.*))?$",
     )
 

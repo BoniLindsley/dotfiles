@@ -218,6 +218,7 @@ Warnings are collected for the caller, rather than raised as errors.
 | Task status and `EVENT` keywords | Case-sensitive | Case-insensitive |
 | `CLOCK:` keyword | Case-sensitive | Case-sensitive |
 | Timezone in datetime | Required; error if absent | Warning; assume local system timezone |
+| Offset without a colon (`+0200`, `+02`) | Error | Warning; offset applied |
 | Open `CLOCK:` | Valid, with a warning by default | Valid, without a warning by default |
 | Freeform heading inside a task or event | Update section | Update section |
 | Heading without an enclosing task or event, other than a task or event itself | Error | Warning; skip heading and its body |

@@ -5,7 +5,7 @@ import datetime
 import pathlib
 import time
 
-from typing import List
+from typing import List, Union
 
 # External dependencies.
 import pytest
@@ -1048,6 +1048,47 @@ class TestParseStringOutOfRangeOffset:
                 config=parser.ParseConfig(strict=strict),
             )
         assert excinfo.value.line_number == 2
+
+
+_COLONLESS_OFFSET_HEADINGS = [
+    "## CLOCK: [2025-01-01T09:00+0200]--",
+    "## CLOCK: [2025-01-01T09:00+02]--",
+    "## 2025-01-01T09:00+0200 progress",
+    "## 2025-01-01T09:00+02 progress",
+]
+
+
+class TestParseStringColonlessOffset:
+    @pytest.mark.parametrize("heading", _COLONLESS_OFFSET_HEADINGS)
+    def test_strict_is_timezone_error_on_its_line(self, heading: str) -> None:
+        with pytest.raises(errors.TimezoneError) as excinfo:
+            parser.parse_string("# TODO A\n{0}\n".format(heading))
+        assert excinfo.value.line_number == 2
+
+    @pytest.mark.parametrize("heading", _COLONLESS_OFFSET_HEADINGS)
+    def test_lenient_applies_offset_with_warning(self, heading: str) -> None:
+        task_file = parser.parse_string(
+            "# TODO A\n{0}\n".format(heading),
+            config=parser.ParseConfig(strict=False),
+        )
+        task = task_file.tasks[0]
+        parsed = (
+            task.clocks[0].start if task.clocks else task.updates[0].timestamp
+        )  # type: Union[None, datetime.datetime]
+        assert parsed == datetime.datetime(
+            2025, 1, 1, 7, 0, tzinfo=datetime.timezone.utc
+        )
+        assert [
+            (warning.line_number, "without a colon" in str(warning))
+            for warning in task_file.warnings
+        ] == [(2, True)]
+
+    def test_colon_offset_has_no_warning(self) -> None:
+        task_file = parser.parse_string(
+            "# TODO A\n## CLOCK: [2025-01-01T09:00+02:00]--\n",
+            config=parser.ParseConfig(strict=False),
+        )
+        assert task_file.warnings == []
 
 
 class TestGetLocalTimezone:
