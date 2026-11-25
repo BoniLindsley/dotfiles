@@ -1269,16 +1269,26 @@ class TestEventParsing:
         assert task_file.warnings
         assert not task_file.events[0].sub_events
 
-    def test_lenient_case_insensitive_event_and_recur(self) -> None:
+    def test_lenient_lowercase_event_is_skipped_with_warning(self) -> None:
         config = parser.ParseConfig(strict=False)
         task_file = parser.parse_string(
             "# event [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
+            "Sprint planning\n",
+            config=config,
+        )
+        assert task_file.events == []
+        assert len(task_file.warnings) == 1
+
+    def test_lenient_lowercase_recur_is_part_of_title(self) -> None:
+        config = parser.ParseConfig(strict=False)
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
             "Sprint planning recur +1w\n",
             config=config,
         )
         event = task_file.events[0]
-        assert event.title == "Sprint planning"
-        assert event.recur is not None
+        assert event.title == "Sprint planning recur +1w"
+        assert event.recur is None
 
     def test_open_clock_under_event_warns(self) -> None:
         config = parser.ParseConfig(strict=True)

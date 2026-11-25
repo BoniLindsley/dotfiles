@@ -146,7 +146,7 @@ If no timestamp is present, the update simply has no recorded time.
 Heading text starting with a datetime in any other form,
 such as with a space in place of `T`,
 is the update's title, with no recorded time.
-Status keywords are case-sensitive in both modes,
+Status and `EVENT` keywords are case-sensitive in both modes,
 so a heading such as `## done for today` inside a task
 is an update, not a task.
 
@@ -218,8 +218,7 @@ Warnings are collected for the caller, rather than raised as errors.
 
 | Rule | Strict | Lenient |
 |---|---|---|
-| Task status keywords | Case-sensitive | Case-sensitive |
-| `EVENT` keyword | Case-sensitive | Case-insensitive |
+| Task status, `EVENT` and `RECUR` keywords | Case-sensitive | Case-sensitive |
 | `CLOCK:` keyword | Case-sensitive | Case-sensitive |
 | Timezone in datetime | Required; error if absent | Warning; assume local system timezone |
 | Offset without a colon (`+0200`, `+02`) | Error | Warning; offset applied |
@@ -278,10 +277,10 @@ of any existing task, update, or clock syntax.
 
 | Component | Rule |
 |---|---|
-| `EVENT` | Literal keyword, case-sensitive in strict mode. |
+| `EVENT` | Literal keyword, case-sensitive in both modes. |
 | `[DATETIME--DATETIME]` | Mandatory scheduled span. Both ends required. Same datetime rules as `CLOCK:` (§4.5). |
 | `{TITLE}` | Free text describing the event. |
-| `RECUR {RULE}` | Optional inline recurrence rule (§7.3), placed after the title and before the tag block. |
+| `RECUR {RULE}` | Optional inline recurrence rule (§7.3), placed after the title and before the tag block. `RECUR` is case-sensitive in both modes. |
 | Tag block | Same `:tag1:tag2:` syntax as tasks. |
 
 Example:

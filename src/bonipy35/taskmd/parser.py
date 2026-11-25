@@ -183,7 +183,7 @@ def build_tree(  # pylint: disable=too-many-branches,too-many-locals,too-many-st
             accumulator_target = task
             continue
 
-        if matches_event(text, config=config):
+        if matches_event(text):
             start, end, title, tags, recur_ = parse_event_heading(
                 text, config=config, line_number=line_number
             )
@@ -324,16 +324,12 @@ def matches_status(text: str) -> bool:
 EVENT_HEADING_RE = re.compile(
     r"^EVENT\s+\[(?P<span>[^\]]*)\]\s*(?P<rest>.*)$",
 )
-EVENT_HEADING_RE_LENIENT = re.compile(EVENT_HEADING_RE.pattern, re.IGNORECASE)
 RECUR_SENTINEL_RE = re.compile(r"^(?P<title>.*?)\s+RECUR\s+(?P<rule>\S.*)$")
-RECUR_SENTINEL_RE_LENIENT = re.compile(
-    RECUR_SENTINEL_RE.pattern, re.IGNORECASE
-)
 
 
-def matches_event(text: str, *, config: ParseConfig) -> bool:
-    regex = EVENT_HEADING_RE if config.strict else EVENT_HEADING_RE_LENIENT
-    return bool(regex.match(text))
+def matches_event(text: str) -> bool:
+    # Case-sensitive in both modes, like status keywords (D-025).
+    return bool(EVENT_HEADING_RE.match(text))
 
 
 def split_event_span(
@@ -385,8 +381,7 @@ def parse_event_heading(
     List[str],
     Union[None, recur.RecurRule],
 ]:
-    regex = EVENT_HEADING_RE if config.strict else EVENT_HEADING_RE_LENIENT
-    match = regex.match(text)
+    match = EVENT_HEADING_RE.match(text)
     assert match  # `matches_event` already confirmed this matches.
 
     start_raw, end_raw = split_event_span(
@@ -397,10 +392,7 @@ def parse_event_heading(
 
     body, tags = extract_tags(match.group("rest"))
 
-    recur_regex = (
-        RECUR_SENTINEL_RE if config.strict else RECUR_SENTINEL_RE_LENIENT
-    )
-    recur_match = recur_regex.match(body)
+    recur_match = RECUR_SENTINEL_RE.match(body)
     recur_ = None
     if recur_match:
         title = recur_match.group("title").strip()
