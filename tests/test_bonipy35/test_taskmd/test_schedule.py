@@ -218,7 +218,7 @@ class TestSummarize:
             _utc(2025, 9, 1),
             _utc(2025, 9, 15, 23),
             group_by="tag",
-        )
+        ).groups
         assert groups["meeting"].count == 3
         assert groups["meeting"].actual == datetime.timedelta(minutes=44)
 
@@ -229,7 +229,7 @@ class TestSummarize:
             _utc(2025, 9, 1),
             _utc(2025, 9, 2),
             group_by="task",
-        )
+        ).groups
         assert "Implement the parser" in groups
 
     def test_group_by_day_and_week(self) -> None:
@@ -239,14 +239,14 @@ class TestSummarize:
             _utc(2025, 9, 1),
             _utc(2025, 9, 15),
             group_by="day",
-        )
+        ).groups
         assert "2025-09-01" in by_day
         by_week = schedule.summarize(
             [task_file],
             _utc(2025, 9, 1),
             _utc(2025, 9, 15),
             group_by="week",
-        )
+        ).groups
         assert any("-W" in key for key in by_week)
 
     def test_untagged_events_grouped_together(self) -> None:
@@ -256,21 +256,58 @@ class TestSummarize:
         )
         groups = schedule.summarize(
             [task_file], _utc(2025, 9, 1), _utc(2025, 9, 2)
-        )
+        ).groups
         assert "(untagged)" in groups
 
     def test_render_text_and_json(self) -> None:
         task_file = _parse(_TOP_LEVEL_EVENT)
-        groups = schedule.summarize(
+        summary = schedule.summarize(
             [task_file], _utc(2025, 9, 1), _utc(2025, 9, 15)
         )
-        text = schedule.render_summary_text(groups)
+        text = schedule.render_summary_text(summary)
         assert "Total:" in text
-        payload = json.loads(schedule.render_summary_json(groups))
+        payload = json.loads(schedule.render_summary_json(summary))
         assert "meeting" in payload
 
     def test_render_empty(self) -> None:
-        assert schedule.render_summary_text({}) == "(no events in range)"
+        assert (
+            schedule.render_summary_text(schedule.Summary())
+            == "(no events in range)"
+        )
+
+    def test_total_counts_a_multi_tag_occurrence_once(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-09-01T10:00+00:00--2025-09-01T11:00+00:00] "
+            "Sync :a:b:\n"
+            "### CLOCK: [2025-09-01T10:00+00:00]--[2025-09-01T10:30+00:00]\n"
+        )
+        summary = schedule.summarize(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 2), group_by="tag"
+        )
+        assert sorted(summary.groups) == ["a", "b"]
+        assert [
+            (row.count, row.scheduled, row.actual)
+            for row in [
+                summary.groups["a"],
+                summary.groups["b"],
+                summary.total,
+            ]
+        ] == [
+            (1, datetime.timedelta(hours=1), datetime.timedelta(minutes=30))
+        ] * 3
+        total_line = schedule.render_summary_text(summary).splitlines()[-1]
+        assert total_line.split() == [
+            "Total:",
+            "1",
+            "events",
+            "1h",
+            "00m",
+            "scheduled",
+            "30m",
+            "actual",
+            "-30m",
+            "total",
+        ]
 
 
 class TestCli:

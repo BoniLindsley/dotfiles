@@ -359,6 +359,26 @@ class SummaryRow:
     def delta(self) -> datetime.timedelta:
         return self.actual - self.scheduled
 
+    def add(
+        self, *, actual: datetime.timedelta, scheduled: datetime.timedelta
+    ) -> None:
+        self.count += 1
+        self.actual += actual
+        self.scheduled += scheduled
+
+
+class Summary:
+    """Rows by group, and a total counting each occurrence once.
+
+    The total is kept apart rather than summed from the rows,
+    since grouping by tag puts an event with several tags
+    in several rows.
+    """
+
+    def __init__(self) -> None:
+        self.groups = {}  # type: Dict[str, SummaryRow]
+        self.total = SummaryRow()
+
 
 def _group_keys(
     group_by: str, occurrence: Occurrence, match_task: Union[None, model.Task]
@@ -382,8 +402,8 @@ def summarize(
     *,
     filter_: Union[None, ScheduleFilter] = None,
     group_by: str = "tag"
-) -> "Dict[str, SummaryRow]":
-    groups = {}  # type: Dict[str, SummaryRow]
+) -> Summary:
+    summary = Summary()
     for task_file in task_files:
         for match in iter_events(task_file):
             if not matches_event_filter(match, filter_):
@@ -397,25 +417,22 @@ def summarize(
                     else datetime.timedelta(0)
                 )
                 scheduled = occurrence.end - occurrence.start
+                summary.total.add(actual=actual, scheduled=scheduled)
                 for key in _group_keys(group_by, occurrence, match.task):
-                    row = groups.setdefault(key, SummaryRow())
-                    row.count += 1
-                    row.actual += actual
-                    row.scheduled += scheduled
-    return groups
+                    row = summary.groups.setdefault(key, SummaryRow())
+                    row.add(actual=actual, scheduled=scheduled)
+    return summary
 
 
-def render_summary_text(groups: "Dict[str, SummaryRow]") -> str:
+def render_summary_text(summary: Summary) -> str:
+    groups = summary.groups
     if not groups:
         return "(no events in range)"
 
     lines = []
-    total = SummaryRow()
+    total = summary.total
     for key in sorted(groups):
         row = groups[key]
-        total.count += row.count
-        total.actual += row.actual
-        total.scheduled += row.scheduled
         lines.append(
             "  {0:<12}{1:>3} events{2:>13} scheduled{3:>12} "
             "actual{4:>10} total".format(
@@ -440,7 +457,7 @@ def render_summary_text(groups: "Dict[str, SummaryRow]") -> str:
     return "\n".join(lines)
 
 
-def render_summary_json(groups: "Dict[str, SummaryRow]") -> str:
+def render_summary_json(summary: Summary) -> str:
     payload = {
         key: {
             "count": row.count,
@@ -448,7 +465,7 @@ def render_summary_json(groups: "Dict[str, SummaryRow]") -> str:
             "actual_seconds": row.actual.total_seconds(),
             "delta_seconds": row.delta().total_seconds(),
         }
-        for key, row in groups.items()
+        for key, row in summary.groups.items()
     }
     return json.dumps(payload, indent=2)
 
@@ -581,7 +598,7 @@ def run_schedule_summary(args: argparse.Namespace) -> int:
 
     window_from, window_to = _window(args)
     filter_ = _filter_from_args(args)
-    groups = summarize(
+    summary = summarize(
         task_files,
         window_from,
         window_to,
@@ -590,9 +607,9 @@ def run_schedule_summary(args: argparse.Namespace) -> int:
     )
 
     if args.format == "json":
-        print(render_summary_json(groups))
+        print(render_summary_json(summary))
     else:
-        print(render_summary_text(groups))
+        print(render_summary_text(summary))
     return 0
 
 

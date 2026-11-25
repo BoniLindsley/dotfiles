@@ -78,7 +78,7 @@ class TestSummarize:
             event.scheduled_start,
             event.scheduled_end,
             filter_=ScheduleFilter(tags=["missing"]),
-        )
+        ).groups
 
     def test_invalid_group_is_rejected(self) -> None:
         parsed = parse_string(_EVENT)
