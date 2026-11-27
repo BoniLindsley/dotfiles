@@ -230,6 +230,7 @@ Warnings are collected for the caller, rather than raised as errors.
 | Timezone in both `EVENT` datetimes | Optional; local time if absent | Optional; local time if absent |
 | Timezone in only one `EVENT` datetime | Error | Warning; local time for the one without |
 | Offset without a colon (`+0200`, `+02`) | Error | Warning; offset applied |
+| Datetime fields without their fixed widths (`2025-1-1T9:05Z`) | Error | Warning; datetime applied |
 | Open `CLOCK:` | Valid, with a warning by default | Valid, without a warning by default |
 | Freeform heading inside a task or event | Update section | Update section |
 | Heading without an enclosing task or event, other than a task or event itself | Error | Warning; skip heading and its body |

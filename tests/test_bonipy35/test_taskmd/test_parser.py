@@ -1102,6 +1102,37 @@ class TestParseStringColonlessOffset:
         assert task_file.warnings == []
 
 
+_UNPADDED_DATETIME_HEADINGS = [
+    "## CLOCK: [2025-1-1T09:00Z]--",
+    "## CLOCK: [2025-01-01T9:5Z]--",
+    "## EVENT [2025-01-01T09:00Z--2025-01-01T10:0Z] E",
+]
+
+
+class TestParseStringUnpaddedDatetime:
+    @pytest.mark.parametrize("heading", _UNPADDED_DATETIME_HEADINGS)
+    def test_strict_is_clock_format_error_on_its_line(
+        self, heading: str
+    ) -> None:
+        with pytest.raises(errors.ClockFormatError) as excinfo:
+            parser.parse_string("# TODO A\n{0}\n".format(heading))
+        assert excinfo.value.line_number == 2
+        assert "fixed widths" in str(excinfo.value)
+
+    @pytest.mark.parametrize("heading", _UNPADDED_DATETIME_HEADINGS)
+    def test_lenient_applies_datetime_with_warning(
+        self, heading: str
+    ) -> None:
+        task_file = parser.parse_string(
+            "# TODO A\n{0}\n".format(heading),
+            config=parser.ParseConfig(strict=False),
+        )
+        assert [
+            (warning.line_number, "fixed widths" in str(warning))
+            for warning in task_file.warnings
+        ] == [(2, True)]
+
+
 class TestGetLocalTimezone:
     def test_returns_a_fixed_offset_timezone(self) -> None:
         local_tz = parser.get_local_timezone()

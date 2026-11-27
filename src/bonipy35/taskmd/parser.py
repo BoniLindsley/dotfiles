@@ -514,6 +514,10 @@ def parse_clock_heading(
 _TZ_SUFFIX_RE = re.compile(r"(Z|[+-]\d{2}(?::?\d{2})?)$")
 # The only offset forms SPEC.md 4.5 allows; others are lenient-only.
 _SPEC_TZ_SUFFIX_RE = re.compile(r"(?:Z|[+-]\d{2}:\d{2})$")
+# SPEC.md 4.5's fixed widths; `strptime` also takes unpadded fields.
+_SPEC_NAIVE_DATETIME_RE = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$"
+)
 
 
 def split_timezone_suffix(
@@ -561,9 +565,11 @@ def parse_datetime(
 ) -> datetime.datetime:
     """Parse a single datetime string per the active `ParseConfig`.
 
-    Raises `errors.TimezoneError` in strict mode if `raw` has no
+    Raises `errors.ClockFormatError` in strict mode
+    if a field lacks its fixed width (`2025-1-1T9:05Z`),
+    and `errors.TimezoneError` if `raw` has no
     timezone offset, or one without a colon (`+0200`, `+02`). In
-    lenient mode, both are recorded as warnings on `config` (via
+    lenient mode, all three are recorded as warnings on `config` (via
     `config.record_warning`, if set); a colonless offset is applied,
     and for a missing one `config.local_timezone` (or the system local
     zone) is.
@@ -587,6 +593,13 @@ def parse_datetime(
             "could not parse datetime {0!r}".format(raw),
             line_number,
         )
+    if not _SPEC_NAIVE_DATETIME_RE.match(naive_part):
+        message = (
+            "datetime {0!r} has fields without their fixed widths".format(raw)
+        )
+        if config.strict:
+            raise errors.ClockFormatError(message, line_number)
+        config.record_warning(errors.ParseWarning(message, line_number))
     if tzinfo_value is not None:
         parsed = parsed.replace(tzinfo=tzinfo_value)
         if not _SPEC_TZ_SUFFIX_RE.search(raw):
