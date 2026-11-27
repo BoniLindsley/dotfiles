@@ -64,6 +64,10 @@ Trailing whitespace is ignored.
 Closing `#` characters are part of the text,
 rather than optional Markdown heading decoration.
 Titles occupy one physical line.
+Lines end at LF, CRLF or a lone CR, which may be mixed in one file.
+Form feeds, U+2028 and other characters
+that some tools treat as line separators
+are ordinary characters within a line.
 
 Recognition is line based, including inside fenced code blocks.
 Escape or indent heading-like lines in code examples

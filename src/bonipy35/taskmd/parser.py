@@ -693,11 +693,26 @@ def parse_update_heading(
     return timestamp, title
 
 
+_LINE_RE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+\Z")
+
+
+def split_lines(text: str, *, keepends: bool = False) -> List[str]:
+    """Split `text` into lines ending at LF, CRLF or a lone CR (SPEC.md 2.1).
+
+    Unlike `str.splitlines`, form feeds, U+2028 and other separators
+    stay inside a line, as editors such as Vim keep them.
+    """
+    lines = _LINE_RE.findall(text)  # type: List[str]
+    if keepends:
+        return lines
+    return [line.rstrip("\r\n") for line in lines]
+
+
 def scan_lines(text: str) -> List[Token]:
     heading_regex = re.compile(r"^(#+)\s+(.*?)\s*$")
 
     tokens = []  # type: List[Token]
-    for line_number, raw_line in enumerate(text.splitlines(), start=1):
+    for line_number, raw_line in enumerate(split_lines(text), start=1):
         match = heading_regex.match(raw_line)
         if match:
             depth = len(match.group(1))

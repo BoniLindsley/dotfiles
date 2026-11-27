@@ -264,6 +264,14 @@ class TestLineRewriter:
         rewriter.replace_line(2, "B")
         assert rewriter.render() == "a\nB\nc\n"
 
+    @pytest.mark.parametrize("separator", ["\x0c", " ", "\x85"])
+    def test_replace_line_keeps_separators_within_a_line(
+        self, separator: str
+    ) -> None:
+        rewriter = clock.LineRewriter("a" + separator + "b\nc\n")
+        rewriter.replace_line(2, "C")
+        assert rewriter.render() == "a" + separator + "b\nC\n"
+
     def test_insert_before(self) -> None:
         rewriter = clock.LineRewriter("a\nb\nc\n")
         rewriter.insert_before(2, ["x", "y"])

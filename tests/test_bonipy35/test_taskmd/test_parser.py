@@ -78,6 +78,37 @@ class TestScanLines:
         tokens = parser.scan_lines("# TODO trailing space   \n")
         assert tokens[0].text == "TODO trailing space"
 
+    @pytest.mark.parametrize(
+        "separator",
+        ["\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "],
+    )
+    def test_line_numbers_ignore_other_separators(
+        self, separator: str
+    ) -> None:
+        tokens = parser.scan_lines("intro" + separator + "more\n# TODO A\n")
+        assert [t.line_number for t in tokens] == [1, 2]
+        assert tokens[0].text == "intro" + separator + "more"
+
+
+class TestSplitLines:
+    @pytest.mark.parametrize(
+        "text, expected",
+        [
+            ("", []),
+            ("a", ["a"]),
+            ("a\n", ["a\n"]),
+            ("a\nb", ["a\n", "b"]),
+            ("a\r\nb\rc\n", ["a\r\n", "b\r", "c\n"]),
+            ("\n\r\n\r", ["\n", "\r\n", "\r"]),
+            ("a\x0cb c\n", ["a\x0cb c\n"]),
+        ],
+    )
+    def test_keepends(self, text: str, expected: List[str]) -> None:
+        assert parser.split_lines(text, keepends=True) == expected
+
+    def test_strips_line_endings(self) -> None:
+        assert parser.split_lines("a\r\nb\rc\nd") == ["a", "b", "c", "d"]
+
 
 class TestExtractTags:
     def test_no_tags(self) -> None:

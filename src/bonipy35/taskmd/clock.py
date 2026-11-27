@@ -262,7 +262,7 @@ class LineRewriter:
     """
 
     def __init__(self, text: str) -> None:
-        self.lines = text.splitlines(keepends=True)
+        self.lines = parser.split_lines(text, keepends=True)
         self.newline = "\n"
         for line in self.lines:
             if line.endswith("\r\n"):
