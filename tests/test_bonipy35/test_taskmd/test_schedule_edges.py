@@ -148,6 +148,23 @@ class TestMain:
         else:
             assert output.strip()
 
+    def test_days_counts_the_start_date(
+        self,
+        tmp_path: pathlib.Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(
+            "# EVENT [2025-06-14T12:00Z--2025-06-14T13:00Z] Last\n"
+            "# EVENT [2025-06-15T12:00Z--2025-06-15T13:00Z] After\n"
+        )
+        arguments = [str(path), "--from", "2025-06-01", "--days", "14"]
+        assert (
+            main(["schedule", "show"] + arguments + ["--format", "json"]) == 0
+        )
+        output = json.loads(capsys.readouterr().out)
+        assert [occurrence["title"] for occurrence in output] == ["Last"]
+
     def test_invalid_date_is_argument_error(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:

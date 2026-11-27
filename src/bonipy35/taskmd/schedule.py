@@ -623,7 +623,9 @@ def _window(
     local_tz = parser.get_local_timezone()
     today = datetime.datetime.now(local_tz)
     from_date = args.from_date or today.date()
-    to_date = args.to_date or (from_date + datetime.timedelta(days=args.days))
+    to_date = args.to_date or (
+        from_date + datetime.timedelta(days=args.days - 1)
+    )
     window_from = datetime.datetime.combine(
         from_date, datetime.time.min
     ).replace(tzinfo=local_tz)
@@ -754,7 +756,8 @@ def main(argv: Union[None, List[str]] = None) -> int:
         "--days",
         type=int,
         default=14,
-        help="window size in days when --to is omitted (default: 14)",
+        help="number of days in the window, the start date included,"
+        " when --to is omitted (default: 14)",
     )
     show_parser.add_argument(
         "--format", choices=("text", "json"), default="text"
