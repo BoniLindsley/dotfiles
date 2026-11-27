@@ -1353,9 +1353,32 @@ class TestEventParsing:
             config=config,
         )
         event = task_file.events[0]
-        assert event.recur is not None
-        assert event.recur.raw == "bogus"
-        assert task_file.warnings
+        assert event.recur is None
+        assert event.malformed_recur == "bogus"
+        assert event.title == "Sprint planning"
+        assert [str(warning) for warning in task_file.warnings] == [
+            "line 1: malformed RECUR rule: 'bogus'"
+        ]
+
+    def test_invalid_recur_lenient_does_not_recur(self) -> None:
+        config = parser.ParseConfig(strict=False)
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
+            "Sprint planning RECUR +1W\n",
+            config=config,
+        )
+        event = task_file.events[0]
+        assert event.occurrences(
+            datetime.datetime(2025, 9, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2025, 9, 30, tzinfo=datetime.timezone.utc),
+        ) == [event.scheduled_start]
+
+    def test_valid_recur_has_no_malformed_text(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
+            "Sprint planning RECUR +1w\n"
+        )
+        assert task_file.events[0].malformed_recur is None
 
     def test_task_cannot_nest_inside_event_strict_raises(self) -> None:
         with pytest.raises(errors.UnknownHeadingError):

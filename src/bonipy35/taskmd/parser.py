@@ -191,12 +191,21 @@ def build_tree(  # pylint: disable=too-many-branches,too-many-locals,too-many-st
             continue
 
         if matches_event(text):
-            start, end, title, tags, recur_, local_time = parse_event_heading(
+            (
+                start,
+                end,
+                title,
+                tags,
+                recur_,
+                malformed_recur,
+                local_time,
+            ) = parse_event_heading(
                 text, config=config, line_number=line_number
             )
             event = model.Event(
                 level=depth,
                 local_time=local_time,
+                malformed_recur=malformed_recur,
                 scheduled_start=start,
                 scheduled_end=end,
                 title=title,
@@ -363,21 +372,16 @@ def split_event_span(
 
 def parse_recur_rule(
     raw: str, *, config: ParseConfig, line_number: int
-) -> recur.RecurRule:
+) -> Union[None, recur.RecurRule]:
+    """Parse a RECUR rule, or in lenient mode warn and return None
+    for a malformed one, so its event does not recur (`SPEC.md` 7.3)."""
     try:
         return recur.parse_rule(raw, line_number=line_number)
     except errors.RecurParseError as error:
         if config.strict:
             raise
-        config.record_warning(errors.ParseWarning(str(error), line_number))
-        return recur.RecurRule(
-            raw=raw,
-            prefix="+",
-            interval=1,
-            unit="d",
-            weekdays=[],
-            until=None,
-        )
+        config.record_warning(errors.ParseWarning(error.message, line_number))
+        return None
 
 
 def parse_event_heading(
@@ -388,10 +392,13 @@ def parse_event_heading(
     str,
     List[str],
     Union[None, recur.RecurRule],
+    Union[None, str],
     bool,
 ]:
     """Parse an EVENT heading.
 
+    The rule text follows the rule, set only when lenient mode
+    could not parse it (`Event.malformed_recur`).
     The last item is whether its times have no offset
     and are in local time (`SPEC.md` 4.5);
     see `event_times_are_local`."""
@@ -415,17 +422,19 @@ def parse_event_heading(
 
     recur_match = RECUR_SENTINEL_RE.match(body)
     recur_ = None
+    malformed_recur = None
     if recur_match:
         title = recur_match.group("title").strip()
+        malformed_recur = recur_match.group("rule").strip()
         recur_ = parse_recur_rule(
-            recur_match.group("rule").strip(),
-            config=config,
-            line_number=line_number,
+            malformed_recur, config=config, line_number=line_number
         )
+        if recur_ is not None:
+            malformed_recur = None
     else:
         title = body.strip()
 
-    return start, end, title, tags, recur_, local_time
+    return start, end, title, tags, recur_, malformed_recur, local_time
 
 
 def event_times_are_local(

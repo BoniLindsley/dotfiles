@@ -200,13 +200,14 @@ class TaskFile:
 
 
 class Event:
-    def __init__(  # pylint: disable=too-many-arguments
+    def __init__(  # pylint: disable=too-many-arguments,too-many-locals
         self,
         *args: typing.Any,
         clocks: Union[None, List[ClockEntry]] = None,
         description: Union[None, str] = None,
         level: int,
         local_time: bool = False,
+        malformed_recur: Union[None, str] = None,
         recur: Union[None, RecurRule] = None,
         scheduled_end: datetime.datetime,
         scheduled_start: datetime.datetime,
@@ -238,6 +239,9 @@ class Event:
         # The heading's times had no offset and were resolved
         # with the reader's local offset (`SPEC.md` 4.5).
         self.local_time = local_time
+        # Lenient mode's text of a RECUR rule it could not parse;
+        # the event then does not recur (`SPEC.md` 7.3).
+        self.malformed_recur = malformed_recur
         self.recur = recur
         self.scheduled_end = scheduled_end
         self.scheduled_start = scheduled_start

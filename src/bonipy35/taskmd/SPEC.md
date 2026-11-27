@@ -397,8 +397,9 @@ including how completion or the current date affects the anchor.
 Prefix-specific behavior is not yet specified.
 See the README for the implementation's current behavior.
 
-In strict mode an unrecognised rule string is a parse error,.
-In lenient mode it is stored as a raw string with a warning.
+In strict mode an unrecognised rule string is a parse error.
+In lenient mode it is kept as a raw string with a warning,
+and the event does not recur.
 
 ---
 

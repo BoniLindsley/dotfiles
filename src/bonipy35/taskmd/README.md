@@ -71,10 +71,9 @@ but are parsed in both modes without a warning.
 Reports count such a clock as a negative duration,
 and `clock stop --time` writes such an end without checking it.
 
-Lenient parsing preserves malformed recurrence text with a warning,
-but currently supplies a daily recurrence fallback
-to the scheduling layer.
-Use strict parsing for scheduling when invalid rules must be rejected.
+Lenient parsing treats an event with a malformed recurrence rule
+as not recurring, with a warning,
+and keeps the rule text in `Event.malformed_recur`.
 
 The Vim integration separates testable CLI logic
 in `src/bonipy35/taskmd/vim.py`
