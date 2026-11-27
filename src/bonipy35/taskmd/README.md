@@ -65,6 +65,12 @@ then of its subtasks, depth first,
 then of the tasks enclosing it, outwards.
 `clock status --line` reports whether that search finds an open clock.
 
+Clocks and event spans that end before they start
+do not conform to the specification,
+but are parsed in both modes without a warning.
+Reports count such a clock as a negative duration,
+and `clock stop --time` writes such an end without checking it.
+
 Lenient parsing preserves malformed recurrence text with a warning,
 but currently supplies a daily recurrence fallback
 to the scheduling layer.

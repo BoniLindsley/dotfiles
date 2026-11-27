@@ -171,6 +171,10 @@ omits the second datetime but keeps the `--`:
 | `DATETIME` | Datetime as defined in §4.5, e.g. `2025-06-10T14:30:00+02:00` or `2025-06-10T12:30:00Z`. Seconds are optional. |
 | `DESCRIPTION` | Optional free text after the second timestamp (or after the lone timestamp for an open session). |
 
+The second datetime must not be before the first.
+A file with such a clock does not conform,
+and how it is treated is implementation-defined.
+
 Body paragraphs beneath a `CLOCK:` heading are work notes
 describing what was done during that session.
 
@@ -287,7 +291,7 @@ of any existing task, update, or clock syntax.
 | Component | Rule |
 |---|---|
 | `EVENT` | Literal keyword, case-sensitive in both modes. |
-| `[DATETIME--DATETIME]` | Mandatory scheduled span. Both ends required. Same datetime rules as `CLOCK:` (§4.5), except that both ends may omit the offset together, for local time. |
+| `[DATETIME--DATETIME]` | Mandatory scheduled span. Both ends required. Same datetime rules as `CLOCK:` (§4.5), except that both ends may omit the offset together, for local time. The end must not be before the start; how a span ending before it starts is treated is implementation-defined. |
 | `{TITLE}` | Free text describing the event. |
 | `RECUR {RULE}` | Optional inline recurrence rule (§7.3), placed after the title and before the tag block. `RECUR` is case-sensitive in both modes. |
 | Tag block | Same `:tag1:tag2:` syntax as tasks. |
