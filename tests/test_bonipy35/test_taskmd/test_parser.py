@@ -282,6 +282,10 @@ class TestBuildTreeStrictErrors:
         with pytest.raises(errors.UnknownHeadingError):
             parser.parse_string("### Some update\n")
 
+    def test_document_title_heading_is_error(self) -> None:
+        with pytest.raises(errors.UnknownHeadingError):
+            parser.parse_string("# My tasks\n\n## TODO A\n")
+
     def test_missing_timezone_on_clock_is_error(self) -> None:
         text = (
             "# TODO title\n"

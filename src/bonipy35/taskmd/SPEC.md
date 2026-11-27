@@ -74,6 +74,11 @@ Escape or indent heading-like lines in code examples
 when they must remain ordinary body text.
 Ordinary text before the first heading is a preamble
 and does not belong to an entry.
+A heading outside every task and event
+must itself be a task or an event.
+Any other heading there is an error in strict mode (section 5),
+including a document title such as `# My tasks`;
+write a title as preamble text instead.
 
 ### 2.2 Example hierarchy
 
