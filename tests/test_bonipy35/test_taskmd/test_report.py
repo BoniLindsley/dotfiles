@@ -434,14 +434,49 @@ class TestRenderText:
         task_line = next(l for l in text.splitlines() if long_title in l)
         assert task_line.endswith("0m")
 
-    def test_very_long_grand_total_label_clamps_padding(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(report, "RULE_WIDTH", 10)
+    def test_durations_align_under_longest_line(self) -> None:
+        tf = model.TaskFile(
+            path=None,
+            tasks=[
+                _task(
+                    "Write the parser",
+                    clocks=[
+                        _clock(_utc(2025, 1, 1, 9), _utc(2025, 1, 1, 10, 45))
+                    ],
+                ),
+                _task(
+                    "X",
+                    status=model.Status.DONE,
+                    clocks=[
+                        _clock(_utc(2025, 1, 1, 9), _utc(2025, 1, 1, 9, 30))
+                    ],
+                ),
+            ],
+        )
+        nodes = report.aggregate(tf)
+        text = report.render_text(nodes)
+        assert text.splitlines() == [
+            "[TODO] Write the parser 1h 45m",
+            "[DONE] X                   30m",
+            "==============================",
+            "Grand total             2h 15m",
+        ]
+
+    def test_short_lines_keep_minimum_width(self) -> None:
         tf = model.TaskFile(path=None, tasks=[_task("t")])
         nodes = report.aggregate(tf)
-        text = report.render_text(nodes, file_label="f.task.md")
-        assert "Grand total" in text
+        text = report.render_text(nodes)
+        assert text.splitlines() == [
+            "[TODO] t" + " " * 6 + "0m",
+            "=" * report.RULE_WIDTH,
+            "Grand total" + " " * 3 + "0m",
+        ]
+
+    def test_narrow_width_keeps_one_space(self) -> None:
+        tf = model.TaskFile(path=None, tasks=[_task("t")])
+        nodes = report.aggregate(tf)
+        text = report.render_text(nodes, width=5)
+        assert text.splitlines()[-1] == "Grand total 0m"
 
 
 class TestRenderMultiText:
@@ -482,18 +517,28 @@ class TestRenderMultiText:
         assert "Grand total (all files)" in text
         assert "1h 30m" in text
 
-    def test_combined_total_padding_clamps_for_narrow_width(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(report, "RULE_WIDTH", 5)
-        tf1 = model.TaskFile(path=None, tasks=[_task("a")])
+    def test_durations_align_across_files(self) -> None:
+        tf1 = model.TaskFile(path=None, tasks=[_task("Write the parser")])
         tf2 = model.TaskFile(path=None, tasks=[_task("b")])
         sections = [
             ("one.task.md", report.aggregate(tf1)),
             ("two.task.md", report.aggregate(tf2)),
         ]
         text = report.render_multi_text(sections)
-        assert "Grand total (all files)" in text
+        assert text.splitlines() == [
+            "one.task.md",
+            "  [TODO] Write the parser 0m",
+            "=" * 28,
+            "Grand total" + " " * 15 + "0m",
+            "",
+            "two.task.md",
+            "  [TODO] b" + " " * 16 + "0m",
+            "=" * 28,
+            "Grand total" + " " * 15 + "0m",
+            "",
+            "=" * 28,
+            "Grand total (all files)" + " " * 3 + "0m",
+        ]
 
 
 class TestRenderJson:
