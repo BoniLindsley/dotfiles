@@ -20,9 +20,10 @@ for a real install (see `utils/vimrc`/`utils/tinker.sh` for the
 interactive equivalent of this).
 
 Requires `nvim` (with `+python3`, i.e. `python3-pynvim`) on `$PATH`;
-every test here is skipped, not failed, if it's absent -- see
-`README.md`'s "Status" section for how to install it and confirm it's
-working. Also requires `bonipy35` to be importable by whichever
+every test here is skipped, not failed, if it's absent -- the skip
+reason says how to install it and confirm it's working, and
+`src/bonipy35/taskmd/README.md`'s "Vim plugin" section states the
+`+python3` requirement. Also requires `bonipy35` to be importable by whichever
 Python `nvim`'s embedded `python3` host resolves to. Rather than
 assume that's already been arranged (as `utils/tinker.sh` does, by
 checking and `pip install -e`-ing into the system interpreter), every
@@ -68,9 +69,11 @@ pytestmark = [
     pytest.mark.skipif(
         NVIM is None,
         reason=(
-            "nvim not installed -- see README.md's 'Status' section "
-            "for `apt-get install -y --fix-missing neovim` and how to "
-            "confirm +python3 support"
+            "nvim not installed -- install it with "
+            "`apt-get install -y --fix-missing neovim python3-pynvim` "
+            "and confirm +python3 support with "
+            "`nvim --headless +'python3 print(1)' +q`; see "
+            "src/bonipy35/taskmd/README.md's 'Vim plugin' section"
         ),
     ),
 ]
