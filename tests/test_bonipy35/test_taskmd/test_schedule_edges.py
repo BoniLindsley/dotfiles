@@ -172,3 +172,43 @@ class TestMain:
             main(["schedule", "show", "--from", "2025-02-30"])
         assert caught.value.code == 2
         assert "not a valid ISO-8601 date" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("subcommand", ["show", "conflicts", "summary"])
+    @pytest.mark.parametrize(
+        ("days", "message"),
+        [
+            ("0", "'0' is not 1 or more"),
+            ("-3", "'-3' is not 1 or more"),
+            ("two", "'two' is not an integer"),
+        ],
+    )
+    def test_days_below_one_is_argument_error(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        subcommand: str,
+        days: str,
+        message: str,
+    ) -> None:
+        with pytest.raises(SystemExit) as caught:
+            main(["schedule", subcommand, "--days", days])
+        assert caught.value.code == 2
+        assert message in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        ("subcommand", "default"),
+        [("show", 14), ("conflicts", 14), ("summary", 30)],
+    )
+    def test_days_has_help_text(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        subcommand: str,
+        default: int,
+    ) -> None:
+        with pytest.raises(SystemExit) as caught:
+            main(["schedule", subcommand, "--help"])
+        assert caught.value.code == 0
+        help_text = " ".join(capsys.readouterr().out.split())
+        assert (
+            "--days N number of days in the window, the start date included,"
+            " when --to is omitted (default: {0})".format(default)
+        ) in help_text

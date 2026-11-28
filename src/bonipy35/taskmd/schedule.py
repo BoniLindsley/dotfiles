@@ -18,6 +18,7 @@ import typing
 from typing import Dict, List, Tuple, Union
 
 # Internal modules.
+from .. import argparse_ext
 from .. import datetime_ext
 from .. import logging_ext
 
@@ -617,6 +618,17 @@ def _load_task_files(
     return task_files
 
 
+def add_days_flag(subparser: argparse.ArgumentParser, default: int) -> None:
+    subparser.add_argument(
+        "--days",
+        type=argparse_ext.parse_positive_int,
+        default=default,
+        metavar="N",
+        help="number of days in the window, the start date included,"
+        " when --to is omitted (default: {0})".format(default),
+    )
+
+
 def _window(
     args: argparse.Namespace,
 ) -> Tuple[datetime.datetime, datetime.datetime]:
@@ -752,13 +764,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
     show_parser.add_argument(
         "--to", dest="to_date", type=cli_args.parse_iso_date, metavar="DATE"
     )
-    show_parser.add_argument(
-        "--days",
-        type=int,
-        default=14,
-        help="number of days in the window, the start date included,"
-        " when --to is omitted (default: 14)",
-    )
+    add_days_flag(show_parser, default=14)
     show_parser.add_argument(
         "--format", choices=("text", "json"), default="text"
     )
@@ -778,7 +784,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
     conflicts_parser.add_argument(
         "--to", dest="to_date", type=cli_args.parse_iso_date, metavar="DATE"
     )
-    conflicts_parser.add_argument("--days", type=int, default=14)
+    add_days_flag(conflicts_parser, default=14)
     conflicts_parser.add_argument(
         "--format", choices=("text", "json"), default="text"
     )
@@ -798,7 +804,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
     summary_parser.add_argument(
         "--to", dest="to_date", type=cli_args.parse_iso_date, metavar="DATE"
     )
-    summary_parser.add_argument("--days", type=int, default=30)
+    add_days_flag(summary_parser, default=30)
     summary_parser.add_argument(
         "--group-by",
         dest="group_by",
