@@ -398,16 +398,61 @@ Calendar rules:
 - UNTIL is a valid calendar date and is inclusive,
 - compared with each occurrence's date in the anchor's timezone.
 
-**TODO:**
-Define the distinct rescheduling behaviors of `+`, `++`, and `.+`,
-including how completion or the current date affects the anchor.
-Prefix-specific behavior is not yet specified.
-See the README for the implementation's current behavior.
+All three prefixes give the same occurrences from a given anchor.
+They differ in how the anchor moves
+when occurrences are unrolled (section 7.4).
 
 In strict mode an unrecognised rule string is a parse error,
 including an empty one after `RECUR`.
 In lenient mode it is kept as a raw string with a warning,
 and the event does not recur.
+
+### 7.4 Unrolling occurrences
+
+Unrolling turns occurrences of a recurring event
+into non-recurring events of their own,
+and moves the recurring event's anchor past them.
+Each unrolled event is a sibling written just before the recurring event,
+at the same heading level.
+It copies the title and tags,
+and its span is the occurrence's,
+written with offsets only if the anchor has them (section 4.5).
+It holds no `RECUR`, description or updates,
+and nothing links it to the recurring event.
+Events nested in the recurring event are copied into it,
+shifted by the occurrence's offset from the anchor.
+
+The new anchor keeps the length of the old span,
+and is always an occurrence of the rule,
+never a date its weekday selector skips.
+It moves even past the UNTIL date,
+leaving the recurring event with no further occurrences.
+Clocks already inside a recurring event stay there.
+
+Unrolling for a clock unrolls the occurrence
+whose start is nearest the clock's start,
+the earlier one on a tie;
+the clock is recorded inside it.
+The prefix then decides the rest:
+
+- `+` also unrolls every earlier occurrence from the anchor,
+  as events without clocks.
+  The new anchor is the first occurrence after the clocked one.
+- `++` unrolls only the clocked occurrence,
+  dropping earlier ones.
+  The new anchor is the first occurrence after it.
+- `.+` unrolls only the clocked occurrence
+  and restarts the cadence from the clock's start date.
+  The rule is counted from that date, at the anchor's time of day,
+  and the new anchor is its first occurrence
+  on or after that date plus one interval.
+  Where a month or year lacks that date,
+  counting starts at the first day of the month after it,
+  so a clock on January 31 with `.+1m` gives March 31.
+
+Unrolling up to a date unrolls every occurrence starting on or before it,
+whatever the prefix.
+The new anchor is the first occurrence after that date.
 
 ---
 

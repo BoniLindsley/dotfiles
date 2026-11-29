@@ -8,15 +8,12 @@ heading's brackets, e.g. `"+1w MON,WED"`) into a `RecurRule`, and how to
 expand a `RecurRule` anchored at a given datetime into concrete
 occurrence datetimes within a window. See `SPEC.md` section 7.3.
 
-Prefix semantics (`+`, `++`, `.+`) mirror org-mode's repeat cookies
-and describe how a *single* next occurrence should be rescheduled
-relative to when a recurring item was last completed. This data
-model has no notion of "last completed occurrence" separate from an
-event's own `CLOCK:` history, so `expand` treats all three prefixes
-identically: a fixed-cadence sequence anchored at `anchor`. The
-prefix is still parsed and stored on `RecurRule.prefix` so that it
-round-trips through `RecurRule.raw` and is available to any future
-feature that wants to distinguish them.
+`expand` treats all three prefixes (`+`, `++`, `.+`) alike,
+as a fixed cadence from the anchor.
+The prefixes differ only when an occurrence is unrolled
+into an event of its own (`SPEC.md` 7.4):
+`unroll_for_clock` and `unroll_until` say which occurrences to unroll
+and where the anchor moves.
 """
 
 # Standard libraries.
@@ -259,3 +256,166 @@ def expand(
         if first <= occurrence <= last:
             result.append(occurrence)
     return result
+
+
+# Days in a 400-year Gregorian cycle, after which the calendar repeats.
+_GREGORIAN_CYCLE_DAYS = 146097
+
+
+class Unrolling:
+    """Occurrences to unroll from a recurring event, and its new anchor.
+
+    `anchor` is None when the rule has no occurrence
+    after the unrolled ones (`SPEC.md` 7.4)."""
+
+    def __init__(
+        self,
+        *args: typing.Any,
+        anchor: Union[None, datetime.datetime],
+        occurrences: List[datetime.datetime],
+        **kwargs: typing.Any
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self.anchor = anchor
+        self.occurrences = occurrences
+
+
+def first_occurrence(
+    rule: RecurRule,
+    anchor: datetime.datetime,
+    start: datetime.datetime,
+    *,
+    horizon_days: Union[None, int] = None
+) -> Union[None, datetime.datetime]:
+    """The first occurrence at or after `start`, ignoring UNTIL.
+
+    The search ends `horizon_days` after `start`,
+    by default after the calendar has repeated
+    for every phase of the cadence,
+    so that a rule that never matches again returns None."""
+    if horizon_days is None:
+        horizon_days = _GREGORIAN_CYCLE_DAYS * rule.interval
+    start = max(start, anchor).astimezone(anchor.tzinfo)
+    first_ordinal = start.date().toordinal()
+    last_ordinal = min(
+        first_ordinal + horizon_days, datetime.date.max.toordinal()
+    )
+    for ordinal in range(first_ordinal, last_ordinal + 1):
+        day = datetime.date.fromordinal(ordinal)
+        if not _matches_date(rule, anchor.date(), day):
+            continue
+        occurrence = anchor.replace(
+            year=day.year, month=day.month, day=day.day
+        )
+        if occurrence >= start:
+            return occurrence
+    return None
+
+
+def unroll_for_clock(
+    rule: RecurRule,
+    anchor: datetime.datetime,
+    clock_start: datetime.datetime,
+    *,
+    horizon_days: Union[None, int] = None
+) -> Unrolling:
+    """Unroll the occurrence nearest a clock's start (`SPEC.md` 7.4).
+
+    The nearest occurrence is the one whose start is nearest
+    `clock_start`, the earlier on a tie.
+    With no occurrence left, nothing is unrolled
+    and the anchor stays."""
+    candidates = expand(rule, anchor, anchor, clock_start)[-1:]
+    later = first_occurrence(
+        rule, anchor, clock_start + _RESOLUTION, horizon_days=horizon_days
+    )
+    if later is not None and not _after_until(rule, later):
+        candidates.append(later)
+    if not candidates:
+        return Unrolling(anchor=anchor, occurrences=[])
+    nearest = min(
+        candidates, key=lambda occurrence: abs(occurrence - clock_start)
+    )
+    if rule.prefix == "+":
+        occurrences = expand(rule, anchor, anchor, nearest)
+    else:
+        occurrences = [nearest]
+    if rule.prefix == ".+":
+        new_anchor = _restart(
+            rule, anchor, clock_start, horizon_days=horizon_days
+        )
+    else:
+        new_anchor = first_occurrence(
+            rule, anchor, nearest + _RESOLUTION, horizon_days=horizon_days
+        )
+    return Unrolling(anchor=new_anchor, occurrences=occurrences)
+
+
+def unroll_until(
+    rule: RecurRule,
+    anchor: datetime.datetime,
+    until: datetime.datetime,
+    *,
+    horizon_days: Union[None, int] = None
+) -> Unrolling:
+    """Unroll every occurrence starting at or before `until`,
+    whatever the prefix (`SPEC.md` 7.4)."""
+    return Unrolling(
+        anchor=first_occurrence(
+            rule,
+            anchor,
+            until + _RESOLUTION,
+            horizon_days=horizon_days,
+        ),
+        occurrences=expand(rule, anchor, anchor, until),
+    )
+
+
+# The smallest step between datetimes, to search strictly after one.
+_RESOLUTION = datetime.timedelta(microseconds=1)
+
+
+def _after_until(rule: RecurRule, occurrence: datetime.datetime) -> bool:
+    return rule.until is not None and occurrence.date() > rule.until
+
+
+def _restart(
+    rule: RecurRule,
+    anchor: datetime.datetime,
+    clock_start: datetime.datetime,
+    *,
+    horizon_days: Union[None, int] = None
+) -> Union[None, datetime.datetime]:
+    """The anchor `.+` restarts at: the rule's first occurrence
+    counted from the clock's start date at the anchor's time of day,
+    on or after that date plus one interval."""
+    clock_day = clock_start.astimezone(anchor.tzinfo).date()
+    restarted = anchor.replace(
+        year=clock_day.year, month=clock_day.month, day=clock_day.day
+    )
+    return first_occurrence(
+        rule,
+        restarted,
+        datetime.datetime.combine(
+            _add_interval(rule, clock_day), restarted.timetz()
+        ),
+        horizon_days=horizon_days,
+    )
+
+
+def _add_interval(rule: RecurRule, day: datetime.date) -> datetime.date:
+    """`day` plus one interval of `rule`.
+
+    A month or year that lacks the day gives the first day
+    of the month after it, so that the date is skipped, not shifted."""
+    if rule.unit == "d":
+        return day + datetime.timedelta(days=rule.interval)
+    if rule.unit == "w":
+        return day + datetime.timedelta(weeks=rule.interval)
+    months = rule.interval * (12 if rule.unit == "y" else 1)
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    month += 1
+    if day.day <= calendar.monthrange(year, month)[1]:
+        return datetime.date(year, month, day.day)
+    year, month = divmod(year * 12 + month, 12)
+    return datetime.date(year, month + 1, 1)

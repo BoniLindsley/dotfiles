@@ -30,9 +30,10 @@ Recurrence supports daily, weekly, monthly, and yearly intervals,
 weekly weekday lists, positive and negative monthly nth weekdays,
 and inclusive UNTIL dates.
 Invalid calendar dates are skipped rather than shifted.
-All three prefixes (`+`, `++`, `.+`) currently expand as a fixed cadence
+All three prefixes (`+`, `++`, `.+`) expand as a fixed cadence
 from the event's anchor.
-Completion-based rescheduling is not implemented.
+They differ only when occurrences are unrolled (specification section 7.4),
+which the clock commands do not do yet.
 
 The [file-format specification](SPEC.md) defines heading levels 1–6.
 The parser also accepts deeper levels
