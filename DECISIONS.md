@@ -100,3 +100,29 @@ Records start on 2026-10-27; earlier reasons were not kept.
   - Lost: a session given a task without a question about progress
     does not read the record's next action, decisions or constraints,
     and does not update it.
+- **D-9** `[accepted]` Load the instruction backlog through its skill.
+  - Change: the session start no longer reads `.meta/instruction-backlog.md`;
+    where `.meta/instruction-backlog.md` exists,
+    which every version of the backlog keeps,
+    the instruction-backlog skill is loaded,
+    checking for the file with `ls` rather than through git.
+    The session start no longer lists `.meta/` with `ls -a`:
+    `-a` showed nothing more inside `.meta/`,
+    and since D-8 the backlog was all the listing was for.
+    Entries are no longer named as open entries with a `When`.
+  - Reason: from instruction-backlog 3.0.0, a backlog is a directory
+    following a release of the skill that it names,
+    and the skill finds that release and loads the backlog with it.
+    User, 2026-11-28: "Instead of asking agents to read
+    the instruction backlog file, as them to use the skill
+    if it is available. Fine to ignore the backlog
+    if the skill is not available."
+    Then: "Have `AGENTS.md` explicitly check for `instructions-backlog.md`,
+    and load the skill if either exists."
+    Then: "`AGENTS.md` does not need to check for `.meta/instruction-backlog/`.
+    Is there a need to `ignore the backlog`?
+    Those files do not mean anything to the agent without the skill."
+    On `ls -a .meta`: "Why `-a`?"
+    Then: "Before [...], if the `.meta/instruction-backlog.md` file exists,
+    load the instrucion-backlog skill. Check for the file using `ls`.
+    Do not rely on Git which may ignore the file or directory."
