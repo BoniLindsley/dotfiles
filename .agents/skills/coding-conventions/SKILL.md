@@ -87,3 +87,7 @@ Lines after it, each starting with `|- `, add detail.
   wrap only to narrow or adapt an interface,
   or when the object is supplied at run time.
 - Weigh designs by responsibilities and clarity, not by length.
+- Prefer enforcing a rule in code,
+  through types, access control, `static_assert`, concepts or tests,
+  over a comment asking readers or agents to follow it.
+  Comment only what cannot be enforced.

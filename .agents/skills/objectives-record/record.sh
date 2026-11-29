@@ -1,13 +1,13 @@
 #!/bin/sh
 # Helper for an objectives record (objectives-record skill).
 #
-#   sh record.sh list           open entries, one line each
-#   sh record.sh applies PATH   entries whose applies: covers PATH
-#   sh record.sh next PREFIX    next free ID, such as T or AC
-#   sh record.sh check          entries, logs or index not in the record's format
-#   sh record.sh cite COMMIT    stable ID of a code commit, created if needed
-#   sh record.sh commit ID      code commits a stable ID names
-#   sh record.sh unrecorded     code commits newer than any the record cites
+#   sh skill/record.sh list           open entries, one line each
+#   sh skill/record.sh applies PATH   entries whose applies: covers PATH
+#   sh skill/record.sh next PREFIX    next free ID, such as T or AC
+#   sh skill/record.sh check          entries, logs or index not in the record's format
+#   sh skill/record.sh cite COMMIT    stable ID of a code commit, created if needed
+#   sh skill/record.sh commit ID      code commits a stable ID names
+#   sh skill/record.sh unrecorded     code commits newer than any the record cites
 #
 # Entries start with lines `---`, `id:`, `status:`, `summary:`,
 # and for tasks `objective:` on line 5.
@@ -18,7 +18,7 @@ if [ "${1:-}" = cite ]; then
     # Resolve before leaving the caller's directory, where HEAD is the code.
     target=$(git rev-parse --verify "${2:?commit}^{commit}")
 fi
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 open='proposed|active|paused|long-term|todo|in_progress|blocked|awaiting_user|accepted|deferred|holds|unverified'
 done='completed|cancelled|done|rejected|superseded|retired|failed'
 
@@ -99,6 +99,10 @@ check() {
         grep -rnE '\b([A-Z]{1,2})-[0-9]{3} to [A-Z]{1,2}-[0-9]{3}\b' entries log OBJECTIVES.md \
             | sed 's/$/  (ID range)/'
         grep -nvE '^(- |# Log: |$)' log/*.md | sed 's/$/  (log line format)/'
+        v=$(sed -n 's/^Follows the objectives-record skill, version \([0-9.]*\)\.$/\1/p' OBJECTIVES.md)
+        r=$(sed -n 's/^  version: //p' skill/SKILL.md 2>/dev/null) || :
+        [ -n "$v" ] && [ "$v" = "$r" ] ||
+            echo "OBJECTIVES.md: version ${v:-line missing}, skill/SKILL.md ${r:-missing}  (versions differ)"
         awk '/^## Status/ { on = 1 } /^## Artifacts/ { on = 0 }
         on { size += length($0) + 1 }
         END { if (size > 4000)
@@ -129,7 +133,7 @@ check() {
         if [ -n "$cited" ] || git show-ref -q --verify refs/notes/stable-id; then
             git config --get-all notes.rewriteRef | grep -qxF refs/notes/stable-id ||
                 echo "git: notes.rewriteRef lacks refs/notes/stable-id" \
-                    "(sh record.sh cite sets it)"
+                    "(sh skill/record.sh cite sets it)"
             known=$(git log --exclude='meta/*' --branches --notes=stable-id \
                 --format=%N 2>/dev/null) || :
             printf '%s\n' "$cited" | while IFS= read -r hit; do
@@ -156,7 +160,7 @@ check)
     exit 1
     ;;
 *)
-    sed -n '2,13s/^# \{0,1\}//p' "${0##*/}" >&2
+    sed -n '2,13s/^# \{0,1\}//p' skill/record.sh >&2
     exit 2
     ;;
 esac

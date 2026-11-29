@@ -63,3 +63,40 @@ Records start on 2026-10-27; earlier reasons were not kept.
     change, as an instruction rather than a hook, not about what agents
     may use: "I did not mean that the agent cannot use agent tools.
     That was for the instruction to be added."
+- **D-6** `[accepted]` Help deciding: reason first, then wait.
+  - Change: a rule that when asked for help deciding,
+    the agent gives its recommendation with its reasoning
+    and waits for the decision before implementing it.
+  - Reason: user, 2026-11-10, after writing
+    "Help me decide on the line of sight",
+    when the agent recommended a design and began coding it
+    in the same reply:
+    "Can you explain the reasoning first?"
+    The user then chose a different design.
+    User, 2026-11-28, agreed to the change.
+- **D-7** `[accepted]` One objectives record per project.
+  - Change: the session start reads the objectives index,
+    usually `.meta/objectives/<trunk>/objectives/OBJECTIVES.md`,
+    instead of the index of the current branch,
+    following objectives-record 6.5.0, which keeps one record per repository.
+  - Reason: user, 2026-11-28: "Keep a single objectives branch."
+- **D-8** `[accepted]` Load the objectives record when asked about progress.
+  - Change: the session start no longer reads the objectives index
+    or runs `git worktree list`;
+    the record is loaded when the user asks about the project's state
+    or progress: through the objectives-record skill,
+    or without it the record's `skill/working.md`,
+    or without that its `OBJECTIVES.md`.
+  - Reason: from objectives-record 6.5.0 the index holds no rules;
+    they are in the record's copy of the skill,
+    so the index alone gave the position without the rules.
+    User, 2026-11-28: "Is `OBJECTIVES` the appropriate file to check for records?"
+    and "How would an agent know whether the directory holds a record?"
+    Then, on a draft listing objectives branches at every session start:
+    "Sounds complicated. Consider either loading the skill if it exists
+    or `skill/working.md` or `OBJECTIVES.md`
+    when project state or progress is queried."
+    Sessions that do not need the record no longer read it.
+  - Lost: a session given a task without a question about progress
+    does not read the record's next action, decisions or constraints,
+    and does not update it.

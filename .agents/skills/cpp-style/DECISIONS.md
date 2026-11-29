@@ -22,3 +22,12 @@ Records start on 2026-11-15; earlier reasons were not kept.
     and agents keep to the scope of their task without it.
     Invoked bare after writing files, "no immediate action"
     could stop an agent applying the skill to what it just wrote.
+- **D-2** `[accepted]` 1.1.0: Functions and methods in `snake_case`.
+  - Change: a "Naming" section:
+    functions and methods in `snake_case`,
+    where the codebase has no opposing convention;
+    "naming" added to the description.
+  - Reason: user, 2026-11-11, on reviewing a branch
+    whose one camelCase function stood out in a snake_case codebase:
+    "Prefer `snake_case` for function and method names."
+    User, 2026-11-28, agreed to the change.

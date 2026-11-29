@@ -34,6 +34,9 @@ A project's own `AGENTS.md` adds to these.
   saying what it hides, overwrites or leaves stale,
   and wait for my agreement.
   Commit it only after that.
+- When I ask for help deciding,
+  give your recommendation with its reasoning
+  and wait for my decision before implementing it.
 - Do not add package or library dependencies,
   runtime or development, without my approval.
   Recommend one when it is clearly worth it,
@@ -50,13 +53,14 @@ A project's own `AGENTS.md` adds to these.
 - Do not edit tool configuration under `.meta/`;
   propose changes as a draft in `.meta/drafts/` instead.
 - Before the first reply of a session, and again after compaction,
-  run `ls -a .meta` and `git worktree list` in the project root;
+  run `ls -a .meta` in the project root;
   `.meta/` is hidden and excluded from git, so it is easy to miss.
-  Read `.meta/instruction-backlog.md` if it exists,
-  and the objectives index of the current branch if there is a record,
-  usually `.meta/objectives/<branch>/objectives/OBJECTIVES.md`;
-  an older record may be checked out elsewhere,
-  as the objectives-record skill describes.
+  Read `.meta/instruction-backlog.md` if it exists.
+- When I ask about the project's state or progress,
+  load its objectives record with the objectives-record skill,
+  or without the skill, read the record's `skill/working.md`,
+  or without that, its `OBJECTIVES.md`,
+  usually under `.meta/objectives/<trunk>/objectives/`.
 - When a task or objective is done
   and the session's context has grown long,
   bring the project record up to date for a fresh session

@@ -87,3 +87,14 @@ Records start on 2026-10-30; earlier reasons were not kept.
     `head -n 5` over 130 files gave 909 lines, 730 of them includes,
     blank lines and file banners; the key gives one line per summary,
     and lets a test check summaries' form.
+- **D-5** `[accepted]` Enforce rules in code over comments.
+  - Change: under "Weighing Designs",
+    prefer enforcing a rule through types, access control,
+    `static_assert`, concepts or tests
+    over a comment asking readers or agents to follow it;
+    comment only what cannot be enforced.
+  - Reason: user, 2026-11-05, when an agent proposed a comment
+    telling agents to mirror each new accessor of a class in another:
+    "I prefer to not rely on agents following instructions in comments,
+    if it can be enforced in code."
+    User, 2026-11-28, agreed to the change.

@@ -1,16 +1,30 @@
 # Converting an older record
 
 Convert only with the user's approval:
-conversion rewrites the rules block and the layout,
+conversion rewrites the index and the layout,
 and older versions may also move the worktree.
 Until then, keep working with the record as it is,
-following its own rules block,
+following its own `skill/` or rules block,
 and mention in the briefing that it can be converted.
+
+## From version 6.4
+
+1. Copy the skill into `skill/` as [lifecycle.md](lifecycle.md) says,
+   and remove `record.sh` from the record's root.
+2. In `OBJECTIVES.md`, remove the section `How to maintain this record`,
+   which holds the rules block that `skill/` replaces,
+   and put the version line under the title:
+   `Follows the objectives-record skill, version 6.5.0.`
+3. If the repository has other `meta/*/objectives` branches,
+   ask the user how to join them to the trunk's record:
+   their entries need new IDs, from `sh skill/record.sh next`,
+   with the old IDs and their branch named in each entry and the log.
+4. Commit, for example `Convert the record to objectives-record 6.5.0.`,
+   and log the conversion.
 
 ## From version 6.3
 
-1. Copy [record.sh](record.sh) and replace the rules block
-   with the one in [rules-block.md](rules-block.md).
+1. Copy the skill into `skill/` as [lifecycle.md](lifecycle.md) says.
    From now on, do not merge the code branch into the objectives branch;
    the merges already made stay in its history.
 2. Find the newest code commit the record describes,
@@ -18,21 +32,21 @@ and mention in the briefing that it can be converted.
    on the code branch, by its subject if it was rebased.
    Cite it in a log line, for example
    `- Recorded up to commit_qurnxwovwwourvty (add: flip on bubbles).`,
-   so that `sh record.sh unrecorded` starts there.
+   so that `sh skill/record.sh unrecorded` starts there.
 3. Optionally, replace cited hashes with stable IDs,
-   from `sh record.sh cite <hash>` in the code checkout,
+   from `sh skill/record.sh cite <hash>` in the code checkout,
    where the hash is still on the code branch,
    or the commit can be found there by its subject.
    Leave the others as they are.
 4. Commit, for example `Convert the record to objectives-record 6.4.0.`,
    and log the conversion.
+5. Follow "From version 6.4".
 
 ## From version 6.2
 
-1. Copy [record.sh](record.sh) and replace the rules block
-   with the one in [rules-block.md](rules-block.md).
-2. Run `sh record.sh check` and fix what it reports,
-   following the notes under `OBJECTIVES.md` in [SKILL.md](SKILL.md).
+1. Copy the skill into `skill/` as [lifecycle.md](lifecycle.md) says.
+2. Run `sh skill/record.sh check` and fix what it reports,
+   following the notes under `OBJECTIVES.md` in [working.md](working.md).
    What leaves `Status` and `Handoff` as history
    becomes log lines dated the day of the conversion,
    unless the log already has it.
@@ -50,7 +64,8 @@ Conversion gives every entry its own file;
 nothing is summarized or dropped.
 Prefer one commit per step, so each is easy to review.
 
-1. Create `entries/` and copy [record.sh](record.sh).
+1. Create `entries/`,
+   and copy the skill into `skill/` as [lifecycle.md](lifecycle.md) says.
 2. Move decision files: `git mv details/D-xxx.md entries/D-xxx.md`,
    adjusting their headers to [entries.md](entries.md).
    Decisions that are only in the index become new files,
@@ -77,11 +92,10 @@ Prefer one commit per step, so each is easy to review.
 7. Move log lines, from the index's `## Log` and from monthly files
    such as `log/2026-10.md`, into `log/<YYYY-MM-DD>.md` by date,
    one physical line per entry, the date only in the file name.
-8. Replace the rules block with the one in [rules-block.md](rules-block.md),
-   remove the sections `Objectives`, `Tasks`, `Decisions`,
+8. Remove the sections `Objectives`, `Tasks`, `Decisions`,
    `Constraints and assumptions`, `Rejected approaches` and `Details`,
    and keep `Status`, `Handoff` and `Artifacts`.
-9. Run `sh record.sh check`; `details/` is then empty.
+9. Run `sh skill/record.sh check`; `details/` is then empty.
 10. Commit, for example `Convert the record to objectives-record 6.2.0.`,
     and log the conversion.
 11. Follow "From version 6.2".
@@ -128,5 +142,5 @@ checked out at `../<repository>.objectives/<branch>`.
 From a file such as `PROJECT_STATE.md`,
 keep its objectives, tasks, decisions, assumptions,
 evidence and log with their IDs,
-arrange them as entries and an index as [SKILL.md](SKILL.md) describes,
+arrange them as entries and an index as [working.md](working.md) describes,
 and drop the old embedded protocol.
