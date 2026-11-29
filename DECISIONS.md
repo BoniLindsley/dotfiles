@@ -126,3 +126,30 @@ Records start on 2026-10-27; earlier reasons were not kept.
     Then: "Before [...], if the `.meta/instruction-backlog.md` file exists,
     load the instrucion-backlog skill. Check for the file using `ls`.
     Do not rely on Git which may ignore the file or directory."
+- **D-10** `[accepted]` The objectives-record skill's description
+  says when to load the record.
+  - Change: the bullet loading the record when asked about progress goes,
+    with its fallbacks to the record's `skill/working.md`
+    and to its `OBJECTIVES.md`;
+    the skill's description holds the triggers:
+    a question about state or progress,
+    a request to continue at the start of a session,
+    and more.
+  - Reason: from objectives-record 7.0.0, records hold no `skill/`;
+    the skill keeps every version and finds the record's.
+    As for the instruction backlog in D-9,
+    an agent without the skill does not work on the record.
+    User, 2026-11-28: "Consider doing something similar for `objectives-record`."
+    User, 2026-11-29, on "load [its objectives record with]
+    the objectives-record skill": "Is it needed?"
+    And: "Load the skill if the user simply asks to continue
+    in a fresh session."
+    Then: "Is the `AGENTS.md` mention of the skill trigger still needed?"
+    The triggers are things the user says, which a description covers,
+    and two copies had already drifted apart.
+    The instruction backlog keeps its bullet:
+    its trigger is a file to check before the first reply,
+    which only a standing instruction makes an agent do.
+  - Lost: a tool reading `AGENTS.md` without skills
+    is no longer told to load the record;
+    it could not work on a 7.0.0 record without the skill anyway.
