@@ -3,11 +3,11 @@ name: cpp-style
 description: >
   C++ style and toolchain preferences.
   Apply when writing, reviewing, or refactoring C++ code.
-  Covers header guards, logical operator keywords, class design,
+  Covers header guards, naming, logical operator keywords, class design,
   inline vs. translation units, build system (CMake),
   and testing framework (Catch2).
 metadata:
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 When given file paths,
@@ -25,6 +25,11 @@ Do not use `#ifndef`/`#define`/`#endif` guards.
 
 // header content
 ```
+
+## Naming
+
+Name functions and methods in `snake_case`.
+Apply this only when the codebase has no opposing convention.
 
 ## Logical Operators
 

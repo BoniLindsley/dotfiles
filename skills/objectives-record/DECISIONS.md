@@ -309,3 +309,122 @@ Records start at 5.1.0; earlier reasons were not kept.
     which is what it is.
   - Deferred: starting new objectives branches as orphan branches
     holding only `objectives/`, without a sparse checkout.
+- **D-19** `[accepted]` 6.4.1: Log line form and ID changes explained.
+  - Change: entries.md says that each log event is a list item
+    starting with `- `, with an example,
+    and that `check` reads any `<ID> to <ID>` as a range,
+    so a change of ID is written as "now T-007; it was T-003".
+  - Reason: `check` rejected log lines without `- `
+    and reported "Next action changed from T-003 to T-007"
+    as an ID range, though neither rule was written down
+    (found by agents, 2026-11-04 and 2026-11-05).
+    User, 2026-11-28, agreed to both.
+- **D-20** `[accepted]` 6.5.0: The record carries the skill in `skill/`,
+  not a rules block.
+  - Change: the index loses `How to maintain this record`
+    and names the skill's version in one line under its title;
+    `rules-block.md` goes;
+    `SKILL.md` only finds the record and sends the agent
+    to the record's own `skill/working.md`, which holds the rest,
+    or, where there is none, to the rules in its index,
+    saying when the installed version differs;
+    every later version must keep its full instructions
+    in `working.md`, so that this rule finds them in any record;
+    `SKILL.md`, `working.md`, `entries.md`, `git-setup.md`, `lifecycle.md`
+    and `record.sh` are copied into the record's `skill/`
+    when it starts or is converted,
+    and read only when the index's version differs from the skill's;
+    `record.sh` moves there, run as `sh skill/record.sh`;
+    `check` reports an index and `skill/SKILL.md`
+    naming different versions;
+    conversion from 6.4; conversions from older versions
+    no longer write a rules block.
+  - Reason: the rules block was about half of every index,
+    read at the start of every session,
+    and repeated what the skill says.
+    User, 2026-11-28: "Drop the requirement that agents be able to work
+    on objectives without the skill.
+    Realistically, agents with access to the codebase
+    will also have access to the skill."
+    Also, on a proposed `record.sh status` printing only the index's
+    current sections: "the scope of `record.sh` seems to be expanding too much.
+    For example, the index itself should already be a minimal document
+    for figuring out the current status and what to do next."
+    The record keeps its version of the skill for version skew:
+    the skill is not versioned anywhere older versions can be read,
+    so a record without them could not be worked on
+    after the skill changed its layout, until converted.
+    User, 2026-11-28, asked: "If an existing project used a layout
+    from an older version, then the project can longer be worked on
+    without upgrading the record?"
+    A copy of the rules alone left out statuses, body headings
+    and the index layout. User, 2026-11-28, asked:
+    "No other files from `objectives-record` to be preserved in projects
+    to keep it usable between version changes?",
+    and on copying the skill:
+    "Consider storing the copied files in a subdirectory,
+    so that they are easier to manage."
+    A full `SKILL.md` is loaded whole when the skill is invoked,
+    so on a mismatch an agent held two versions, about 24K characters,
+    the newer one contradicting the record's.
+    User, 2026-11-28, asked: "Is the whole of the latest `SKILL.md`
+    still loaded when the version differs?",
+    and agreed to a short `SKILL.md`.
+    User, 2026-11-28, on a first draft that chose between the installed
+    and the record's `working.md`: "That reads overly complicated.
+    Does it in theory only do this: the skill should always read
+    the version available in the project,
+    and note that a new version is available if it differs?"
+    And, on the router naming `skill/working.md`,
+    a file older and later versions may not have:
+    "What about reading `working.md` if it exists, otherwise `SKILL.md`?"
+    No record ever held a `SKILL.md`: before 6.5,
+    the rules were the index's rules block.
+    User, 2026-11-28: "Either read `skill/working.md` or `OBJECTIVES.md`."
+  - Rejected: `record.sh status`, for the reason above;
+    dropping the rules from records, which forced conversion
+    on a version mismatch;
+    a `RULES.md` of the rules alone, which missed most of the format;
+    a complete format spec in `RULES.md`,
+    which the skill would have defined twice;
+    describing older versions' differences in the skill,
+    which grows with every version and covers only what was written down;
+    `record.sh` at the record's root beside the copies;
+    falling back to the record's `skill/SKILL.md`,
+    which no record has ever had;
+    accepting both versions loaded on a mismatch.
+  - Cost: `SKILL.md` is read before `working.md`,
+    about 450 characters more than before;
+    the version is written twice in `SKILL.md`,
+    in its metadata, which `check` reads, and in the router's text.
+  - Lost: about 35K characters on disk in each record;
+    `grep -r` over the record also finds the skill's example IDs,
+    so search `entries/` and `log/`, as `record.sh` does;
+    the copies' links to `converting.md` and `DECISIONS.md` lead nowhere.
+- **D-21** `[accepted]` 6.5.0: One record per repository.
+  - Change: a single objectives branch, `meta/<trunk>/objectives`,
+    records work on every code branch; agents work on the trunk
+    and ask the user before switching to another branch
+    for work expected to add objectives;
+    per-branch records and references across records go;
+    conversion asks how to join other objectives branches.
+  - Reason: a branch's record, started afresh, numbered from O-001,
+    so its IDs collided with the trunk's when the branch merged,
+    and its entries had to be renumbered.
+    User, 2026-11-14: "stay on `main` branch so that objectives
+    are not mixed up. Ask to change branch if adding objectives
+    will be expected."
+    And: "Branch off the objective branch for `main` as well."
+    User, 2026-11-28, on starting branch records from the trunk's:
+    "Keep a single objectives branch."
+    The name and checkout path stay as before,
+    so existing records need no move.
+  - Rejected: a record per branch started from the trunk's record,
+    which still needed merging records;
+    renaming to `meta/objectives`, an orphan branch
+    with the record at its root, which needed a migration.
+  - Lost: `unrecorded` shows a branch's commits
+    only once they are on the trunk;
+    a commit cited on a branch deleted without merging,
+    or merged by a hosting service, which copies no notes,
+    leaves an ID that `check` reports.
