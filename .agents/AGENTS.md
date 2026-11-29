@@ -53,9 +53,10 @@ A project's own `AGENTS.md` adds to these.
 - Do not edit tool configuration under `.meta/`;
   propose changes as a draft in `.meta/drafts/` instead.
 - Before the first reply of a session, and again after compaction,
-  run `ls -a .meta` in the project root;
-  `.meta/` is hidden and excluded from git, so it is easy to miss.
-  Read `.meta/instruction-backlog.md` if it exists.
+  if `.meta/instruction-backlog.md` exists in the project root,
+  load the instruction-backlog skill.
+  Check for the file with `ls`;
+  do not rely on git, which may ignore the file or its directory.
 - When I ask about the project's state or progress,
   load its objectives record with the objectives-record skill,
   or without the skill, read the record's `skill/working.md`,
@@ -79,10 +80,10 @@ A project's own `AGENTS.md` adds to these.
   proves wrong, missing or unclear,
   record it when it happens:
   in the objectives record if it concerns only the current work,
-  otherwise in `.meta/instruction-backlog.md`.
+  otherwise in the instruction backlog under `.meta/`.
   The instruction-backlog skill describes how.
-- Open backlog entries quoting me override the skill or file they target,
-  when their `When` applies.
+- Backlog entries in my words override the skill or file they target,
+  where they apply, as the instruction-backlog skill loads them.
 - Never edit a skill or an `AGENTS.md` file without my approval.
   Ask whether to write a modified version in `.meta/drafts/`
   instead of updating the file in place.
