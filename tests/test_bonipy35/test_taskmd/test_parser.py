@@ -1287,8 +1287,8 @@ class TestEventParsing:
 
     def test_event_with_recur_and_tags(self) -> None:
         task_file = parser.parse_string(
-            "# EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00] "
-            "Focus: parser work RECUR +1w :block:\n"
+            "# EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00 RECUR +1w] "
+            "Focus: parser work :block:\n"
         )
         event = task_file.events[0]
         assert event.title == "Focus: parser work"
@@ -1341,15 +1341,15 @@ class TestEventParsing:
     def test_invalid_recur_strict_raises(self) -> None:
         with pytest.raises(errors.RecurParseError):
             parser.parse_string(
-                "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
-                "Sprint planning RECUR bogus\n"
+                "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+                " RECUR bogus] Sprint planning\n"
             )
 
     def test_invalid_recur_lenient_warns(self) -> None:
         config = parser.ParseConfig(strict=False)
         task_file = parser.parse_string(
-            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
-            "Sprint planning RECUR bogus\n",
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR bogus] Sprint planning\n",
             config=config,
         )
         event = task_file.events[0]
@@ -1363,8 +1363,8 @@ class TestEventParsing:
     def test_invalid_recur_lenient_does_not_recur(self) -> None:
         config = parser.ParseConfig(strict=False)
         task_file = parser.parse_string(
-            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
-            "Sprint planning RECUR +1W\n",
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR +1W] Sprint planning\n",
             config=config,
         )
         event = task_file.events[0]
@@ -1375,10 +1375,61 @@ class TestEventParsing:
 
     def test_valid_recur_has_no_malformed_text(self) -> None:
         task_file = parser.parse_string(
-            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
-            "Sprint planning RECUR +1w\n"
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR +1w] Sprint planning\n"
         )
         assert task_file.events[0].malformed_recur is None
+
+    def test_title_may_contain_recur(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
+            "Discuss RECUR syntax :meeting:\n"
+        )
+        event = task_file.events[0]
+        assert event.title == "Discuss RECUR syntax"
+        assert event.tags == ["meeting"]
+        assert event.recur is None
+        assert event.malformed_recur is None
+
+    def test_rule_after_title_is_title_text(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
+            "Standup RECUR +1d\n"
+        )
+        event = task_file.events[0]
+        assert event.title == "Standup RECUR +1d"
+        assert event.recur is None
+
+    def test_recur_with_rule_inside_brackets(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR +2w MON,WED @2025-12-31] Planning RECUR :meeting:\n"
+        )
+        event = task_file.events[0]
+        assert event.title == "Planning RECUR"
+        assert event.tags == ["meeting"]
+        assert event.recur is not None
+        assert event.recur.raw == "+2w MON,WED @2025-12-31"
+
+    def test_recur_without_rule_strict_raises(self) -> None:
+        with pytest.raises(errors.RecurParseError, match="''"):
+            parser.parse_string(
+                "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+                " RECUR] E\n"
+            )
+
+    def test_malformed_rule_lenient_keeps_span(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR +1x] E\n",
+            config=parser.ParseConfig(strict=False),
+        )
+        event = task_file.events[0]
+        assert event.scheduled_end - event.scheduled_start == (
+            datetime.timedelta(hours=1)
+        )
+        assert event.malformed_recur == "+1x"
+        assert event.title == "E"
 
     def test_task_cannot_nest_inside_event_strict_raises(self) -> None:
         with pytest.raises(errors.UnknownHeadingError):

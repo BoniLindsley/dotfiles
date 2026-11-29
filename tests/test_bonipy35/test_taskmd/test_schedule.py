@@ -27,8 +27,8 @@ def _parse(text: str) -> model.TaskFile:
 
 
 _TOP_LEVEL_EVENT = (
-    "# EVENT [2025-09-01T10:00+00:00--2025-09-01T11:00+00:00] "
-    "Sprint planning RECUR +1w :meeting:\n"
+    "# EVENT [2025-09-01T10:00+00:00--2025-09-01T11:00+00:00 RECUR +1w] "
+    "Sprint planning :meeting:\n"
     "### CLOCK: [2025-09-01T10:08+00:00]--[2025-09-01T10:52+00:00]\n"
 )
 
@@ -180,7 +180,7 @@ class TestRenderAgenda:
         assert "late" not in text
 
     def test_divergence_shown_for_non_recurring_events(self) -> None:
-        task_file = _parse(_TOP_LEVEL_EVENT.replace(" RECUR +1w", ""))
+        task_file = _parse(_TOP_LEVEL_EVENT.replace(" RECUR +1w]", "]"))
         occurrences = schedule.collect_occurrences(
             [task_file], _utc(2025, 9, 1), _utc(2025, 9, 8, 23)
         )
@@ -213,8 +213,8 @@ class TestRenderAgenda:
         self,
     ) -> None:
         task_file = parser.parse_string(
-            "# EVENT [2025-03-17T10:00--2025-03-17T11:00] Standup"
-            " RECUR +1w\n",
+            "# EVENT [2025-03-17T10:00--2025-03-17T11:00 RECUR +1w]"
+            " Standup\n",
             config=parser.ParseConfig(local_timezone=_PLUS_TWO),
         )
         occurrences = schedule.collect_occurrences(
@@ -303,8 +303,8 @@ class TestFindConflicts:
         self,
     ) -> None:
         task_file = _parse(
-            "# EVENT [2025-09-01T09:00Z--2025-09-01T12:00Z] Workshop"
-            " RECUR +1d\n"
+            "# EVENT [2025-09-01T09:00Z--2025-09-01T12:00Z RECUR +1d]"
+            " Workshop\n"
             "## EVENT [2025-09-02T09:00Z--2025-09-02T10:00Z] Session\n"
         )
         occurrences = schedule.collect_occurrences(
@@ -389,7 +389,7 @@ class TestSummarize:
 
     def test_recurring_clock_counts_outside_the_anchor(self) -> None:
         task_file = _parse(
-            "# EVENT [2025-01-01T09:00Z--2025-01-01T10:00Z] Standup RECUR +1d\n"
+            "# EVENT [2025-01-01T09:00Z--2025-01-01T10:00Z RECUR +1d] Standup\n"
             "## CLOCK: [2025-01-05T09:00Z]--[2025-01-05T10:00Z]\n"
         )
         summary = schedule.summarize(

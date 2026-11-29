@@ -341,12 +341,27 @@ def matches_status(text: str) -> bool:
 EVENT_HEADING_RE = re.compile(
     r"^EVENT\s+\[(?P<span>[^\]]*)\]\s*(?P<rest>.*)$",
 )
-RECUR_SENTINEL_RE = re.compile(r"^(?P<title>.*?)\s+RECUR\s+(?P<rule>\S.*)$")
+EVENT_RULE_RE = re.compile(
+    r"^(?P<span>.*?)\s+RECUR(?:\s+(?P<rule>.*?))?\s*$",
+)
 
 
 def matches_event(text: str) -> bool:
     # Case-sensitive in both modes, like status keywords (D-025).
     return bool(EVENT_HEADING_RE.match(text))
+
+
+def split_event_rule(brackets: str) -> Tuple[str, Union[None, str]]:
+    """Split an EVENT heading's bracket text into its span and rule text.
+
+    The rule follows the span inside the brackets after `RECUR`
+    (`SPEC.md` 7.1), so titles may contain the word.
+    A `RECUR` with nothing after it gives an empty rule,
+    which `parse_recur_rule` reports as malformed."""
+    match = EVENT_RULE_RE.match(brackets)
+    if not match:
+        return brackets, None
+    return match.group("span"), (match.group("rule") or "")
 
 
 def split_event_span(
@@ -405,8 +420,9 @@ def parse_event_heading(
     match = EVENT_HEADING_RE.match(text)
     assert match  # `matches_event` already confirmed this matches.
 
+    span, rule_raw = split_event_rule(match.group("span"))
     start_raw, end_raw = split_event_span(
-        match.group("span"), config=config, line_number=line_number
+        span, config=config, line_number=line_number
     )
     start = parse_datetime(
         start_raw, config=config, line_number=line_number, allow_local=True
@@ -420,21 +436,16 @@ def parse_event_heading(
 
     body, tags = extract_tags(match.group("rest"))
 
-    recur_match = RECUR_SENTINEL_RE.match(body)
     recur_ = None
     malformed_recur = None
-    if recur_match:
-        title = recur_match.group("title").strip()
-        malformed_recur = recur_match.group("rule").strip()
+    if rule_raw is not None:
         recur_ = parse_recur_rule(
-            malformed_recur, config=config, line_number=line_number
+            rule_raw, config=config, line_number=line_number
         )
-        if recur_ is not None:
-            malformed_recur = None
-    else:
-        title = body.strip()
+        if recur_ is None:
+            malformed_recur = rule_raw
 
-    return start, end, title, tags, recur_, malformed_recur, local_time
+    return start, end, body.strip(), tags, recur_, malformed_recur, local_time
 
 
 def event_times_are_local(

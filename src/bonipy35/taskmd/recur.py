@@ -3,8 +3,8 @@
 """`RECUR` rule string parsing and recurrence expansion.
 
 This module is deliberately free of file I/O: it only knows how to
-turn a rule string (the bit after the `RECUR` sentinel on an `EVENT`
-heading, e.g. `"+1w MON,WED"`) into a `RecurRule`, and how to
+turn a rule string (the bit after `RECUR` inside an `EVENT`
+heading's brackets, e.g. `"+1w MON,WED"`) into a `RecurRule`, and how to
 expand a `RecurRule` anchored at a given datetime into concrete
 occurrence datetimes within a window. See `SPEC.md` section 7.3.
 

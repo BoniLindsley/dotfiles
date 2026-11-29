@@ -1,7 +1,14 @@
 # `taskmd` File Format Specification
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 **Status:** Draft
+
+**Incompatible change in 0.2.0:**
+an event's recurrence rule moves inside its brackets,
+from `[DATETIME--DATETIME] {TITLE} RECUR {RULE}`
+to `[DATETIME--DATETIME RECUR {RULE}] {TITLE}` (section 7.1).
+The old form is read as title text,
+so an event written in it no longer recurs.
 
 This document is the canonical, versioned reference
 for the `taskmd` file format.
@@ -294,7 +301,7 @@ of any existing task, update, or clock syntax.
 ### 7.1 EVENT heading syntax
 
 ```
-{HASHES} EVENT [DATETIME--DATETIME] {TITLE} [RECUR {RULE}] [:{TAG}:{TAG}:...]
+{HASHES} EVENT [DATETIME--DATETIME[ RECUR {RULE}]] {TITLE} [:{TAG}:{TAG}:...]
 ```
 
 | Component | Rule |
@@ -302,15 +309,15 @@ of any existing task, update, or clock syntax.
 | `EVENT` | Literal keyword, case-sensitive in both modes. |
 | `[DATETIME--DATETIME]` | Mandatory scheduled span. Both ends required. Same datetime rules as `CLOCK:` (§4.5), except that both ends may omit the offset together, for local time. The end must not be before the start; how a span ending before it starts is treated is implementation-defined. |
 | `{TITLE}` | Free text describing the event. |
-| `RECUR {RULE}` | Optional inline recurrence rule (§7.3), placed after the title and before the tag block. `RECUR` is case-sensitive in both modes. |
+| `RECUR {RULE}` | Optional recurrence rule (§7.3), inside the brackets after the span, separated from it and from the rule by whitespace. `RECUR` is case-sensitive in both modes. Outside the brackets it is ordinary title text. |
 | Tag block | Same `:tag1:tag2:` syntax as tasks. |
 
 Example:
 
 ```markdown
 ## EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] Sprint planning :meeting:
-## EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00] Focus: parser work RECUR +1w :block:
-## EVENT [2025-09-04T08:30--2025-09-04T08:45] Standup RECUR +1d :meeting:
+## EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00 RECUR +1w] Focus: parser work :block:
+## EVENT [2025-09-04T08:30--2025-09-04T08:45 RECUR +1d] Standup :meeting:
 ```
 
 ### 7.2 EVENT body structure
@@ -397,7 +404,8 @@ including how completion or the current date affects the anchor.
 Prefix-specific behavior is not yet specified.
 See the README for the implementation's current behavior.
 
-In strict mode an unrecognised rule string is a parse error.
+In strict mode an unrecognised rule string is a parse error,
+including an empty one after `RECUR`.
 In lenient mode it is kept as a raw string with a warning,
 and the event does not recur.
 
@@ -409,5 +417,6 @@ Changes to this spec that add new syntax (such as section 7) are additive
 and backward compatible.
 Existing `taskmd` files remain valid.
 Changes that alter the meaning of existing syntax
-will bump the major version
+will bump the major version,
+or the minor version while it is a 0.x draft,
 and be called out explicitly at the top of this document.
