@@ -494,3 +494,20 @@ Records start at 5.1.0; earlier reasons were not kept.
     instead of searching for the paths."
     And: "Load the skill if the user simply asks to continue
     in a fresh session."
+- **D-23** `[accepted]` 7.1.0: The index's template and field rules
+  move from `instructions.md` to a reference file, `index.md`.
+  - Change: `instructions.md` keeps the directory layout,
+    the session loop unchanged, and the reference list;
+    step 7 sends the agent to `index.md` before writing the index.
+    The `record.sh` command list and the git layout paragraph
+    are cut to what `entries.md` and `git-setup.md` do not already say.
+    `lifecycle.md` links to `index.md` for the index's layout.
+    The record's layout does not change.
+  - Reason: every resume loads `instructions.md` in full,
+    about 2,800 tokens, though a resume that only reads the index
+    does not need its template or field rules.
+    User, 2026-11-29, after a breakdown of context use:
+    "Draft it", then "New version."
+  - Cost: 1,693 to 1,167 words loaded per resume;
+    rules for the index are one link away when writing it,
+    which agents may skip.
