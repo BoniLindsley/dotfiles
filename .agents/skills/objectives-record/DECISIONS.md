@@ -428,3 +428,69 @@ Records start at 5.1.0; earlier reasons were not kept.
     a commit cited on a branch deleted without merging,
     or merged by a hosting service, which copies no notes,
     leaves an ID that `check` reports.
+- **D-22** `[accepted]` 7.0.0: The skill keeps every release;
+  records no longer carry `skill/`.
+  - Change: the skill keeps each release in full in `versions/<version>/`,
+    4.0.0 to 6.5.0 exported from the skill's git history;
+    `SKILL.md` only dispatches:
+    `version.sh` prints each record's version and index,
+    and the agent reads that version's `instructions.md`.
+    Upgrading and releasing are in `versions.md`,
+    upgrading only at the user's request.
+    From 7.0.0, records hold no `skill/`,
+    and `record.sh` runs from the skill,
+    finding the record from the code checkout or inside it;
+    `check` compares the index's version with its own release.
+    Supersedes D-20's copy of the skill in each record;
+    the rest of D-20 stands.
+  - Reason: D-20 copied the skill into records
+    because older versions could be read nowhere else.
+    User, 2026-11-28, on the same design for instruction-backlog:
+    "Older versions needs to continue working
+    until upgrade is requested and completed
+    since that is a potential risk.
+    Storing the skill information alongside the record
+    is mainly a workaround for that."
+    "Keep all versions, not just the major version."
+    Then: "Consider doing something similar for `objectives-record`."
+    The releases were recovered from the skill's repository:
+    "The skill is versioned, but you do not have access to the repository.
+    Create a script that checks for changes in that directory,
+    and copy only that directory into a separate directory."
+    Two commits at 5.1.2 differed only in `DECISIONS.md`;
+    the committed 6.5.0 lacked `working.md`,
+    taken from the installed skill.
+    6.4.1 was never committed apart from 6.5.0.
+  - Rejected: keeping `skill/` in records alongside versions in the skill,
+    which kept two copies to go stale;
+    `record.sh` given the record's path by the agent on every call,
+    instead of finding it.
+  - Cost: about 1,600 lines on disk per release;
+    `record.sh` grows by finding the record,
+    against D-20's wish to keep its scope small.
+    Per-release copies of `DECISIONS.md` were left out:
+    this file holds every decision.
+    Each release's `SKILL.md` is split into `description.md`,
+    its frontmatter's description, and `instructions.md`, the rest,
+    dropping only `name: objectives-record` and the version,
+    which the directory names;
+    `[SKILL.md](SKILL.md)` links in the other files
+    became `[instructions.md](instructions.md)`, 34 of them.
+    No other text of the exports changed.
+    User, 2026-11-29: "Consider splitting copied `SKILL.md`
+    into `instructions.md` and `description.md`."
+    A converted record passing through 6.5.0 skips its copy of the skill.
+    7.0.0's `working.md` is its `instructions.md`,
+    so that every release is read the same way;
+    6.5.0's `instructions.md`, its router,
+    sends agents to the record's own `skill/working.md`.
+    User, 2026-11-29: "Use `instructions.md` instead of `working.md`."
+    The description's triggers no longer name the record's paths,
+    which loaded the skill wherever a record was seen,
+    against loading it only when asked, as the user's `AGENTS.md` does;
+    `version.sh` finds the record once the skill is loaded.
+    User, 2026-11-29: "Are paths helpful in the skill description?
+    Consider adding similar wording as in `AGENTS.md`
+    instead of searching for the paths."
+    And: "Load the skill if the user simply asks to continue
+    in a fresh session."

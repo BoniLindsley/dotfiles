@@ -57,11 +57,6 @@ A project's own `AGENTS.md` adds to these.
   load the instruction-backlog skill.
   Check for the file with `ls`;
   do not rely on git, which may ignore the file or its directory.
-- When I ask about the project's state or progress,
-  load its objectives record with the objectives-record skill,
-  or without the skill, read the record's `skill/working.md`,
-  or without that, its `OBJECTIVES.md`,
-  usually under `.meta/objectives/<trunk>/objectives/`.
 - When a task or objective is done
   and the session's context has grown long,
   bring the project record up to date for a fresh session
