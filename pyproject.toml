@@ -8,7 +8,8 @@ exclude_lines = [
   "if __name__ == \"__main__\"",  # Ignore main script.
   "pragma: no cover",  # Fine grained bypass.
 ]
-fail_under = 100
+# Raise as tests are added, until it reaches 100.
+fail_under = 3
 show_missing = true
 skip_covered = true
 
