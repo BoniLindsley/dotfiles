@@ -29,11 +29,11 @@ uv run -m bonipy logging_ext 'Hello, World!'
 Using winget and uv on Windows
 
 ```powershell
-# Install uv if they are missing.
+# Install uv if it is missing.
 winget install --exact --id astral-sh.uv
 ```
 
-Open a new terminal so that `%PATH%` includes them.
+Open a new terminal so that `%PATH%` includes it.
 Install a virtual environment into `.venv`.
 
 ```powershell
