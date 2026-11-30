@@ -102,9 +102,8 @@ def to_clock(source: str) -> "None | Clock":
     return Clock(begin, end)
 
 
-Token = (
-    "Clock | Title"
-)  # type: typing.TypeAlias # pylint: disable=invalid-name
+# pylint: disable-next=invalid-name
+Token = "Clock | Title"  # type: typing.TypeAlias
 
 
 def create_markdown_parser() -> Generator["None | Token", str, None]:
@@ -273,9 +272,8 @@ def parse_document(source: typing.TextIO) -> Entry:
     )
 
 
-MarkdownLines = (
-    "list[Token]"
-)  # type: typing.TypeAlias # pylint: disable=invalid-name
+# pylint: disable-next=invalid-name
+MarkdownLines = "list[Token]"  # type: typing.TypeAlias
 
 
 def read_markdown_lines() -> MarkdownLines:
@@ -305,9 +303,8 @@ LogRow = typing.NamedTuple(
         ("headline", str),
     ],
 )
-LogTable = (
-    "list[LogRow]"
-)  # type: typing.TypeAlias # pylint: disable=invalid-name
+# pylint: disable-next=invalid-name
+LogTable = "list[LogRow]"  # type: typing.TypeAlias
 
 
 def to_log_table(markdown_lines: MarkdownLines) -> LogTable:

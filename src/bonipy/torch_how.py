@@ -267,14 +267,12 @@ class BlobTraining:
         (
             all_features,
             all_labels,
-        ) = (  # pylint: disable=unbalanced-tuple-unpacking
-            sklearn.datasets.make_blobs(
-                n_samples=1000,
-                n_features=2,
-                centers=4,
-                cluster_std=1.5,
-                random_state=42,
-            )
+        ) = sklearn.datasets.make_blobs(
+            n_samples=1000,
+            n_features=2,
+            centers=4,
+            cluster_std=1.5,
+            random_state=42,
         )
         self.all_features = torch.from_numpy(all_features).type(torch.float)
         self.all_labels = torch.from_numpy(all_labels).type(torch.LongTensor)  # type: ignore[call-overload]

@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
 
-# Using todo as issue tracker.
-# pylint: disable=fixme
-
 # TODO: Allow tab navigation only in debug mode.
 # TODO: Allow attack pattern to be changed in debug mode.
 # TODO: End battle if hit points of either character reaches zero.
