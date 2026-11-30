@@ -7,7 +7,7 @@ import pathlib
 import sys
 
 # Internal modules.
-from .__init__ import schedule
+from . import schedule
 
 
 def parse_arguments() -> argparse.Namespace:
