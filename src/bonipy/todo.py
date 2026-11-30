@@ -189,7 +189,7 @@ def create_entry_parser() -> Generator[None, Entry, Entry]:
             children=[],
         )
 
-    if not base_entry.title.level:
+    if base_entry.title.level:
         raise RuntimeError("First entry must have a level 0 title.")
 
     while True:
