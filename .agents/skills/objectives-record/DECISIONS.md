@@ -511,3 +511,98 @@ Records start at 5.1.0; earlier reasons were not kept.
   - Cost: 1,693 to 1,167 words loaded per resume;
     rules for the index are one link away when writing it,
     which agents may skip.
+- **D-24** `[deferred]` no release: Several agents on one record,
+  one writer per objective. A concept kept so it is not lost;
+  nothing in any release follows it yet.
+  - Change, if adopted, replacing D-8's
+    "One session writes the record at a time":
+    - Every ID type is reserved by objective number,
+      for reservation only: O-001 may create `T-00100` to `T-00199`,
+      `AC-00100` to `AC-00199` and so on.
+      An entry keeps its ID when it moves to another objective.
+      A do-nothing objective reserves more IDs.
+      Searches match whole IDs (`grep -w`),
+      since `T-053` is a prefix of `T-05300`.
+    - Logs are split by objective, such as `log/O-022/<date>.md`,
+      with the orchestrator's events in a log of its own.
+    - The index belongs to an orchestrator, which manages the agents.
+    - An agent claims an objective with a marker on the trunk:
+      who, when, and how to tell whether it still exists.
+      Until it releases the claim, only it writes that objective's files;
+      shared files (constraints, decisions across objectives, claims)
+      change only on the trunk.
+      Changes to a claimed objective, such as new or changed criteria,
+      go through its owner.
+    - The worker's position, next action and handoff
+      go in its objective entry under `## Status`, not in the marker,
+      which is written once at the claim and removed at the release.
+      A stopped worker is resumable as now,
+      if it commits at every checkpoint.
+    - Liveness is the time of the worker's last commit,
+      not a heartbeat committed to the trunk.
+    - The trunk is updated by `git update-ref <ref> <new> <old>`,
+      retrying when it moved, so no lock is held or left stale.
+      `git worktree lock` only prevents pruning, so it is no lock here.
+    - Workers merge the trunk in before choosing a task,
+      before marking work done and before releasing,
+      so they act on current criteria and constraints.
+    - Unfinished work can be merged back at any time without conflicts,
+      by `git merge-tree --write-tree` (git 2.38 or later)
+      and `git commit-tree`, without a worktree.
+  - Reason: user, 2026-11-30, asking whether the record can serve
+    communication between agents: "an agent can leave a file to start
+    a "subagent" to work on a specific objective or task".
+    Then, recalling an earlier discussion of which nothing was kept:
+    "an agent working on an objective creates a worktree, a file
+    indicating it is being worked on with a timestamp and some way
+    to check whether the agent still exists, and then remove
+    the worktree. The agent then branches, and only it would change
+    files for that objective except for any files specifically
+    excluded. After it is done, the branch can be merged back
+    essentially conflictness, and then remove the marker file
+    under another worktree."
+    And: "Reserve task IDs based on objective IDs. For example,
+    only O-001 can use T-00100 up to T-00199. Since tasks can be moved
+    between objectives, this association is for reservation only.
+    [...] A do-nothing objective can be used to reserve more task IDs
+    if necessary. Log files can be further split by objectives.
+    The index should be used by the orchestrator to manage agents.
+    Other agents may use the marker file or another file agreed upon.
+    This is only a concept at the moment. I am not sure how this
+    can be used efficiently with Claude Code."
+    And: "even if a worker agent stops, it should still be resumable,
+    much like the current setup. Can worker agents take "worktree" lock
+    before allocating or modifying shared IDs? There might be a problem
+    with synchronisation in that an agent may not be aware of new
+    or modified ACs for example."
+    User, 2026-11-30: "I do not want to lose this design again."
+  - Open: whether branches are needed at all.
+    With one writer per objective and compare-and-swap,
+    a worker could commit straight to the trunk at each checkpoint,
+    rebasing its commit without conflicts when the trunk moved,
+    and see trunk changes every time.
+    Branches are kept for a worker that cannot reach the trunk
+    at each checkpoint, or for reviewing an objective's changes.
+  - Open: how to run it in Claude Code.
+    Background subagents get completion and liveness from the harness
+    and are continued with SendMessage, but end with the orchestrator's
+    session and cannot ask the user, so their questions come back
+    as decisions for the orchestrator to ask.
+    `isolation: worktree` lacks the excluded `.meta/`,
+    so the orchestrator passes the record's path.
+    Separate sessions need the liveness check;
+    whether sessions in a container and on its host see each other
+    is unchecked. Cloud agents cannot reach a local record.
+  - Cost: a persistent checkout of the trunk goes stale
+    when another worktree moves the branch,
+    so the trunk is checked out nowhere, changing `git-setup.md`;
+    `record.sh` grows by claims, releases and ranges,
+    against D-12, D-20 and D-22;
+    a major release, with records converted.
+    Outside the record: a build directory per code worktree,
+    conflicts between objectives sharing code,
+    and the user's attention for every worker's decisions.
+  - Before adopting: a pilot needing no release,
+    the orchestrator doing every record write as D-8 allows,
+    on two objectives touching separate code,
+    to see whether parallel work saves anything.
