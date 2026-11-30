@@ -14,7 +14,8 @@ class App:
         self.near_cloud = [(10, 25), (70, 35), (120, 15)]
         self.floor = [(i * 60, pyxel.rndi(8, 104), True) for i in range(4)]
         self.fruit = [
-            (i * 60, pyxel.rndi(0, 104), pyxel.rndi(0, 2), True) for i in range(4)
+            (i * 60, pyxel.rndi(0, 104), pyxel.rndi(0, 2), True)
+            for i in range(4)
         ]
         pyxel.playm(0, loop=True)
         pyxel.run(self.update, self.draw)
@@ -30,9 +31,13 @@ class App:
             self.fruit[i] = self.update_fruit(*v)
 
     def update_player(self):
-        if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_LEFT):
+        if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_LEFT
+        ):
             self.player_x = max(self.player_x - 2, 0)
-        if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT):
+        if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT
+        ):
             self.player_x = min(self.player_x + 2, pyxel.width - 16)
         self.player_y += self.player_dy
         self.player_dy = min(self.player_dy + 1, 8)
@@ -71,7 +76,11 @@ class App:
         return x, y, is_alive
 
     def update_fruit(self, x, y, kind, is_alive):
-        if is_alive and abs(x - self.player_x) < 12 and abs(y - self.player_y) < 12:
+        if (
+            is_alive
+            and abs(x - self.player_x) < 12
+            and abs(y - self.player_y) < 12
+        ):
             is_alive = False
             self.score += (kind + 1) * 100
             self.player_dy = min(self.player_dy, -8)

@@ -16,7 +16,6 @@ import bonipy.logging_ext
 
 from bonipy.logging_ext import TRACE
 
-
 _logger = logging.getLogger(__name__)
 
 
@@ -29,16 +28,12 @@ def get_font_height(
         return height
     height = tkinter.font.Font(size=size).metrics()["linespace"]
     size_to_height_cache[size] = height
-    _logger.log(
-        TRACE, "Font size %s has height %s. (New.)", size, height
-    )
+    _logger.log(TRACE, "Font size %s has height %s. (New.)", size, height)
     return height
 
 
 def get_maximum_font_size(
-    height: int,
-    *,
-    size_to_height_cache: Union[None, Dict[int, int]] = None
+    height: int, *, size_to_height_cache: Union[None, Dict[int, int]] = None
 ) -> int:
     if size_to_height_cache is None:
         size_to_height_cache = {}
@@ -113,9 +108,7 @@ class ClockLabel(tkinter.Label):
         self.config(text=new_text)
         _logger.log(TRACE, "Updating clock to %s.", new_text)
 
-        next_minute = now.replace(second=0) + datetime.timedelta(
-            minutes=1
-        )
+        next_minute = now.replace(second=0) + datetime.timedelta(minutes=1)
         new_update = next_minute - now
         _logger.log(
             TRACE,
@@ -152,9 +145,7 @@ class WrappingFrame(tkinter.Frame):
             old_font_size,
             size_to_height_cache=self.font_size_to_height_cache,
         )
-        old_width = tkinter.font.Font(size=old_font_size).measure(
-            "00:00"
-        )
+        old_width = tkinter.font.Font(size=old_font_size).measure("00:00")
         _logger.log(
             TRACE,
             "Resizing frame. Clock size was: %s x %s.",

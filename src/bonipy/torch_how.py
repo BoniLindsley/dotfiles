@@ -18,7 +18,6 @@ import torch
 from torch import nn
 import torchvision  # type: ignore[import-untyped]
 
-
 _logger = logging.getLogger(__name__)
 LOGGING_ALL = 1
 LOGGING_TRACE = 5
@@ -98,7 +97,9 @@ class LinearRegressionTraining:
             return self.weights * x + self.bias
 
     def __init__(self) -> None:
-        all_features = torch.arange(start=0, end=1, step=0.02).unsqueeze(dim=1)
+        all_features = torch.arange(start=0, end=1, step=0.02).unsqueeze(
+            dim=1
+        )
         weight = 0.7
         bias = 0.3
         all_labels = weight * all_features + bias
@@ -115,10 +116,18 @@ class LinearRegressionTraining:
     def plot(self) -> None:
         figure = plt.figure(figsize=(10, 7))
         axes = figure.add_axes((0, 0, 1, 1))
-        axes.scatter(self.train_features, self.train_labels, c="b", s=4, label="Train")
-        axes.scatter(self.test_features, self.test_labels, c="g", s=4, label="Test")
         axes.scatter(
-            self.test_features, self.predictions, c="r", s=4, label="Predictions"
+            self.train_features, self.train_labels, c="b", s=4, label="Train"
+        )
+        axes.scatter(
+            self.test_features, self.test_labels, c="g", s=4, label="Test"
+        )
+        axes.scatter(
+            self.test_features,
+            self.predictions,
+            c="r",
+            s=4,
+            label="Predictions",
         )
         figure.legend(prop={"size": 14})
         plt.show()
@@ -166,13 +175,16 @@ class CircleTraining:
         )
         self.all_features = torch.from_numpy(all_features).type(torch.float)
         self.all_labels = torch.from_numpy(all_labels).type(torch.float)
-        self.train_features, self.test_features, self.train_labels, self.test_labels = (
-            sklearn.model_selection.train_test_split(
-                self.all_features,
-                self.all_labels,
-                test_size=0.2,
-                random_state=42,
-            )
+        (
+            self.train_features,
+            self.test_features,
+            self.train_labels,
+            self.test_labels,
+        ) = sklearn.model_selection.train_test_split(
+            self.all_features,
+            self.all_labels,
+            test_size=0.2,
+            random_state=42,
         )
         self.predictions = self.test_labels
         self.model = self.Model()
@@ -237,16 +249,25 @@ class BlobTraining:
             input_features = 2
             output_features = 4
             self.linear_layer_stack = nn.Sequential(
-                nn.Linear(in_features=input_features, out_features=hidden_units),
-                nn.Linear(in_features=hidden_units, out_features=hidden_units),
-                nn.Linear(in_features=hidden_units, out_features=output_features),
+                nn.Linear(
+                    in_features=input_features, out_features=hidden_units
+                ),
+                nn.Linear(
+                    in_features=hidden_units, out_features=hidden_units
+                ),
+                nn.Linear(
+                    in_features=hidden_units, out_features=output_features
+                ),
             )
 
         def forward(self, x: torch.Tensor) -> torch.Tensor:
             return self.linear_layer_stack(x)  # type: ignore[no-any-return]
 
     def __init__(self) -> None:
-        all_features, all_labels = (  # pylint: disable=unbalanced-tuple-unpacking
+        (
+            all_features,
+            all_labels,
+        ) = (  # pylint: disable=unbalanced-tuple-unpacking
             sklearn.datasets.make_blobs(
                 n_samples=1000,
                 n_features=2,
@@ -257,13 +278,16 @@ class BlobTraining:
         )
         self.all_features = torch.from_numpy(all_features).type(torch.float)
         self.all_labels = torch.from_numpy(all_labels).type(torch.LongTensor)  # type: ignore[call-overload]
-        self.train_features, self.test_features, self.train_labels, self.test_labels = (
-            sklearn.model_selection.train_test_split(
-                self.all_features,
-                self.all_labels,
-                test_size=0.2,
-                random_state=42,
-            )
+        (
+            self.train_features,
+            self.test_features,
+            self.train_labels,
+            self.test_labels,
+        ) = sklearn.model_selection.train_test_split(
+            self.all_features,
+            self.all_labels,
+            test_size=0.2,
+            random_state=42,
         )
         self.model = self.Model()
         self.loss_fn = nn.CrossEntropyLoss()
@@ -323,13 +347,17 @@ class BlobTraining:
             optimizer.step()
 
             if not epoch % 10:
-                train_labels = torch.softmax(train_logits, dim=1).argmax(dim=1)
+                train_labels = torch.softmax(train_logits, dim=1).argmax(
+                    dim=1
+                )
                 train_acc = self.accuracy_score(
                     y_true=self.train_labels, y_pred=train_labels
                 )
 
                 prediction = self.predict(self.test_features)
-                test_loss = self.loss_fn(prediction["logits"], self.test_labels)
+                test_loss = self.loss_fn(
+                    prediction["logits"], self.test_labels
+                )
                 test_acc = self.accuracy_score(
                     y_true=self.test_labels, y_pred=prediction["labels"]
                 )
@@ -345,7 +373,9 @@ class BlobTraining:
 class VisionTraining:
     def __init__(self) -> None:
         user_cache_dir = pathlib.Path(
-            platformdirs.PlatformDirs(appname="bonipy.torch_how").user_cache_dir
+            platformdirs.PlatformDirs(
+                appname="bonipy.torch_how"
+            ).user_cache_dir
         )
         data_dir = user_cache_dir / "data"
         self.train_data = torchvision.datasets.MNIST(
@@ -365,7 +395,9 @@ class VisionTraining:
     def plot(self) -> None:
         image_index = 2
         figure = plt.figure(figsize=(12, 6))
-        axes = figure.add_axes((0, 0, 1, 1), title=self.train_data[image_index][1])
+        axes = figure.add_axes(
+            (0, 0, 1, 1), title=self.train_data[image_index][1]
+        )
         axes.imshow(self.train_data[image_index][0].squeeze())
         plt.show()
 

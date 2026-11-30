@@ -27,7 +27,6 @@ import pygame.time
 
 from pygame.math import Vector2
 
-
 _logger = logging.getLogger(__name__)
 
 
@@ -49,7 +48,10 @@ class WorldCoordinate(Vector2):
 
 class Renderable(WorldCoordinate):
     def __init__(
-        self, *args: typing.Any, color: None | pygame.Color = None, **kwargs: typing.Any
+        self,
+        *args: typing.Any,
+        color: None | pygame.Color = None,
+        **kwargs: typing.Any,
     ) -> None:
         if color is None:
             color = pygame.Color(255, 255, 255)
@@ -194,7 +196,10 @@ class View:
 
         for y in range(int(grid_top_left[1]), height, int(scale)):
             pygame.draw.line(
-                surface=surface, color=grid_colour, start_pos=(0, y), end_pos=(width, y)
+                surface=surface,
+                color=grid_colour,
+                start_pos=(0, y),
+                end_pos=(width, y),
             )
 
     def to_surface(self, position: WorldCoordinate) -> SurfaceCoordinate:
@@ -205,7 +210,9 @@ class View:
 
     def to_world(self, offset: SurfaceCoordinate) -> WorldCoordinate:
         return WorldCoordinate(
-            (offset - SurfaceCoordinate(self.surface.get_size()) // 2).elementwise()
+            (
+                offset - SurfaceCoordinate(self.surface.get_size()) // 2
+            ).elementwise()
             // self.scale
             + self.position
         )
@@ -224,7 +231,9 @@ class FrameCounter:
             return 0
 
         return (
-            (sample_count - 1) * 1_000_000_000 / (frame_time_ns[-1] - frame_time_ns[0])
+            (sample_count - 1)
+            * 1_000_000_000
+            / (frame_time_ns[-1] - frame_time_ns[0])
         )
 
     def step(self) -> None:
@@ -367,7 +376,9 @@ class EventMapping:
 
     def move(self) -> None:
         game = self.game
-        game.camera.destination.update(round(game.view.to_world(game.pointer_offset)))
+        game.camera.destination.update(
+            round(game.view.to_world(game.pointer_offset))
+        )
 
     def noop(self) -> None:
         pass
@@ -425,7 +436,9 @@ def wait_event(fps: int) -> Generator[pygame.event.Event, None, None]:
     second = datetime.timedelta(seconds=1)
     render_delay = second / fps
     millisecond = datetime.timedelta(milliseconds=1)
-    pygame.time.set_timer(pygame.NOEVENT, millis=int(render_delay / millisecond))
+    pygame.time.set_timer(
+        pygame.NOEVENT, millis=int(render_delay / millisecond)
+    )
 
     while True:
         event = pygame.event.wait()

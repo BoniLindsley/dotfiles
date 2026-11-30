@@ -9,14 +9,15 @@ import pathlib
 import socketserver
 import sys
 
-
 module_path = pathlib.Path(inspect.getsourcefile(lambda: None) or ".")
 projects_directory = module_path.parent / "projects"
 
 
 def parse_arguments() -> argparse.Namespace:
     argument_parser = argparse.ArgumentParser()
-    command_parsers = argument_parser.add_subparsers(dest="command", required=True)
+    command_parsers = argument_parser.add_subparsers(
+        dest="command", required=True
+    )
 
     command_parsers.add_parser("list")
 

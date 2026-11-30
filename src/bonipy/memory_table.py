@@ -19,14 +19,18 @@ from textual.widgets import RadioButton
 
 
 class PidInputScreen(textual.screen.Screen[int]):
-    def __init__(self, *args: typing.Any, pid: int, **kwargs: typing.Any) -> None:
+    def __init__(
+        self, *args: typing.Any, pid: int, **kwargs: typing.Any
+    ) -> None:
         super().__init__(*args, **kwargs)
         self._pid = pid
 
     def compose(self) -> textual.app.ComposeResult:
         yield textual.widgets.Input(value=str(self._pid), type="integer")
 
-    def on_input_submitted(self, event: textual.widgets.Input.Submitted) -> None:
+    def on_input_submitted(
+        self, event: textual.widgets.Input.Submitted
+    ) -> None:
         self.dismiss(int(event.value))
 
 
@@ -35,7 +39,14 @@ class MemoryMapTable(textual.widgets.DataTable["Text | str"]):
 
     def on_mount(self) -> None:
         self.add_columns(
-            "Start", "End", "Length", "Perms", "Offset", "dev", "inode", "pathname"
+            "Start",
+            "End",
+            "Length",
+            "Perms",
+            "Offset",
+            "dev",
+            "inode",
+            "pathname",
         )
         self.cursor_type = "row"
 
@@ -51,7 +62,9 @@ class MemoryMapTable(textual.widgets.DataTable["Text | str"]):
                 break
             # There are five mandatory fields.
             try:
-                address, perms, offset, dev, remaining = row_data.split(maxsplit=4)
+                address, perms, offset, dev, remaining = row_data.split(
+                    maxsplit=4
+                )
             except ValueError:
                 continue
             try:
@@ -169,7 +182,9 @@ class StructFormatScreen(textual.screen.Screen[str]):
             for label in STRUCT_FORMAT_CHAR:
                 yield RadioButton(label, value=label == self._struct_format)
 
-    def on_radio_set_changed(self, event: textual.widgets.RadioSet.Changed) -> None:
+    def on_radio_set_changed(
+        self, event: textual.widgets.RadioSet.Changed
+    ) -> None:
         self.dismiss(STRUCT_FORMAT_CHAR[str(event.pressed.label)])
 
 
@@ -246,7 +261,9 @@ class MemoryTable(textual.widgets.DataTable["int | str"]):
         if not ordered_columns:
             return
 
-        struct_format = "@" + "".join(str(column.label) for column in ordered_columns)
+        struct_format = "@" + "".join(
+            str(column.label) for column in ordered_columns
+        )
         table_struct = struct.Struct(struct_format)
         struct_size = table_struct.size
 
@@ -293,7 +310,9 @@ class MemoryScreen(textual.screen.Screen[None]):
 
 class HowApp(textual.app.App):  # type: ignore[type-arg]
     BINDINGS = [
-        textual.binding.Binding("ctrl+q", "quit", "Quit", show=True, priority=True),
+        textual.binding.Binding(
+            "ctrl+q", "quit", "Quit", show=True, priority=True
+        ),
     ]
     ENABLE_COMMAND_PALETTE = True
 

@@ -6,7 +6,6 @@ import re
 import sys
 import typing
 
-
 # Overriding this module at the import level is not recognised by linters.
 if typing.TYPE_CHECKING:
     from bonipy35.contextlib_ext import *  # pylint: disable=unused-wildcard-import,wildcard-import

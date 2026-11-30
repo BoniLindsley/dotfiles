@@ -25,8 +25,10 @@ class EventLoop(asyncio.AbstractEventLoop):
 
     def run_until_complete(
         self,
-        future: collections.abc.Generator[t.Any, None, _T]
-        | collections.abc.Awaitable[_T],
+        future: (
+            collections.abc.Generator[t.Any, None, _T]
+            | collections.abc.Awaitable[_T]
+        ),
     ) -> _T:
         """Run the event loop until a Future is done.
 

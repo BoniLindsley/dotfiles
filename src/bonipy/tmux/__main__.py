@@ -2,6 +2,7 @@
 
 # Standard libraries.
 import asyncio
+
 # TODO[pylint/1469]: Lint fails when using `asyncio.subprocess.Process` directly.
 # Reference: https://github.com/pylint-dev/pylint/issues/1469
 from asyncio.subprocess import Process
@@ -18,7 +19,6 @@ import watchdog
 
 # Internal modules.
 from . import commands as c
-
 
 _P = t.ParamSpec("_P")
 _T = t.TypeVar("_T")
@@ -52,7 +52,12 @@ def parse_block_begin_line(line: str) -> Block | MessageParseError:
 
 def get_block_end_line(block: Block) -> str:
     return " ".join(
-        ("%end", str(block["time"].timestamp), str(block["command"]), block["flags"])
+        (
+            "%end",
+            str(block["time"].timestamp),
+            str(block["command"]),
+            block["flags"],
+        )
     )
 
 
@@ -84,7 +89,9 @@ Notification = str
 Message = Block | Notification
 
 
-async def read_message(lines: abc.AsyncIterator[str]) -> Message | MessageParseError:
+async def read_message(
+    lines: abc.AsyncIterator[str],
+) -> Message | MessageParseError:
     try:
         first_line = await anext(lines)
     except StopAsyncIteration:
@@ -114,7 +121,9 @@ async def read_lines(process: Process) -> abc.AsyncIterator[str]:
         yield line
 
 
-async def parse_first_block(lines: abc.AsyncIterator[str]) -> Block | MessageParseError:
+async def parse_first_block(
+    lines: abc.AsyncIterator[str],
+) -> Block | MessageParseError:
     # First message should be an empty block.
     block = await read_message(lines)
     if isinstance(block, MessageParseError):
@@ -172,14 +181,20 @@ async def create_control_mode_process(
 
 
 class Request:
-    def __init__(self, command: str, *args: _P.args, **kwargs: _P.kwargs) -> None:
+    def __init__(
+        self, command: str, *args: _P.args, **kwargs: _P.kwargs
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.command = command
-        self.reply: asyncio.Future[Block] = asyncio.get_running_loop().create_future()
+        self.reply: asyncio.Future[Block] = (
+            asyncio.get_running_loop().create_future()
+        )
 
 
 class Service:
-    def __init__(self, process: Process, *args: _P.args, **kwargs: _P.kwargs) -> None:
+    def __init__(
+        self, process: Process, *args: _P.args, **kwargs: _P.kwargs
+    ) -> None:
         super().__init__(*args, **kwargs)
         # Communication channel with tmux .
         self.process = process
@@ -199,11 +214,17 @@ class Service:
         current_request: None | Request = None
         line_reader = read_lines(self.process)
 
-        message_reader: None | asyncio.Task[Message | MessageParseError] = None
+        message_reader: None | asyncio.Task[Message | MessageParseError] = (
+            None
+        )
         queue_checker: None | asyncio.Task[Request] = None
         try:
-            done: set[asyncio.Task[Message | MessageParseError | Request]] = set()
-            pending: set[asyncio.Task[Message | MessageParseError | Request]] = set()
+            done: set[asyncio.Task[Message | MessageParseError | Request]] = (
+                set()
+            )
+            pending: set[
+                asyncio.Task[Message | MessageParseError | Request]
+            ] = set()
             while True:
                 # Read the next message from tmux if any. Reset the reader afterwards.
                 if message_reader in done:
@@ -217,7 +238,9 @@ class Service:
                 # Falls through if message reader was done.
                 # Also enters in first loop.
                 if not message_reader:
-                    message_reader = asyncio.create_task(read_message(line_reader))
+                    message_reader = asyncio.create_task(
+                        read_message(line_reader)
+                    )
                 # Always try to read the next message.
                 pending.add(message_reader)
                 # Check for another request
@@ -233,7 +256,9 @@ class Service:
                     # Falls through if there was a request.
                     # Also enters in first loop.
                     if not queue_checker:
-                        queue_checker = asyncio.create_task(self.request_queue.get())
+                        queue_checker = asyncio.create_task(
+                            self.request_queue.get()
+                        )
                         pending.add(queue_checker)
 
                 # Nothing to wait for, somehow.
@@ -257,7 +282,9 @@ class Service:
     @contextlib.asynccontextmanager
     async def start(cls) -> abc.AsyncIterator["Service"]:
         async with contextlib.AsyncExitStack() as stack:
-            process = await stack.enter_async_context(create_control_mode_process())
+            process = await stack.enter_async_context(
+                create_control_mode_process()
+            )
             if not isinstance(process, Process):
                 raise process
 

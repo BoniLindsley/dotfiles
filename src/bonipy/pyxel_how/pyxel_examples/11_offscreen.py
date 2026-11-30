@@ -94,9 +94,15 @@ def make_bltm_figure():
 
     col = 8
     bcol = 7
-    text_with_border(figure, x + 3, y + 10, "(0,0) (0,0) (1,0) (0,2)", col, bcol)
-    text_with_border(figure, x + 3, y + 34, "(3,2) (0,0) (0,0) (1,2)", col, bcol)
-    text_with_border(figure, x + 3, y + 58, "(3,2) (2,2) (0,0) (0,2)", col, bcol)
+    text_with_border(
+        figure, x + 3, y + 10, "(0,0) (0,0) (1,0) (0,2)", col, bcol
+    )
+    text_with_border(
+        figure, x + 3, y + 34, "(3,2) (0,0) (0,0) (1,2)", col, bcol
+    )
+    text_with_border(
+        figure, x + 3, y + 58, "(3,2) (2,2) (0,0) (0,2)", col, bcol
+    )
 
     x = 116
     col = 7
@@ -121,7 +127,9 @@ class App:
 
     def draw(self):
         figure = (
-            self.blt_figure if (pyxel.frame_count // 120) % 2 == 0 else self.bltm_figure
+            self.blt_figure
+            if (pyxel.frame_count // 120) % 2 == 0
+            else self.bltm_figure
         )
         pyxel.blt(0, 0, figure, 0, 0, figure.width, figure.height)
 

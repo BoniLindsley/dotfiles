@@ -69,7 +69,9 @@ class PubSubEventQueue:
         self._running_loop.call_soon_threadsafe(self._pubsub.publish, item[0])
 
 
-def get_default_emitter_class() -> "type[watchdog.observers.api.EventEmitter]":
+def get_default_emitter_class() -> (
+    "type[watchdog.observers.api.EventEmitter]"
+):
     # pylint: disable=protected-access
     observer = watchdog.observers.Observer()
     return observer._emitter_class  # type: ignore[no-any-return]

@@ -126,7 +126,8 @@ async def draw_newton(width, height) -> None:
 
     expr = sympy.parse_expr(poly_in.value)
     coeffs = [
-        complex(c) for c in reversed(sympy.Poly(expr, sympy.Symbol("z")).all_coeffs())
+        complex(c)
+        for c in reversed(sympy.Poly(expr, sympy.Symbol("z")).all_coeffs())
     ]
     poly = np.polynomial.Polynomial(coeffs)
 

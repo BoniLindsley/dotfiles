@@ -63,7 +63,9 @@ def load_state(state: State) -> None:
     try:
         with data_path.open(encoding="utf-8") as file:
             data = json.load(file)
-            data["updated_at"] = datetime.datetime.fromisoformat(data["updated_at"])
+            data["updated_at"] = datetime.datetime.fromisoformat(
+                data["updated_at"]
+            )
     except FileNotFoundError:
         click.echo("File not found: {data_path}")
         return
@@ -72,7 +74,10 @@ def load_state(state: State) -> None:
 
 
 def new_state() -> State:
-    state: State = {"data": new_data(), "data_path": pathlib.Path() / "data.json"}
+    state: State = {
+        "data": new_data(),
+        "data_path": pathlib.Path() / "data.json",
+    }
     return state
 
 
@@ -90,10 +95,12 @@ STATE_META_KEY = ".".join((__name__, "state"))
 
 
 def pass_state(
-    f: cabc.Callable[t.Concatenate[State, _P], _T]
+    f: cabc.Callable[t.Concatenate[State, _P], _T],
 ) -> cabc.Callable[t.Concatenate[_P], _T]:
     @click.pass_context  # type: ignore[arg-type]
-    def new_func(ctx: click.Context, *args: _P.args, **kwargs: _P.kwargs) -> _T:
+    def new_func(
+        ctx: click.Context, *args: _P.args, **kwargs: _P.kwargs
+    ) -> _T:
         state = ctx.meta[STATE_META_KEY]
         return ctx.invoke(f, state, *args, **kwargs)
 
@@ -103,7 +110,9 @@ def pass_state(
 @click.group(invoke_without_command=True)
 @click.pass_context
 @click.option(
-    "--data-path", default="data.json", type=click.Path(path_type=pathlib.Path)
+    "--data-path",
+    default="data.json",
+    type=click.Path(path_type=pathlib.Path),
 )
 def cli(ctx: click.Context, data_path: pathlib.Path) -> None:
     state = ctx.meta[STATE_META_KEY] = new_state()

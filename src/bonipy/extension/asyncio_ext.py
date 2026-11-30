@@ -5,7 +5,6 @@ import asyncio
 import collections.abc as cabc
 import typing as t
 
-
 _P = t.ParamSpec("_P")
 _T = t.TypeVar("_T")
 
@@ -29,7 +28,9 @@ class Feed(t.Generic[_T]):
 
 
 class Subscriber(t.Generic[_T]):
-    def __init__(self, feed: Feed[_T], *args: _P.args, **kwargs: _P.kwargs) -> None:
+    def __init__(
+        self, feed: Feed[_T], *args: _P.args, **kwargs: _P.kwargs
+    ) -> None:
         super().__init__(*args, **kwargs)
         # WARNING: Make sure `feed` argument is `del` after initialisation.
         # This reduces reference count, so that old feeds can be garbage collected.

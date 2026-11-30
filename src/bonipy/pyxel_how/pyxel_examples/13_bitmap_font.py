@@ -45,7 +45,9 @@ class BDFRenderer:
                     bitmap = None
                 elif bitmap is not None:
                     hex_string = line.strip()
-                    bin_string = bin(int(hex_string, 16))[2:].zfill(len(hex_string) * 4)
+                    bin_string = bin(int(hex_string, 16))[2:].zfill(
+                        len(hex_string) * 4
+                    )
                     bitmap.append(int(bin_string[::-1], 2))
         return fonts
 
@@ -54,7 +56,13 @@ class BDFRenderer:
         screen_ptr = self.screen_ptr
         screen_width = self.screen_width
         x = x + self.font_bounding_box[2] + bbx[2]
-        y = y + self.font_bounding_box[1] + self.font_bounding_box[3] - bbx[1] - bbx[3]
+        y = (
+            y
+            + self.font_bounding_box[1]
+            + self.font_bounding_box[3]
+            - bbx[1]
+            - bbx[3]
+        )
         for j in range(bbx[1]):
             for i in range(bbx[0]):
                 if (bitmap[j] >> i) & 1:

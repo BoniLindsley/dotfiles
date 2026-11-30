@@ -29,13 +29,20 @@ def log_exception(*, section_name: str) -> cabc.Iterator[None]:
     try:
         yield
     except SystemExit as error:
-        if error.code:  # pylint: disable=using-constant-test # Not really a constant...
-            _logger.warning("End of %s. Exit code: %s", section_name, error.code)
+        if (
+            error.code
+        ):  # pylint: disable=using-constant-test # Not really a constant...
+            _logger.warning(
+                "End of %s. Exit code: %s", section_name, error.code
+            )
         else:
             _logger.info("End of %s. Exit code: %s", section_name, error.code)
     except Exception as error:
         _logger.critical(
-            "Exception from %s: %s with message = %s", section_name, type(error), error
+            "Exception from %s: %s with message = %s",
+            section_name,
+            type(error),
+            error,
         )
         raise
 
@@ -68,14 +75,20 @@ async def sync_fs(is_loading: bool) -> object:
     else:
         _logger.debug("Syncing filesystem to storage.")
     error_future: asyncio.Future[object] = asyncio.Future()
-    pyodide_js.FS.syncfs(is_loading, pyodide.ffi.create_proxy(error_future.set_result))
+    pyodide_js.FS.syncfs(
+        is_loading, pyodide.ffi.create_proxy(error_future.set_result)
+    )
 
     error_result = await error_future
     if error_result is not None:
         if is_loading:
-            _logger.error("Failed to load data from IndexedDB: %s", error_result)
+            _logger.error(
+                "Failed to load data from IndexedDB: %s", error_result
+            )
         else:
-            _logger.error("Failed to save data from IndexedDB: %s", error_result)
+            _logger.error(
+                "Failed to save data from IndexedDB: %s", error_result
+            )
     return error_future
 
 
@@ -128,7 +141,9 @@ def set_file_browser_nav_list_cwd(
 
     for text in cwd_parts[1:]:
         new_cwd /= text
-        nav_list.appendChild(create_breadcrumb_item(new_cwd=new_cwd, text=text))
+        nav_list.appendChild(
+            create_breadcrumb_item(new_cwd=new_cwd, text=text)
+        )
 
 
 def set_file_browser_path(
@@ -215,14 +230,18 @@ async def use_as_file_browser(
     nav_bar = js.document.createElement("nav")
     nav_bar.ariaLabel = "breadcrumb"
     nav_bar.appendChild(nav_list)
-    nav_div = file_browser.parentNode.getElementsByClassName("file-browser-toolbar")[0]
+    nav_div = file_browser.parentNode.getElementsByClassName(
+        "file-browser-toolbar"
+    )[0]
     nav_div.appendChild(nav_bar)
     del nav_div
     del nav_bar
 
     # Initialise both nav bar and table content based on given `cwd`.
     # Event callback relies on `nav_list.value` to be initilised at least once in here.
-    set_file_browser_path(cwd=cwd, file_browser=file_browser, nav_list=nav_list)
+    set_file_browser_path(
+        cwd=cwd, file_browser=file_browser, nav_list=nav_list
+    )
 
     # Use a common event handler as a way to change file listing.
     def on_wrapper_cd(event: pyodide.ffi.JsProxy) -> None:
@@ -232,7 +251,9 @@ async def use_as_file_browser(
         if not new_cwd.is_dir():
             return
 
-        set_file_browser_path(cwd=new_cwd, file_browser=file_browser, nav_list=nav_list)
+        set_file_browser_path(
+            cwd=new_cwd, file_browser=file_browser, nav_list=nav_list
+        )
 
     pyodide.ffi.wrappers.add_event_listener(
         file_browser.parentNode, "cd", on_wrapper_cd
@@ -271,7 +292,9 @@ async def amain() -> int:
     )
 
     file_browser = js.document.getElementById("file-browser")
-    await use_as_file_browser(cwd=pathlib.Path.cwd(), file_browser=file_browser)
+    await use_as_file_browser(
+        cwd=pathlib.Path.cwd(), file_browser=file_browser
+    )
     _logger.debug("Done.")
 
     canvas = js.document.getElementById("canvas")
