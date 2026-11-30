@@ -181,7 +181,8 @@ def main(argv: Union[None, List[str]] = None) -> int:
         argv = sys.argv
 
     arguments = parse_arguments(argv[1:])
-    bonipy.logging_ext.set_up_logging(
+    bonipy.logging_ext.set_up_logging(logger=_logger)
+    bonipy.logging_ext.set_logger_verbosity(
         logger=_logger, verbosity=arguments.verbosity
     )
 
