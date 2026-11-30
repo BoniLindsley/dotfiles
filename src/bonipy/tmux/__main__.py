@@ -14,9 +14,6 @@ import os
 import sys
 import typing as t
 
-# External dependencies.
-import watchdog
-
 # Internal modules.
 from . import commands as c
 
