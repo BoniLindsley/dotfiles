@@ -65,6 +65,9 @@ disable = [
   "missing-function-docstring",
   "missing-module-docstring",
 
+  # TODO comments are reminders, not problems.
+  "fixme",
+
   # Allow intentionally disabled checks.
   "locally-disabled",
   "suppressed-message",
