@@ -8,6 +8,8 @@ import struct
 import sys
 import typing
 
+from typing import Union
+
 # External dependencies.
 import textual.app
 import textual.binding
@@ -112,7 +114,9 @@ class MemorySelectionScreen(textual.screen.Screen[bytes]):
     pid = textual.reactive.reactive(os.getpid())
 
     def action_select_pid(self) -> None:
-        def callback(pid: int) -> None:
+        def callback(pid: Union[None, int]) -> None:
+            if pid is None:
+                return
             self.pid = pid
 
         new_screen = PidInputScreen(pid=self.pid)
@@ -242,7 +246,9 @@ class MemoryTable(textual.widgets.DataTable["int | str"]):
     def on_data_table_column_selected(
         self, event: textual.widgets.DataTable.ColumnSelected
     ) -> None:
-        def callback(struct_format_char: str) -> None:
+        def callback(struct_format_char: Union[None, str]) -> None:
+            if struct_format_char is None:
+                return
             self.columns[event.column_key].label = Text(struct_format_char)
             self.update_all_cells()
 
@@ -288,7 +294,9 @@ class MemoryScreen(textual.screen.Screen[None]):
     ]
 
     def action_read_process(self) -> None:
-        def callback(buffer: bytes) -> None:
+        def callback(buffer: Union[None, bytes]) -> None:
+            if buffer is None:
+                return
             memory_table = self.get_child_by_type(MemoryTable)
             memory_table.buffer = buffer
 
