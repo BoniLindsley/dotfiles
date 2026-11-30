@@ -13,7 +13,6 @@ import watchdog.events
 import watchdog.observers
 import watchdog.observers.api
 
-_P = typing.ParamSpec("_P")
 _T = typing.TypeVar("_T")
 _U = typing.TypeVar("_U")
 
@@ -23,7 +22,7 @@ _logger = logging.getLogger(__name__)
 class PubSub(typing.Generic[_T]):
     Message = asyncio.Future["tuple[_U, Message[_U]]"]
 
-    def __init__(self, *args: _P.args, **kwargs: _P.kwargs) -> None:
+    def __init__(self, *args: typing.Any, **kwargs: typing.Any) -> None:
         super().__init__(*args, **kwargs)
         self._item = self.create_message()
 
@@ -52,9 +51,9 @@ class PubSub(typing.Generic[_T]):
 class PubSubEventQueue:
     def __init__(
         self,
-        *args: _P.args,
+        *args: typing.Any,
         pubsub: PubSub[watchdog.events.FileSystemEvent],
-        **kwargs: _P.kwargs
+        **kwargs: typing.Any
     ) -> None:
         super().__init__(*args, **kwargs)
         self._pubsub = pubsub

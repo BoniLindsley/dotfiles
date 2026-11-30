@@ -20,7 +20,6 @@ import watchdog
 # Internal modules.
 from . import commands as c
 
-_P = t.ParamSpec("_P")
 _T = t.TypeVar("_T")
 _logger = logging.getLogger(__name__)
 
@@ -181,9 +180,7 @@ async def create_control_mode_process(
 
 
 class Request:
-    def __init__(
-        self, command: str, *args: _P.args, **kwargs: _P.kwargs
-    ) -> None:
+    def __init__(self, command: str, *args: t.Any, **kwargs: t.Any) -> None:
         super().__init__(*args, **kwargs)
         self.command = command
         self.reply: asyncio.Future[Block] = (
@@ -193,7 +190,7 @@ class Request:
 
 class Service:
     def __init__(
-        self, process: Process, *args: _P.args, **kwargs: _P.kwargs
+        self, process: Process, *args: t.Any, **kwargs: t.Any
     ) -> None:
         super().__init__(*args, **kwargs)
         # Communication channel with tmux .
@@ -309,7 +306,7 @@ class Service:
 
 
 class TrayIconService:
-    def __init__(self, *args: _P.args, **kwargs: _P.kwargs) -> None:
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
         super().__init__(*args, **kwargs)
         self.tray_entries: dict[str, str] = {}
         self.taskbar = ""
