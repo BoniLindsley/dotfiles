@@ -37,7 +37,7 @@ Open a new terminal so that `%PATH%` includes it.
 Install a virtual environment into `.venv`.
 
 ```powershell
-uv venv --python 3.14
+uv venv
 uv pip install --editable ../bonipy35 --editable ".[dev]"
 
 uv run -m bonipy logging_ext "Hello, World!"
