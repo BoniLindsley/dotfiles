@@ -48,7 +48,7 @@ class PubSub(typing.Generic[_T]):
             yield value
 
 
-class PubSubEventQueue:
+class PubSubEventQueue(watchdog.observers.api.EventQueue):
     def __init__(
         self,
         *args: typing.Any,
@@ -62,9 +62,13 @@ class PubSubEventQueue:
     def put(
         self,
         item: "tuple[watchdog.events.FileSystemEvent, watchdog.observers.api.ObservedWatch]",
+        block: bool = True,
+        timeout: "None | float" = None,
     ) -> None:
         # Called by emitters in separate threads.
         # So this method must be thread-safe. The only thread-safe one.
+        # Publishing never blocks, so there is nothing to wait for.
+        del block, timeout
         self._running_loop.call_soon_threadsafe(self._pubsub.publish, item[0])
 
 
@@ -91,7 +95,9 @@ async def schedule(
     try:
         emitter = emitter_class(
             event_queue=PubSubEventQueue(pubsub=pubsub),
-            watch=watchdog.observers.api.ObservedWatch(str(path), recursive),
+            watch=watchdog.observers.api.ObservedWatch(
+                str(path), recursive=recursive
+            ),
             timeout=timeout,
         )
         emitter.start()
