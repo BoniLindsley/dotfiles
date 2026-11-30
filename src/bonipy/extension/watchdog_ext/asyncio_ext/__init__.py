@@ -50,7 +50,7 @@ class PubSub(typing.Generic[_T]):
 
 
 class PubSubEventQueue:
-    def __init__(  # type: ignore[valid-type]
+    def __init__(
         self,
         *args: _P.args,
         pubsub: PubSub[watchdog.events.FileSystemEvent],
@@ -74,7 +74,7 @@ def get_default_emitter_class() -> (
 ):
     # pylint: disable=protected-access
     observer = watchdog.observers.Observer()
-    return observer._emitter_class  # type: ignore[no-any-return]
+    return observer._emitter_class
 
 
 @contextlib.asynccontextmanager
@@ -92,16 +92,14 @@ async def schedule(
     try:
         emitter = emitter_class(
             event_queue=PubSubEventQueue(pubsub=pubsub),
-            watch=watchdog.observers.api.ObservedWatch(  # type: ignore[no-untyped-call]
-                str(path), recursive
-            ),
+            watch=watchdog.observers.api.ObservedWatch(str(path), recursive),
             timeout=timeout,
         )
-        emitter.start()  # type: ignore[no-untyped-call]
+        emitter.start()
         try:
             yield pubsub
         finally:
-            emitter.stop()  # type: ignore[no-untyped-call]
+            emitter.stop()
             try:
                 emitter.join()
             except RuntimeError:

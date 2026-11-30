@@ -132,7 +132,7 @@ class WrappingFrame(tkinter.Frame):
 
         self.bind("<Configure>", self.on_configure)
 
-    def on_configure(self, event: tkinter.Event) -> None:  # type: ignore[type-arg]
+    def on_configure(self, event: tkinter.Event) -> None:
         del event
         self.resize()
 

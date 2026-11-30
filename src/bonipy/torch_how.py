@@ -196,21 +196,21 @@ class CircleTraining:
             x=self.train_features[:, 0],
             y=self.train_features[:, 1],
             c=self.train_labels,
-            cmap=plt.cm.RdYlBu,  # type: ignore[attr-defined]  # pylint: disable=no-member
+            cmap=plt.cm.RdYlBu,  # pylint: disable=no-member
         )
         test_axes = figure.add_subplot(1, 3, 2, title="Test")
         test_axes.scatter(
             x=self.test_features[:, 0],
             y=self.test_features[:, 1],
             c=self.test_labels,
-            cmap=plt.cm.RdYlBu,  # type: ignore[attr-defined]  # pylint: disable=no-member
+            cmap=plt.cm.RdYlBu,  # pylint: disable=no-member
         )
         test_axes = figure.add_subplot(1, 3, 3, title="Predictions")
         test_axes.scatter(
             x=self.test_features[:, 0],
             y=self.test_features[:, 1],
             c=self.predictions,
-            cmap=plt.cm.RdYlBu,  # type: ignore[attr-defined]  # pylint: disable=no-member
+            cmap=plt.cm.RdYlBu,  # pylint: disable=no-member
         )
         plt.show()
 
@@ -303,21 +303,21 @@ class BlobTraining:
             x=self.train_features[:, 0],
             y=self.train_features[:, 1],
             c=self.train_labels,
-            cmap=plt.cm.RdYlBu,  # type: ignore[attr-defined]  # pylint: disable=no-member
+            cmap=plt.cm.RdYlBu,  # pylint: disable=no-member
         )
         test_axes = figure.add_subplot(1, 3, 2, title="Test")
         test_axes.scatter(
             x=self.test_features[:, 0],
             y=self.test_features[:, 1],
             c=self.test_labels,
-            cmap=plt.cm.RdYlBu,  # type: ignore[attr-defined]  # pylint: disable=no-member
+            cmap=plt.cm.RdYlBu,  # pylint: disable=no-member
         )
         test_axes = figure.add_subplot(1, 3, 3, title="Predictions")
         test_axes.scatter(
             x=prediction["features"][:, 0],
             y=prediction["features"][:, 1],
             c=prediction["labels"],
-            cmap=plt.cm.RdYlBu,  # type: ignore[attr-defined]  # pylint: disable=no-member
+            cmap=plt.cm.RdYlBu,  # pylint: disable=no-member
         )
         plt.show()
 
