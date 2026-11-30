@@ -5,8 +5,11 @@ import argparse
 import datetime
 import logging
 import sys
-import tkinter
-import tkinter.font
+
+# TODO: Stop ignoring import errors for tkinter,
+# reported by checks run on Python built without Tk.
+import tkinter  # pylint: disable=import-error
+import tkinter.font  # pylint: disable=import-error
 import typing
 
 from typing import Dict, List, Union
