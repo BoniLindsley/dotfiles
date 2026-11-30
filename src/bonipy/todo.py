@@ -200,14 +200,13 @@ def create_entry_parser() -> Generator[None, Entry, Entry]:
 
         parent = base_entry
 
-        level = entry.level
+        level = entry.title.level
         while parent.children:
             child = parent.children[-1]
             if child.title.level >= level:
                 break
             parent = child
 
-        entry = Entry(title=markdown_line, clocks=[], children=[])
         parent.children.append(entry)
 
 
