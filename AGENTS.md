@@ -16,8 +16,14 @@ export UV_FIND_LINKS="$d/wheels" PIP_FIND_LINKS="$d/wheels"
 
 Then:
 
-- Set up: `uv venv` then `uv pip install --editable '.[dev]'`
-- Full validation: `.venv/bin/python -m tox`
+- Set up a virtual environment for agents:
+
+  ```bash
+  uv venv --python 3.14 .venvs/agent-py314
+  VIRTUAL_ENV=.venvs/agent-py314 uv pip install --editable '.[dev]'
+  ```
+
+- Full validation: `.venvs/agent-py314/bin/python -m tox`
 - Remove the clone and wheel afterwards: `rm -rf "$d"`
 
 ## Rules
