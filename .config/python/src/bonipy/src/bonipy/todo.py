@@ -14,7 +14,6 @@ import typing
 
 from typing import Generator
 
-
 _logger = logging.getLogger(__name__)
 
 Title = typing.NamedTuple(
@@ -57,7 +56,11 @@ def to_title(source: str) -> "None | Title":
     tags = list(filter(None, tags_source.split(":")))
 
     return Title(
-        level=level, state=state, priority=priority, content=content, tags=tags
+        level=level,
+        state=state,
+        priority=priority,
+        content=content,
+        tags=tags,
     )
 
 
@@ -99,7 +102,8 @@ def to_clock(source: str) -> "None | Clock":
     return Clock(begin, end)
 
 
-Token = "Clock | Title"  # type: typing.TypeAlias # pylint: disable=invalid-name
+# pylint: disable-next=invalid-name
+Token = "Clock | Title"  # type: typing.TypeAlias
 
 
 def create_markdown_parser() -> Generator["None | Token", str, None]:
@@ -185,7 +189,7 @@ def create_entry_parser() -> Generator[None, Entry, Entry]:
             children=[],
         )
 
-    if not base_entry.title.level:
+    if base_entry.title.level:
         raise RuntimeError("First entry must have a level 0 title.")
 
     while True:
@@ -196,14 +200,13 @@ def create_entry_parser() -> Generator[None, Entry, Entry]:
 
         parent = base_entry
 
-        level = entry.level
+        level = entry.title.level
         while parent.children:
             child = parent.children[-1]
             if child.title.level >= level:
                 break
             parent = child
 
-        entry = Entry(title=markdown_line, clocks=[], children=[])
         parent.children.append(entry)
 
 
@@ -268,7 +271,8 @@ def parse_document(source: typing.TextIO) -> Entry:
     )
 
 
-MarkdownLines = "list[Token]"  # type: typing.TypeAlias # pylint: disable=invalid-name
+# pylint: disable-next=invalid-name
+MarkdownLines = "list[Token]"  # type: typing.TypeAlias
 
 
 def read_markdown_lines() -> MarkdownLines:
@@ -298,7 +302,8 @@ LogRow = typing.NamedTuple(
         ("headline", str),
     ],
 )
-LogTable = "list[LogRow]"  # type: typing.TypeAlias # pylint: disable=invalid-name
+# pylint: disable-next=invalid-name
+LogTable = "list[LogRow]"  # type: typing.TypeAlias
 
 
 def to_log_table(markdown_lines: MarkdownLines) -> LogTable:
@@ -327,7 +332,9 @@ def to_log_table(markdown_lines: MarkdownLines) -> LogTable:
 
     add_row()
 
-    log_table[0] = LogRow(print_duration(total_duration), log_table[0].headline)
+    log_table[0] = LogRow(
+        print_duration(total_duration), log_table[0].headline
+    )
 
     return log_table
 
@@ -358,12 +365,16 @@ def print_log_table(log_table: LogTable) -> "list[str]":
     row_separator += "--+"
 
     output = [
-        row_format.format(duration=duration_heading, headline=headline_heading),
+        row_format.format(
+            duration=duration_heading, headline=headline_heading
+        ),
         row_separator,
     ]
     for log_row in log_table:
         output.append(
-            row_format.format(duration=log_row.duration, headline=log_row.headline)
+            row_format.format(
+                duration=log_row.duration, headline=log_row.headline
+            )
         )
 
     return output

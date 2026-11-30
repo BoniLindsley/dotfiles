@@ -5,7 +5,7 @@ import shlex
 
 
 # Parameters correspond to TMUX command parameters.
-def set_option(  # pylint: disable=too-many-locals
+def set_option(  # pylint: disable=too-many-arguments,too-many-locals
     option: str,
     value: str,
     *,

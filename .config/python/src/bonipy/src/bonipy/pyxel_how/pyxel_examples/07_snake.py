@@ -61,7 +61,12 @@ class Snake:
         """Initiate pyxel, set up initial game variables, and run."""
 
         pyxel.init(
-            WIDTH, HEIGHT, title="Snake!", fps=20, display_scale=12, capture_scale=6
+            WIDTH,
+            HEIGHT,
+            title="Snake!",
+            fps=20,
+            display_scale=12,
+            capture_scale=6,
         )
         define_sound_and_music()
         self.reset()
@@ -102,16 +107,24 @@ class Snake:
     def update_direction(self):
         """Watch the keys and change direction."""
 
-        if pyxel.btn(pyxel.KEY_UP) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_UP):
+        if pyxel.btn(pyxel.KEY_UP) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_UP
+        ):
             if self.direction is not DOWN:
                 self.direction = UP
-        elif pyxel.btn(pyxel.KEY_DOWN) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_DOWN):
+        elif pyxel.btn(pyxel.KEY_DOWN) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_DOWN
+        ):
             if self.direction is not UP:
                 self.direction = DOWN
-        elif pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_LEFT):
+        elif pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_LEFT
+        ):
             if self.direction is not RIGHT:
                 self.direction = LEFT
-        elif pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT):
+        elif pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT
+        ):
             if self.direction is not LEFT:
                 self.direction = RIGHT
 
@@ -119,7 +132,9 @@ class Snake:
         """Move the snake based on the direction."""
 
         old_head = self.snake[0]
-        new_head = Point(old_head.x + self.direction.x, old_head.y + self.direction.y)
+        new_head = Point(
+            old_head.x + self.direction.x, old_head.y + self.direction.y
+        )
         self.snake.appendleft(new_head)
         self.popped_point = self.snake.pop()
 
@@ -147,7 +162,12 @@ class Snake:
         """Check whether the snake has died (out of bounds or doubled up.)"""
 
         head = self.snake[0]
-        if head.x < 0 or head.y < HEIGHT_SCORE or head.x >= WIDTH or head.y >= HEIGHT:
+        if (
+            head.x < 0
+            or head.y < HEIGHT_SCORE
+            or head.x >= WIDTH
+            or head.y >= HEIGHT
+        ):
             self.death_event()
         elif len(self.snake) != len(set(self.snake)):
             self.death_event()
@@ -221,7 +241,11 @@ def define_sound_and_music():
 
     # Sound effects
     pyxel.sounds[0].set(
-        notes="c3e3g3c4c4", tones="s", volumes="4", effects=("n" * 4 + "f"), speed=7
+        notes="c3e3g3c4c4",
+        tones="s",
+        volumes="4",
+        effects=("n" * 4 + "f"),
+        speed=7,
     )
     pyxel.sounds[1].set(
         notes="f3 b2 f2 b1  f1 f1 f1 f1",
@@ -264,16 +288,21 @@ def define_sound_and_music():
 
     harmony1 = (
         "a1 a1 a1 b1  f1 f1 c2 c2"
-        "c2 c2 c2 c2  g1 g1 b1 b1"
-        * 3
+        "c2 c2 c2 c2  g1 g1 b1 b1" * 3
         + "f1 f1 f1 f1 f1 f1 f1 f1 g1 g1 g1 g1 g1 g1 g1 g1"
     )
     harmony2 = (
-        ("f1" * 8 + "g1" * 8 + "a1" * 8 + ("c2" * 7 + "d2")) * 3 + "f1" * 16 + "g1" * 16
+        ("f1" * 8 + "g1" * 8 + "a1" * 8 + ("c2" * 7 + "d2")) * 3
+        + "f1" * 16
+        + "g1" * 16
     )
 
     pyxel.sounds[3].set(
-        notes=harmony1 * 2 + harmony2 * 2, tones="t", volumes="5", effects="f", speed=20
+        notes=harmony1 * 2 + harmony2 * 2,
+        tones="t",
+        volumes="5",
+        effects="f",
+        speed=20,
     )
     pyxel.sounds[4].set(
         notes=("f0 r a4 r  f0 f0 a4 r" "f0 r a4 r   f0 f0 a4 f0"),

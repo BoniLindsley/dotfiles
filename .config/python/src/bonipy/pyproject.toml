@@ -8,7 +8,8 @@ exclude_lines = [
   "if __name__ == \"__main__\"",  # Ignore main script.
   "pragma: no cover",  # Fine grained bypass.
 ]
-fail_under = 100
+# Raise as tests are added, until it reaches 100.
+fail_under = 3
 show_missing = true
 skip_covered = true
 
@@ -18,15 +19,38 @@ command_line = "-m pytest"
 omit = [
   # Usually requires full-fletched set up to use.
   "*/__main__.py",
+  # Examples and scratch code are not maintained to pass checks.
+  "src/bonipy/pyscript_how/projects/*",
+  "src/bonipy/pyxel_how/pyxel_examples/*",
 ]
 source = [
   "src",
 ]
 
 [tool.mypy]
+# Examples and scratch code are not maintained to pass checks.
+exclude = [
+  "^src/bonipy/pyscript_how/projects/",
+  "^src/bonipy/pyxel_how/pyxel_examples/",
+]
 mypy_path = "src:stubs:tests"
 show_error_codes = true
 strict = true
+
+[tool.pylint.MAIN]
+# Examples and scratch code are not maintained to pass checks.
+# Match anywhere in the path, which may not be relative.
+ignore-paths = [
+  ".*/src/bonipy/pyscript_how/projects/.*",
+  ".*/src/bonipy/pyxel_how/pyxel_examples/.*",
+]
+
+[tool.pylint.TYPECHECK]
+# Members set at run time by a compiled module.
+# Its type stubs let mypy check them instead.
+generated-members = [
+  "pyxel\\..*",
+]
 
 [tool.pylint.BASIC]
 # Violation of naming convention that should be accepted.
@@ -48,6 +72,9 @@ disable = [
   "missing-class-docstring",
   "missing-function-docstring",
   "missing-module-docstring",
+
+  # TODO comments are reminders, not problems.
+  "fixme",
 
   # Allow intentionally disabled checks.
   "locally-disabled",

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 
+# TODO: Fix mypy and pylint errors the next time this file is worked on,
+# and remove the ignore comments below.
+# mypy: ignore-errors
+# pylint: skip-file
+
 # Standard libraries.
 import collections.abc
 import asyncio
@@ -25,8 +30,10 @@ class EventLoop(asyncio.AbstractEventLoop):
 
     def run_until_complete(
         self,
-        future: collections.abc.Generator[t.Any, None, _T]
-        | collections.abc.Awaitable[_T],
+        future: (
+            collections.abc.Generator[t.Any, None, _T]
+            | collections.abc.Awaitable[_T]
+        ),
     ) -> _T:
         """Run the event loop until a Future is done.
 

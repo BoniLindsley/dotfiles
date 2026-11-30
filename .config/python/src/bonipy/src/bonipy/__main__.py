@@ -3,8 +3,24 @@
 # Standard libraries.
 import sys
 
-# Internal modules.
-from .cli import main
+from typing import List, Union
+
+# External dependencies.
+import bonipy35.runpy_ext
+
+
+def main(argv: Union[None, List[str]] = None) -> int:
+    """Parse command line arguments and forward to a submodule."""
+    return bonipy35.runpy_ext.subcommand_main(
+        argv=argv,
+        choices=[
+            "cli_template",
+            "logging_ext",
+            "taskmd",
+            "todo",
+        ],
+        package=__package__,
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -9,13 +9,14 @@ import pathlib
 import socketserver
 import sys
 
-
 module_path = pathlib.Path(inspect.getsourcefile(lambda: None) or ".")
 
 
 def parse_arguments() -> argparse.Namespace:
     argument_parser = argparse.ArgumentParser()
-    command_parsers = argument_parser.add_subparsers(dest="command", required=True)
+    command_parsers = argument_parser.add_subparsers(
+        dest="command", required=True
+    )
 
     command_parsers.add_parser("run")
 
@@ -25,6 +26,8 @@ def parse_arguments() -> argparse.Namespace:
     return arguments
 
 
+# Same server set up as other browser how-to modules.
+# pylint: disable=duplicate-code
 def serve(arguments: argparse.Namespace) -> int:
     server_address = ("", arguments.port)
     handler = functools.partial(
@@ -38,6 +41,7 @@ def serve(arguments: argparse.Namespace) -> int:
     return 0
 
 
+# pylint: enable=duplicate-code
 def run() -> int:
     from . import hello  # pylint: disable=import-outside-toplevel
 

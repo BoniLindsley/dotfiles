@@ -2,7 +2,6 @@
 
 # Standard libraries.
 import sys
-import typing as t
 
 # External libraries.
 import pyxel

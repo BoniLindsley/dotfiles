@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 
+# Forwarding modules share the same code.
+# pylint: disable=duplicate-code
+
 # Standard libraries.
 import importlib
 import re
 import sys
 import typing
-
 
 # Overriding this module at the import level is not recognised by linters.
 if typing.TYPE_CHECKING:

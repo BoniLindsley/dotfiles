@@ -102,17 +102,23 @@ class Player:
     def update(self):
         global scroll_x
         last_y = self.y
-        if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_LEFT):
+        if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_LEFT
+        ):
             self.dx = -2
             self.direction = -1
-        if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT):
+        if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT
+        ):
             self.dx = 2
             self.direction = 1
         self.dy = min(self.dy + 1, 3)
         if pyxel.btnp(pyxel.KEY_SPACE) or pyxel.btnp(pyxel.GAMEPAD1_BUTTON_A):
             self.dy = -6
             pyxel.play(3, 8)
-        self.x, self.y, self.dx, self.dy = push_back(self.x, self.y, self.dx, self.dy)
+        self.x, self.y, self.dx, self.dy = push_back(
+            self.x, self.y, self.dx, self.dy
+        )
         if self.x < scroll_x:
             self.x = scroll_x
         if self.y < 0:
@@ -149,7 +155,9 @@ class Enemy1:
             self.direction = 1
         elif self.direction > 0 and is_wall(self.x + 8, self.y + 4):
             self.direction = -1
-        self.x, self.y, self.dx, self.dy = push_back(self.x, self.y, self.dx, self.dy)
+        self.x, self.y, self.dx, self.dy = push_back(
+            self.x, self.y, self.dx, self.dy
+        )
 
     def draw(self):
         u = pyxel.frame_count // 4 % 2 * 8
@@ -171,14 +179,18 @@ class Enemy2:
         self.dy = min(self.dy + 1, 3)
         if is_wall(self.x, self.y + 8) or is_wall(self.x + 7, self.y + 8):
             if self.direction < 0 and (
-                is_wall(self.x - 1, self.y + 4) or not is_wall(self.x - 1, self.y + 8)
+                is_wall(self.x - 1, self.y + 4)
+                or not is_wall(self.x - 1, self.y + 8)
             ):
                 self.direction = 1
             elif self.direction > 0 and (
-                is_wall(self.x + 8, self.y + 4) or not is_wall(self.x + 7, self.y + 8)
+                is_wall(self.x + 8, self.y + 4)
+                or not is_wall(self.x + 7, self.y + 8)
             ):
                 self.direction = -1
-        self.x, self.y, self.dx, self.dy = push_back(self.x, self.y, self.dx, self.dy)
+        self.x, self.y, self.dx, self.dy = push_back(
+            self.x, self.y, self.dx, self.dy
+        )
 
     def draw(self):
         u = pyxel.frame_count // 4 % 2 * 8 + 16
@@ -201,7 +213,9 @@ class Enemy3:
             sq_dist = dx * dx + dy * dy
             if sq_dist < 60**2:
                 dist = pyxel.sqrt(sq_dist)
-                enemies.append(Enemy3Bullet(self.x, self.y, dx / dist, dy / dist))
+                enemies.append(
+                    Enemy3Bullet(self.x, self.y, dx / dist, dy / dist)
+                )
                 self.time_to_fire = 60
 
     def draw(self):
@@ -250,7 +264,11 @@ class App:
                 game_over()
                 return
             enemy.update()
-            if enemy.x < scroll_x - 8 or enemy.x > scroll_x + 160 or enemy.y > 160:
+            if (
+                enemy.x < scroll_x - 8
+                or enemy.x > scroll_x + 160
+                or enemy.y > 160
+            ):
                 enemy.is_alive = False
         cleanup_list(enemies)
 

@@ -86,7 +86,9 @@ class Background:
 
     def draw(self):
         for x, y, speed in self.stars:
-            pyxel.pset(x, y, STAR_COLOR_HIGH if speed > 1.8 else STAR_COLOR_LOW)
+            pyxel.pset(
+                x, y, STAR_COLOR_HIGH if speed > 1.8 else STAR_COLOR_LOW
+            )
 
 
 class Player:
@@ -98,13 +100,21 @@ class Player:
         self.is_alive = True
 
     def update(self):
-        if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_LEFT):
+        if pyxel.btn(pyxel.KEY_LEFT) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_LEFT
+        ):
             self.x -= PLAYER_SPEED
-        if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT):
+        if pyxel.btn(pyxel.KEY_RIGHT) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_RIGHT
+        ):
             self.x += PLAYER_SPEED
-        if pyxel.btn(pyxel.KEY_UP) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_UP):
+        if pyxel.btn(pyxel.KEY_UP) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_UP
+        ):
             self.y -= PLAYER_SPEED
-        if pyxel.btn(pyxel.KEY_DOWN) or pyxel.btn(pyxel.GAMEPAD1_BUTTON_DPAD_DOWN):
+        if pyxel.btn(pyxel.KEY_DOWN) or pyxel.btn(
+            pyxel.GAMEPAD1_BUTTON_DPAD_DOWN
+        ):
             self.y += PLAYER_SPEED
         self.x = max(self.x, 0)
         self.x = min(self.x, pyxel.width - self.w)
@@ -113,7 +123,8 @@ class Player:
 
         if pyxel.btnp(pyxel.KEY_SPACE) or pyxel.btnp(pyxel.GAMEPAD1_BUTTON_A):
             Bullet(
-                self.x + (PLAYER_WIDTH - BULLET_WIDTH) / 2, self.y - BULLET_HEIGHT / 2
+                self.x + (PLAYER_WIDTH - BULLET_WIDTH) / 2,
+                self.y - BULLET_HEIGHT / 2,
             )
             pyxel.play(3, 0)
 
@@ -238,7 +249,9 @@ class App:
             self.update_gameover_scene()
 
     def update_title_scene(self):
-        if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.GAMEPAD1_BUTTON_X):
+        if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(
+            pyxel.GAMEPAD1_BUTTON_X
+        ):
             self.scene = SCENE_PLAY
             pyxel.playm(1, loop=True)
 
@@ -257,7 +270,10 @@ class App:
                     enemy.is_alive = False
                     bullet.is_alive = False
                     blasts.append(
-                        Blast(enemy.x + ENEMY_WIDTH / 2, enemy.y + ENEMY_HEIGHT / 2)
+                        Blast(
+                            enemy.x + ENEMY_WIDTH / 2,
+                            enemy.y + ENEMY_HEIGHT / 2,
+                        )
                     )
                     pyxel.play(3, 1)
                     self.score += 10
@@ -296,7 +312,9 @@ class App:
         cleanup_list(bullets)
         cleanup_list(blasts)
 
-        if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(pyxel.GAMEPAD1_BUTTON_X):
+        if pyxel.btnp(pyxel.KEY_RETURN) or pyxel.btnp(
+            pyxel.GAMEPAD1_BUTTON_X
+        ):
             self.scene = SCENE_PLAY
             self.player.x = pyxel.width / 2
             self.player.y = pyxel.height - 20

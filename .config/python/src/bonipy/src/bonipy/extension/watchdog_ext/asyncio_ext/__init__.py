@@ -13,7 +13,6 @@ import watchdog.events
 import watchdog.observers
 import watchdog.observers.api
 
-_P = typing.ParamSpec("_P")
 _T = typing.TypeVar("_T")
 _U = typing.TypeVar("_U")
 
@@ -23,7 +22,7 @@ _logger = logging.getLogger(__name__)
 class PubSub(typing.Generic[_T]):
     Message = asyncio.Future["tuple[_U, Message[_U]]"]
 
-    def __init__(self, *args: _P.args, **kwargs: _P.kwargs) -> None:
+    def __init__(self, *args: typing.Any, **kwargs: typing.Any) -> None:
         super().__init__(*args, **kwargs)
         self._item = self.create_message()
 
@@ -49,12 +48,12 @@ class PubSub(typing.Generic[_T]):
             yield value
 
 
-class PubSubEventQueue:
-    def __init__(  # type: ignore[valid-type]
+class PubSubEventQueue(watchdog.observers.api.EventQueue):
+    def __init__(
         self,
-        *args: _P.args,
+        *args: typing.Any,
         pubsub: PubSub[watchdog.events.FileSystemEvent],
-        **kwargs: _P.kwargs
+        **kwargs: typing.Any
     ) -> None:
         super().__init__(*args, **kwargs)
         self._pubsub = pubsub
@@ -63,16 +62,22 @@ class PubSubEventQueue:
     def put(
         self,
         item: "tuple[watchdog.events.FileSystemEvent, watchdog.observers.api.ObservedWatch]",
+        block: bool = True,
+        timeout: "None | float" = None,
     ) -> None:
         # Called by emitters in separate threads.
         # So this method must be thread-safe. The only thread-safe one.
+        # Publishing never blocks, so there is nothing to wait for.
+        del block, timeout
         self._running_loop.call_soon_threadsafe(self._pubsub.publish, item[0])
 
 
-def get_default_emitter_class() -> "type[watchdog.observers.api.EventEmitter]":
+def get_default_emitter_class() -> (
+    "type[watchdog.observers.api.EventEmitter]"
+):
     # pylint: disable=protected-access
     observer = watchdog.observers.Observer()
-    return observer._emitter_class  # type: ignore[no-any-return]
+    return observer._emitter_class
 
 
 @contextlib.asynccontextmanager
@@ -90,16 +95,16 @@ async def schedule(
     try:
         emitter = emitter_class(
             event_queue=PubSubEventQueue(pubsub=pubsub),
-            watch=watchdog.observers.api.ObservedWatch(  # type: ignore[no-untyped-call]
-                str(path), recursive
+            watch=watchdog.observers.api.ObservedWatch(
+                str(path), recursive=recursive
             ),
             timeout=timeout,
         )
-        emitter.start()  # type: ignore[no-untyped-call]
+        emitter.start()
         try:
             yield pubsub
         finally:
-            emitter.stop()  # type: ignore[no-untyped-call]
+            emitter.stop()
             try:
                 emitter.join()
             except RuntimeError:

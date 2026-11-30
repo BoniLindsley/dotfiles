@@ -7,7 +7,6 @@ import sys
 # External dependencies.
 import elasticsearch as es
 
-
 _logger = logging.getLogger(__name__)
 
 
@@ -19,7 +18,9 @@ def set_up_server() -> None:
         client.indices.create(index=index)
 
     document_id = "document001001"
-    client.index(index=index, id=document_id, document={"foo": "foo", "bar": "bar2"})
+    client.index(
+        index=index, id=document_id, document={"foo": "foo", "bar": "bar2"}
+    )
     print(client.get(index=index, id=document_id)["_source"])
     client.update(index=index, id=document_id, doc={"foo": "foo2"})
     print(client.get(index=index, id=document_id)["_source"])

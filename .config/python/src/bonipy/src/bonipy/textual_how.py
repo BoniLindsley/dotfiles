@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
 
-# Using todo as issue tracker.
-# pylint: disable=fixme
-
 # TODO: Allow tab navigation only in debug mode.
 # TODO: Allow attack pattern to be changed in debug mode.
 # TODO: End battle if hit points of either character reaches zero.
@@ -86,11 +83,17 @@ class CharacterStatus(Vertical):
     def compose(self) -> ComposeResult:
         yield Static(id="username")
         yield IntegerStatic(id="hp", label="HP")
-        yield ProgressBar(id="hp_bar", show_eta=False, show_percentage=False, total=20)
+        yield ProgressBar(
+            id="hp_bar", show_eta=False, show_percentage=False, total=20
+        )
         yield IntegerStatic(id="ap", label="AP")
-        yield ProgressBar(id="ap_bar", show_eta=False, show_percentage=False, total=20)
+        yield ProgressBar(
+            id="ap_bar", show_eta=False, show_percentage=False, total=20
+        )
 
-    def watch_value(self, old_character: Character, new_character: Character) -> None:
+    def watch_value(
+        self, old_character: Character, new_character: Character
+    ) -> None:
         del old_character
         self.query_one("#ap_bar", ProgressBar).progress = new_character.ap
         self.query_one("#ap", IntegerStatic).value = new_character.ap
@@ -178,7 +181,9 @@ class AttackPatternPicker(Vertical):
             total = self.query_one("#total", IntegerStatic).value = sum(
                 card.number for card in self.query(AttackPatternPicker.Card)
             )
-            self.query_one("#base", IntegerStatic).value = int((total - 1) / 3) % 7 + 1
+            self.query_one("#base", IntegerStatic).value = (
+                int((total - 1) / 3) % 7 + 1
+            )
 
     def compose(self) -> ComposeResult:
         with Horizontal():
@@ -201,7 +206,9 @@ class AttackPatternPicker(Vertical):
             user_hand.set_bonus(enemy_hand)
             enemy_hand.set_bonus(user_hand)
             self.post_message(
-                self.Picked(result=(user_hand.get_value(), enemy_hand.get_value()))
+                self.Picked(
+                    result=(user_hand.get_value(), enemy_hand.get_value())
+                )
             )
 
     def reset(self) -> None:
@@ -273,7 +280,9 @@ class AttackPatternTable(Horizontal):
         ):
             character_widget.value = character
 
-    def on_data_table_column_selected(self, message: DataTable.ColumnSelected) -> None:
+    def on_data_table_column_selected(
+        self, message: DataTable.ColumnSelected
+    ) -> None:
         table = self.query_one(DataTable)
         turn = message.cursor_column
         if turn + 1 < len(message.data_table.columns):
@@ -290,13 +299,18 @@ class AttackPatternTable(Horizontal):
         pattern_ids: tuple[AttackPatternID, AttackPatternID],
     ) -> None:
         table = self.query_one(DataTable)
-        for row, (character, pattern_id) in enumerate(zip(characters, pattern_ids)):
+        for row, (character, pattern_id) in enumerate(
+            zip(characters, pattern_ids)
+        ):
             table.update_cell_at(
                 textual.coordinate.Coordinate(row=row, column=0),
-                character.username + (f"({pattern_id})" if pattern_id else ""),
+                character.username
+                + (f"({pattern_id})" if pattern_id else ""),
             )
 
-        patterns = tuple(id_attack_patterns[pattern_id] for pattern_id in pattern_ids)
+        patterns = tuple(
+            id_attack_patterns[pattern_id] for pattern_id in pattern_ids
+        )
 
         for row, pattern in enumerate(patterns):
             for column, is_attacking in enumerate(pattern, start=1):
@@ -305,7 +319,9 @@ class AttackPatternTable(Horizontal):
                     "O" if is_attacking else "",
                 )
 
-        def process_battle() -> cabc.Generator[tuple[Character, Character], None, None]:
+        def process_battle() -> (
+            cabc.Generator[tuple[Character, Character], None, None]
+        ):
             user = characters[0]
             enemy = characters[1]
             yield (user, enemy)
@@ -321,8 +337,12 @@ class AttackPatternTable(Horizontal):
                 else:
                     enemy_attack = 0
 
-                new_user = dataclasses.replace(user, hp=user.hp - enemy_attack)
-                new_enemy = dataclasses.replace(enemy, hp=enemy.hp - user_attack)
+                new_user = dataclasses.replace(
+                    user, hp=user.hp - enemy_attack
+                )
+                new_enemy = dataclasses.replace(
+                    enemy, hp=enemy.hp - user_attack
+                )
                 user = new_user
                 enemy = new_enemy
                 yield (user, enemy)
@@ -390,15 +410,21 @@ class BattleScreen(textual.screen.Screen[None]):
         new_characters: tuple[Character, Character],
     ) -> None:
         del old_characters
-        self.query_one("#user_status", CharacterStatus).value = new_characters[0]
-        self.query_one("#enemy_status", CharacterStatus).value = new_characters[1]
+        self.query_one("#user_status", CharacterStatus).value = (
+            new_characters[0]
+        )
+        self.query_one("#enemy_status", CharacterStatus).value = (
+            new_characters[1]
+        )
         self.query_one(AttackPatternPicker).reset()
         self.query_one(AttackPatternTable).set_pattern(new_characters, (0, 0))
 
 
 class HowApp(textual.app.App):  # type: ignore[type-arg]
     BINDINGS = [
-        textual.binding.Binding("ctrl+q", "quit", "Quit", show=True, priority=True),
+        textual.binding.Binding(
+            "ctrl+q", "quit", "Quit", show=True, priority=True
+        ),
     ]
     ENABLE_COMMAND_PALETTE = True
 

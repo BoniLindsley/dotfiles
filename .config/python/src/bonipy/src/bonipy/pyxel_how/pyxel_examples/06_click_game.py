@@ -49,7 +49,12 @@ class Bubble:
 
 class App:
     def __init__(self):
-        pyxel.init(SCREEN_WIDTH, SCREEN_HEIGHT, title="Pyxel Bubbles", capture_scale=1)
+        pyxel.init(
+            SCREEN_WIDTH,
+            SCREEN_HEIGHT,
+            title="Pyxel Bubbles",
+            capture_scale=1,
+        )
         pyxel.mouse(True)
 
         self.is_exploded = False
@@ -71,7 +76,9 @@ class App:
 
                 if dx * dx + dy * dy < bubble.r * bubble.r:
                     self.is_exploded = True
-                    new_r = pyxel.sqrt(bubble.r * bubble.r / NUM_EXPLODE_BUBBLES)
+                    new_r = pyxel.sqrt(
+                        bubble.r * bubble.r / NUM_EXPLODE_BUBBLES
+                    )
 
                     for j in range(NUM_EXPLODE_BUBBLES):
                         angle = 360 * j / NUM_EXPLODE_BUBBLES
@@ -104,10 +111,18 @@ class App:
                 if dx * dx + dy * dy < total_r * total_r:
                     new_bubble = Bubble()
                     new_bubble.r = pyxel.sqrt(bi.r * bi.r + bj.r * bj.r)
-                    new_bubble.pos.x = (bi.pos.x * bi.r + bj.pos.x * bj.r) / total_r
-                    new_bubble.pos.y = (bi.pos.y * bi.r + bj.pos.y * bj.r) / total_r
-                    new_bubble.vel.x = (bi.vel.x * bi.r + bj.vel.x * bj.r) / total_r
-                    new_bubble.vel.y = (bi.vel.y * bi.r + bj.vel.y * bj.r) / total_r
+                    new_bubble.pos.x = (
+                        bi.pos.x * bi.r + bj.pos.x * bj.r
+                    ) / total_r
+                    new_bubble.pos.y = (
+                        bi.pos.y * bi.r + bj.pos.y * bj.r
+                    ) / total_r
+                    new_bubble.vel.x = (
+                        bi.vel.x * bi.r + bj.vel.x * bj.r
+                    ) / total_r
+                    new_bubble.vel.y = (
+                        bi.vel.y * bi.r + bj.vel.y * bj.r
+                    ) / total_r
                     self.bubbles.append(new_bubble)
 
                     del self.bubbles[i]

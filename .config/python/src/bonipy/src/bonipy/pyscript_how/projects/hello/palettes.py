@@ -1,5 +1,5 @@
 # import numpy as np
-# 
+#
 # Magma256 = np.array(
 #     [
 #         [0x00, 0x00, 0x03],
@@ -261,4 +261,4 @@
 #     ],
 #     dtype="uint8",
 # )
-# 
+#
