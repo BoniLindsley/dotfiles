@@ -18,15 +18,31 @@ command_line = "-m pytest"
 omit = [
   # Usually requires full-fletched set up to use.
   "*/__main__.py",
+  # Examples and scratch code are not maintained to pass checks.
+  "src/bonipy/pyscript_how/projects/*",
+  "src/bonipy/pyxel_how/pyxel_examples/*",
 ]
 source = [
   "src",
 ]
 
 [tool.mypy]
+# Examples and scratch code are not maintained to pass checks.
+exclude = [
+  "^src/bonipy/pyscript_how/projects/",
+  "^src/bonipy/pyxel_how/pyxel_examples/",
+]
 mypy_path = "src:stubs:tests"
 show_error_codes = true
 strict = true
+
+[tool.pylint.MAIN]
+# Examples and scratch code are not maintained to pass checks.
+# Match anywhere in the path, which may not be relative.
+ignore-paths = [
+  ".*/src/bonipy/pyscript_how/projects/.*",
+  ".*/src/bonipy/pyxel_how/pyxel_examples/.*",
+]
 
 [tool.pylint.BASIC]
 # Violation of naming convention that should be accepted.
