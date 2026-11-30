@@ -6,8 +6,7 @@
 
 ## Rules
 
-- Keep runtime code compatible with Python 3.5;
-  use current development tools.
+- Runtime code may use the latest version of Python.
 - `bonipy` depends on `bonipy35`,
   which is not on PyPI.
   Install it from a checkout at `../bonipy35`
