@@ -45,6 +45,13 @@ ignore-paths = [
   ".*/src/bonipy/pyxel_how/pyxel_examples/.*",
 ]
 
+[tool.pylint.TYPECHECK]
+# Members set at run time by a compiled module.
+# Its type stubs let mypy check them instead.
+generated-members = [
+  "pyxel\\..*",
+]
+
 [tool.pylint.BASIC]
 # Violation of naming convention that should be accepted.
 good-names = [
