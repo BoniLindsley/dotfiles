@@ -316,6 +316,8 @@ class MemoryScreen(textual.screen.Screen[None]):
         self.action_read_process()
 
 
+# Same application set up as other Textual how-to modules.
+# pylint: disable-next=duplicate-code
 class HowApp(textual.app.App):  # type: ignore[type-arg]
     BINDINGS = [
         textual.binding.Binding(

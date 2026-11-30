@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 
+# Forwarding modules share the same code.
+# pylint: disable=duplicate-code
+
 # Standard libraries.
 import importlib
 import re

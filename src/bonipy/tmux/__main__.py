@@ -350,6 +350,8 @@ async def amain() -> int:
     return 1
 
 
+# Same asyncio entry point as other modules.
+# pylint: disable=duplicate-code
 def main(argv: None | list[str] = None) -> int:
     del argv
     logging.basicConfig(level=logging.DEBUG)

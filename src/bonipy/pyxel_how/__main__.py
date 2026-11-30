@@ -26,6 +26,8 @@ def parse_arguments() -> argparse.Namespace:
     return arguments
 
 
+# Same server set up as other browser how-to modules.
+# pylint: disable=duplicate-code
 def serve(arguments: argparse.Namespace) -> int:
     server_address = ("", arguments.port)
     handler = functools.partial(
@@ -39,6 +41,7 @@ def serve(arguments: argparse.Namespace) -> int:
     return 0
 
 
+# pylint: enable=duplicate-code
 def run() -> int:
     from . import hello  # pylint: disable=import-outside-toplevel
 
