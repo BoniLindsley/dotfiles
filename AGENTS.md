@@ -25,9 +25,9 @@ Then:
 - Runtime code may use the latest version of Python.
 - Check the README install instructions
   when changing them, packaging or the entry points:
-  clone this repository with uncommitted changes applied,
-  follow the README steps in the clone
-  with the wheel above available,
+  clone this repository with uncommitted changes applied
+  beside the `bonipy35` clone above,
+  follow the README steps in the clone,
   and report any steps that cannot run, such as pipenv or Windows ones.
 
   ```bash
