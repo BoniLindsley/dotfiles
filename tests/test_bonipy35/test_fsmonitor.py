@@ -16,6 +16,7 @@ import pytest
 from bonipy35.fsmonitor import (
     FileSystemEvent,
     Observer,
+    async_run,
     format_event,
     log_events,
 )
@@ -611,4 +612,32 @@ class TestLogEvents:
         event_loop.run_until_complete(asyncio.wait_for(check(), timeout=5))
         assert caplog.messages == [
             "Created directory: {}".format(tmp_path / "file")
+        ]
+
+
+class TestAsyncRun:
+    def test_logs_until_cancelled(
+        self,
+        event_loop: asyncio.AbstractEventLoop,
+        tmp_path: pathlib.Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        caplog.set_level(logging.INFO, logger="bonipy35.fsmonitor")
+        (tmp_path / "sub").mkdir()
+
+        async def check() -> None:
+            task = asyncio.ensure_future(
+                async_run([str(tmp_path)], recursive=True)
+            )
+            await asyncio.sleep(0)
+            (tmp_path / "sub" / "file").mkdir()
+            while not caplog.messages:
+                await asyncio.sleep(0)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+        event_loop.run_until_complete(asyncio.wait_for(check(), timeout=5))
+        assert caplog.messages == [
+            "Created directory: {}".format(tmp_path / "sub" / "file")
         ]

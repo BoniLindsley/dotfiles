@@ -502,6 +502,14 @@ async def log_events(observer: Observer) -> None:
         _logger.info("%s", format_event(event))
 
 
+async def async_run(paths: List[str], *, recursive: bool) -> None:
+    """Log events of directories until cancelled."""
+    with Observer() as observer:
+        for path in paths:
+            observer.schedule(path, recursive=recursive)
+        await log_events(observer)
+
+
 def main(argv: Union[None, List[str]] = None) -> int:
     """Parse command line arguments and call `run`."""
     if argv is None:
@@ -524,13 +532,12 @@ def main(argv: Union[None, List[str]] = None) -> int:
         logger=_logger, verbosity=arguments.verbosity + 1
     )
 
-    with Observer() as observer:
-        for path in arguments.paths:
-            observer.schedule(path, recursive=arguments.recursive)
-        try:
-            asyncio_ext.run(log_events(observer))
-        except KeyboardInterrupt:
-            pass
+    try:
+        asyncio_ext.run(
+            async_run(arguments.paths, recursive=arguments.recursive)
+        )
+    except KeyboardInterrupt:
+        pass
     return 0
 
 
