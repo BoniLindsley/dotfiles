@@ -46,6 +46,16 @@ uv run -m bonipy35 logging_ext "Hello, World!"
 See the [curses_ext documentation](src/bonipy35/curses_ext/README.md)
 for event-loop usage, examples, and the mini-editor demonstration.
 
+## File system monitoring
+
+`bonipy35.fsmonitor` yields file system events into asyncio
+from Linux inotify, with an API following watchdog.
+Log events of directories and their subdirectories:
+
+```sh
+python3 -m bonipy35 fsmonitor --recursive PATH...
+```
+
 ## Interactive Python helpers
 
 Start Python and import the REPL helpers:
