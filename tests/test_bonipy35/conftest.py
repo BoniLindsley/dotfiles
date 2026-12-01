@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 # Standard libraries.
+import asyncio
 import logging
 import os
 import pathlib
@@ -13,6 +14,17 @@ from typing import Iterator
 import pytest
 
 _logger = logging.getLogger(__name__)
+
+
+@pytest.fixture(name="event_loop")
+def fixture_event_loop() -> Iterator[asyncio.AbstractEventLoop]:
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        yield loop
+    finally:
+        loop.close()
+        asyncio.set_event_loop(None)
 
 
 @pytest.fixture(name="selectable_stdin")

@@ -21,17 +21,6 @@ from bonipy35.asyncio_ext import (
 )
 
 
-@pytest.fixture(name="event_loop")
-def fixture_event_loop() -> Iterator[asyncio.AbstractEventLoop]:
-    loop = asyncio.new_event_loop()
-    asyncio.set_event_loop(loop)
-    try:
-        yield loop
-    finally:
-        loop.close()
-        asyncio.set_event_loop(None)
-
-
 @pytest.fixture(name="stdin_pipe")
 def fixture_stdin_pipe(
     monkeypatch: pytest.MonkeyPatch,
