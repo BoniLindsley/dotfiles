@@ -87,6 +87,38 @@ def fixture_nvim_path() -> pathlib.Path:
     return pathlib.Path(nvim_path)
 
 
+@pytest.fixture(name="nvim_python3", scope="session")
+def fixture_nvim_python3(nvim_path: pathlib.Path) -> None:
+    """Skip tests of the plugin's commands when `nvim` has no python3 provider.
+
+    `nvim` exits with 0 after a failing `python3` command,
+    so `cquit` gives the exit status instead.
+    The filetype detection tests do not need the provider.
+    """
+    completed = subprocess.run(
+        [
+            str(nvim_path),
+            "--headless",
+            "-Nu",
+            "NONE",
+            "-i",
+            "NONE",
+            "+if !has('python3') | cquit | endif",
+            "+qa",
+        ],
+        check=False,
+        stderr=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        timeout=10,
+    )
+    if completed.returncode != 0:
+        pytest.skip(
+            "nvim has no python3 provider -- install it with "
+            "`apt-get install -y python3-pynvim` "
+            "and confirm with `nvim --headless +'python3 print(1)' +q`"
+        )
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -346,6 +378,7 @@ def _tomorrow(offset_days: int = 1) -> datetime.date:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_start_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -355,6 +388,7 @@ def test_clock_start_via_real_nvim(
     assert "CLOCK:" in target.read_text()
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_stop_single_open_via_real_nvim(
     nvim_path: pathlib.Path,
     tmp_path: pathlib.Path,
@@ -379,6 +413,7 @@ def test_clock_stop_single_open_via_real_nvim(
     assert "2025-06-05T13:00:00+02:00]--[2025-06-05T14:30:00+02:00]" in after
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_stop_ambiguous_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -403,6 +438,7 @@ def test_clock_stop_ambiguous_via_real_nvim(
     assert "[2025-01-01T10:00:00+00:00]--[" in after
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_status_open_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -417,6 +453,7 @@ def test_clock_status_open_via_real_nvim(
     assert "taskmd: open" in echoed
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_status_closed_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -433,6 +470,7 @@ def test_clock_status_closed_via_real_nvim(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_report_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -444,6 +482,7 @@ def test_report_via_real_nvim(
     assert "Grand total" in text
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_report_dir_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -461,6 +500,7 @@ def test_report_dir_via_real_nvim(
     assert "Grand total (all files)" in text
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_list_open_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -478,6 +518,7 @@ def test_list_open_via_real_nvim(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_schedule_show_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -494,6 +535,7 @@ def test_schedule_show_via_real_nvim(
     assert "(recurring)" in text
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_schedule_conflicts_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -516,6 +558,7 @@ def test_schedule_conflicts_via_real_nvim(
     assert "overlaps" in text
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_schedule_summary_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
