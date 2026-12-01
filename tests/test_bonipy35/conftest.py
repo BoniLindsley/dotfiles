@@ -5,15 +5,20 @@ import asyncio
 import logging
 import os
 import pathlib
+import shutil
 import socket
+import subprocess
 import sys
+import tempfile
 
-from typing import Iterator
+from typing import Dict, Iterator, List
 
 # External dependencies.
 import pytest
 
 _logger = logging.getLogger(__name__)
+
+TMUX = shutil.which("tmux")
 
 
 @pytest.fixture(name="event_loop")
@@ -47,6 +52,76 @@ def fixture_selectable_stdin() -> Iterator[None]:
         os.close(saved)
         reader.close()
         writer.close()
+
+
+class TmuxServer:
+    """A tmux server on its own socket, for tests marked integration.
+
+    The server starts with the first command that creates a session.
+    It reads no configuration file,
+    and its commands run without `TMUX` and `TMUX_PANE`
+    so that they never reach the server of a tmux running the tests.
+    """
+
+    def __init__(
+        self, *, executable: pathlib.Path, socket_path: pathlib.Path
+    ) -> None:
+        self.executable = executable
+        self.socket_path = socket_path
+        self.environ: Dict[str, str] = {
+            key: value
+            for key, value in os.environ.items()
+            if key not in ("TMUX", "TMUX_PANE")
+        }
+
+    def argv(self, *arguments: str) -> List[str]:
+        return [
+            str(self.executable),
+            "-f",
+            "/dev/null",
+            "-S",
+            str(self.socket_path),
+            *arguments,
+        ]
+
+    def run(self, *arguments: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run(
+            self.argv(*arguments),
+            capture_output=True,
+            check=True,
+            env=self.environ,
+            text=True,
+            timeout=10,
+        )
+
+
+@pytest.fixture(name="tmux_server")
+def fixture_tmux_server() -> Iterator[TmuxServer]:
+    """Give a tmux server on its own socket, skipping without tmux.
+
+    The socket is in a new directory under the system's temporary one,
+    not in `tmp_path`, whose long names can exceed
+    the 108 bytes of a Unix socket path.
+    The server is killed afterwards, if it was started.
+    """
+    if TMUX is None:
+        pytest.skip("Executable not found: tmux")
+    with tempfile.TemporaryDirectory(prefix="tmux-") as directory:
+        server = TmuxServer(
+            executable=pathlib.Path(TMUX),
+            socket_path=pathlib.Path(directory) / "socket",
+        )
+        try:
+            yield server
+        finally:
+            subprocess.run(
+                server.argv("kill-server"),
+                check=False,
+                env=server.environ,
+                stderr=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                timeout=10,
+            )
 
 
 @pytest.fixture(name="is_generating_reference")
