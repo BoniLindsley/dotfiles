@@ -443,12 +443,12 @@ def test_clock_status_open_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
     target = _copy_fixture("clocked.task.md", tmp_path)
-    # Line 9 sits in the body of a *closed* CLOCK: entry, but it's
-    # still within the "Write the parser" task overall, and that
-    # task has a separate, still-open session -- status is per-task,
-    # not per-clock-entry.
+    # Line 2 is in the body of "Write the parser", outside its clocks,
+    # so the status is that of the task's open clock on line 12.
+    # Inside a closed clock, such as on line 9, it would be closed,
+    # as `clock stop --line` in the taskmd README says.
     echoed = _run_and_capture_echo(
-        nvim_path, target, "TaskmdClockStatus", tmp_path, cursor_line=9
+        nvim_path, target, "TaskmdClockStatus", tmp_path, cursor_line=2
     )
     assert "taskmd: open" in echoed
 
