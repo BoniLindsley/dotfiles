@@ -77,6 +77,15 @@ class MailroomTest(unittest.TestCase):
         self.assertEqual(code, 2, err)
         return err
 
+    def send(
+        self, project: str = "planner", to: str = "flipbot", *more: str
+    ) -> str:
+        arguments = ("send", "Task", to) + more
+        return self.ok(project, *arguments, body="Do it.\n").strip()
+
+    def files(self, project: str, *parts: str) -> List[str]:
+        return sorted(os.listdir(self.box(project, *parts)))
+
     def message(
         self, headers: str = "", body: str = "Text.\n", to: str = "planner"
     ) -> bytes:

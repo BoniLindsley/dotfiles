@@ -34,6 +34,17 @@ def make_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
     # Python 3.5 has no such argument to add_subparsers.
     subparsers.required = True
+    send = add_command(
+        subparsers, "send", commands.run_send, "send standard input"
+    )
+    send.add_argument("subject", metavar="SUBJECT")
+    send.add_argument("address", metavar="ADDRESS")
+    send.add_argument("--key", help="send once, however often repeated")
+    reply = add_command(
+        subparsers, "reply", commands.run_reply, "answer with standard input"
+    )
+    reply.add_argument("id", metavar="ID")
+    reply.add_argument("--key", help="send once, however often repeated")
     add_command(
         subparsers,
         "check",

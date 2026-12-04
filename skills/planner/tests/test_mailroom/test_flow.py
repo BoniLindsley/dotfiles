@@ -6,6 +6,8 @@
 # Standard libraries.
 
 # Internal modules.
+import mailroom.common
+
 from . import base
 
 
@@ -16,6 +18,25 @@ class FlowTest(base.MailroomTest):
                 file.write(self.message())
         self.assertIn("several", self.bad("flipbot", "read", "aa"))
         self.assertIn("no message", self.bad("flipbot", "read", "b"))
+
+    def test_usage(self) -> None:
+        for arguments in (
+            [],
+            ["send", "x"],
+            ["send", "x", "a", "b"],
+            ["list", "x"],
+            ["list", "--key", "k"],
+            ["send", "x", "a", "--ke", "k"],
+            ["-s", "x", "a"],
+            ["stat"],
+        ):
+            self.assertIn("usage", self.bad("planner", *arguments))
+
+    def test_bodies_refused_when_sending(self) -> None:
+        for body in ("", " \n", "a\0b", "x" * (mailroom.common.MAX_BODY + 1)):
+            self.bad("planner", "send", "x", "flipbot", body=body)
+        self.bad("planner", "send", "x\ny: z", "flipbot", body="x")
+        self.assertEqual(self.files("planner", ".Outbox", "new"), [])
 
     def test_display_is_safe(self) -> None:
         data = self.message("Subject: a\x1b[2J\n", "x\x1b]0;y\x07\u202ez\n")

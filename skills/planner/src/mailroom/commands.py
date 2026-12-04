@@ -9,7 +9,7 @@ import argparse
 import sys
 
 # Internal modules.
-from . import agent, common, host
+from . import agent, common, host, messages
 
 
 def call(arguments: argparse.Namespace) -> int:
@@ -60,4 +60,34 @@ def run_status(arguments: argparse.Namespace) -> int:
     _, mailbox = agent.open_own_mailbox()
     with mailbox:
         common.write_text(agent.status(mailbox, arguments.id))
+    return 0
+
+
+def read_body() -> str:
+    # One byte more than allowed, to notice longer ones.
+    return messages.normalise_body(sys.stdin.buffer.read(common.MAX_BODY + 1))
+
+
+def run_send(arguments: argparse.Namespace) -> int:
+    project, mailbox = agent.open_own_mailbox()
+    with mailbox:
+        base = agent.send(
+            project,
+            mailbox,
+            arguments.address,
+            arguments.subject,
+            read_body(),
+            arguments.key,
+        )
+    common.write_text(base + "\n")
+    return 0
+
+
+def run_reply(arguments: argparse.Namespace) -> int:
+    project, mailbox = agent.open_own_mailbox()
+    with mailbox:
+        base = agent.reply(
+            project, mailbox, arguments.id, read_body(), arguments.key
+        )
+    common.write_text(base + "\n")
     return 0

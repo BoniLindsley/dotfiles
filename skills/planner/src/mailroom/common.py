@@ -17,6 +17,8 @@ DOMAIN = "agents.invalid"
 COURIER = "courier"
 HINT = "mailroom-name"
 MAX_BODY = 256 * 1024
+# Headers and a transfer encoding made by hand need room beside the body.
+MAX_MESSAGE = 2 * MAX_BODY
 OUTBOX, SENT, REFUSED = ".Outbox", ".Sent", ".Refused"
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
 MESSAGE_ID_PATTERN = re.compile(r"<[!-;=?A-~]{1,200}@[A-Za-z0-9.-]{1,100}>\Z")

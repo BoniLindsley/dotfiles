@@ -6,11 +6,13 @@
 # Standard libraries.
 import email
 import email.errors
+import hashlib
 import os
 import stat
+import subprocess
 import uuid
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Tuple, Union
 
 # Internal modules.
 from . import common, files, messages
@@ -111,6 +113,28 @@ def open_own_mailbox() -> Tuple[str, files.Mailbox]:
         )
 
 
+def check_untracked(project: str) -> None:
+    """Fail where mail was committed, so could be published or copied."""
+    try:
+        result = subprocess.run(
+            # A repository can name a program as its fsmonitor.
+            ["git", "-c", "core.fsmonitor=false", "-C", project]
+            + ["ls-files", "-z", "--", ".meta/maildir"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+    except FileNotFoundError:
+        return
+    # Outside a repository, git fails, and nothing is tracked.
+    if result.returncode == 0 and result.stdout:
+        raise common.MailError(
+            "git tracks files in .meta/maildir: remove them with"
+            " git rm -r --cached .meta/maildir, and exclude /.meta/"
+            " in .git/info/exclude"
+        )
+
+
 def entries(mailbox: files.Mailbox, folder: str) -> List[Entry]:
     found = {}  # type: Dict[str, Entry]
     # In this order, so that a file moved meanwhile is seen at least once.
@@ -162,6 +186,123 @@ def find_entry(candidates: List[Entry], identifier: str) -> Entry:
 def find_mail(mailbox: files.Mailbox, identifier: str) -> Entry:
     inbox = entries(mailbox, "")
     return find_entry(inbox + entries(mailbox, mailbox.archive), identifier)
+
+
+def send(
+    project: str,
+    mailbox: files.Mailbox,
+    recipient: str,
+    subject: str,
+    body: str,
+    key: Union[None, str] = None,
+    in_reply_to: str = "",
+    references: str = "",
+) -> str:
+    """Put a message in the outbox, and return its file ID."""
+    check_untracked(project)
+    sender = mailbox.hint()
+    recipient = common.name_of(recipient)
+    if key is None:
+        message_id = "<{}@{}>".format(uuid.uuid4().hex, common.DOMAIN)
+    else:
+        if not key.strip():
+            raise common.MailError("the key is empty")
+        text = "{}\0{}\0{}".format(sender, recipient, key)
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        message_id = "<key-{}@{}>".format(digest[:32], common.DOMAIN)
+    message = messages.Message(
+        sender=sender,
+        recipient=recipient,
+        subject=messages.check_header("the subject", subject.strip()),
+        message_id=message_id,
+        body=body,
+        in_reply_to=in_reply_to,
+        references=references,
+    )
+    # Fail now where the courier would refuse it.
+    try:
+        message = messages.parse_message(message.to_bytes(), sender)
+    except common.Refusal as error:
+        raise common.MailError(str(error))
+    base = common.file_id(sender, message_id)
+    if _already_sent(mailbox, base, message):
+        return base
+    try:
+        mailbox.put(common.OUTBOX, base, message.to_bytes(), uuid.uuid4().hex)
+    except FileExistsError:
+        # Another process sent it meanwhile.
+        if not _already_sent(mailbox, base, message):
+            raise
+    return base
+
+
+def _already_sent(
+    mailbox: files.Mailbox, base: str, message: messages.Message
+) -> bool:
+    # In the order the courier moves them, so that none is missed.
+    for folder in (common.OUTBOX, common.SENT):
+        for entry in entries(mailbox, folder):
+            if entry.base != base:
+                continue
+            directory = mailbox.directory(folder, entry.part)
+            try:
+                data = files.read_file(
+                    directory, entry.name, common.MAX_MESSAGE
+                )
+                earlier = messages.parse_message(data, message.sender)
+            except FileNotFoundError:
+                # Just delivered, so found in the next folder.
+                continue
+            except common.Refusal:
+                raise common.MailError(
+                    "the message sent with this key is not readable:"
+                    " use another key"
+                )
+            if earlier.digest() != message.digest():
+                raise common.MailError(
+                    "this key was used for other text: use another key,"
+                    " or send the same text"
+                )
+            return True
+    return False
+
+
+def reply(
+    project: str,
+    mailbox: files.Mailbox,
+    identifier: str,
+    body: str,
+    key: Union[None, str],
+) -> str:
+    parsed = find_mail(mailbox, identifier).read()
+    recipient = common.name_of(show_header(parsed, "From"))
+    if recipient == common.COURIER:
+        raise common.MailError("the courier takes no replies")
+    message_id = show_header(parsed, "Message-ID")
+    if not common.MESSAGE_ID_PATTERN.match(message_id):
+        raise common.MailError(
+            "that message has no usable Message-ID to answer"
+        )
+    subject = show_header(parsed, "Subject")
+    if not subject.lower().startswith("re:"):
+        subject = "Re: " + subject
+    references = [
+        reference
+        for reference in show_header(parsed, "References").split()
+        if common.MESSAGE_ID_PATTERN.match(reference)
+    ]
+    # Few enough that a long thread stays within the header limit.
+    references = references[-4:] + [message_id]
+    return send(
+        project,
+        mailbox,
+        recipient,
+        subject,
+        body,
+        key,
+        in_reply_to=message_id,
+        references=" ".join(references),
+    )
 
 
 def list_line(entry: Entry, state: str, person: str) -> str:
