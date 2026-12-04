@@ -5,16 +5,21 @@
 # pylint: disable=consider-using-f-string
 
 # Standard libraries.
+import email.utils
+import hashlib
 import re
 import sys
 import unicodedata
 
 from typing import Any
 
+DOMAIN = "agents.invalid"
 COURIER = "courier"
 HINT = "mailroom-name"
+MAX_BODY = 256 * 1024
 OUTBOX, SENT, REFUSED = ".Outbox", ".Sent", ".Refused"
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
+MESSAGE_ID_PATTERN = re.compile(r"<[!-;=?A-~]{1,200}@[A-Za-z0-9.-]{1,100}>\Z")
 
 # Unicode general categories, as unicodedata.category names them.
 _UNSAFE_CATEGORIES = frozenset(
@@ -63,6 +68,30 @@ def write_text(text: str, stream: Any = None) -> None:
         stream.buffer.flush()
     else:
         stream.write(text)
+
+
+def address_of(name: str) -> str:
+    return "{}@{}".format(name, DOMAIN)
+
+
+def name_of(address: str) -> str:
+    """Return the name in an address, given with or without the domain."""
+    address = email.utils.parseaddr(address)[1] or address
+    if address.endswith("@" + DOMAIN):
+        address = address[: -len(DOMAIN) - 1]
+    if not NAME_PATTERN.match(address):
+        raise MailError(
+            "bad address {!r}: use a name such as flipbot".format(
+                clean(address)
+            )
+        )
+    return address
+
+
+def file_id(sender: str, message_id: str) -> str:
+    # With the sender, so that one cannot suppress another's mail.
+    text = "{}\0{}".format(sender, message_id)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def base_of(filename: str) -> str:
