@@ -1,0 +1,155 @@
+# Decisions: AGENTS.md
+
+Why the user's AGENTS.md is as it is,
+and changes that were rejected.
+Read before proposing a change to it; not needed to use it.
+Records start on 2026-10-27; earlier reasons were not kept.
+
+- **D-1** `[accepted]` Find the objectives record
+  with `ls -a .meta` and `git worktree list`.
+  - Change: the start-of-session step runs both,
+    and defers older record locations to the objectives-record skill.
+  - Reason: a record of an older version, checked out elsewhere,
+    was found only through `git worktree list`;
+    the step named only the newest location.
+    Found by an agent, 2026-10-27.
+- **D-2** `[accepted]` Small commits, refactors on their own.
+  - Change: a rule to split work into commits
+    that are easy to review and pass the checks,
+    moves and refactors separate;
+    the prefix rule allows Conventional Commits types
+    beside the history's own prefixes.
+  - Reason: user, 2026-10-30, on a proposed single commit:
+    "Commit in smaller commits that are easy review with.
+    For example, moving classes and functions can be done
+    in a refactoring commit that requires little attention
+    when reviewing."
+    And: "Using `refactor` is fine in the commit message
+    if appropriate."
+- **D-3** `[accepted]` Ask for the commit identity when git has none.
+  - Change: commit with git's configured identity;
+    without one, ask, offering identities from the history
+    and the account identity, and pass the answer with `git -c`.
+  - Reason: commits were made with the account address
+    the tool reported, because git had no identity.
+    The user, 2026-11-02, first named one address
+    and had all commits rewritten to it.
+    Then, on a rule fixing that address: "always ask
+    if not available. Provide choices from history,
+    account identity is possible too."
+    Rejected: one fixed address in the rule.
+- **D-4** `[accepted]` Propose designs with trade-offs before implementing.
+  - Change: a rule to propose such a design,
+    with its trade-offs and failure cases,
+    and wait for agreement before implementing and committing.
+  - Reason: user, 2026-11-19, after an agent implemented and committed
+    a design that hid files of the image without discussing it:
+    "Undo the unpushed changes.
+    I do not think this is well-designed enough."
+    The user had asked "Discuss first." before the next question.
+- **D-5** `[accepted]` Propose a new session at stopping points.
+  - Change: when a task or objective is done in a long session,
+    update the project record for a fresh session
+    and propose a new one, at most once per stopping point,
+    without tool configuration or hooks.
+  - Reason: user, 2026-11-19, after having to ask for it:
+    "What I meant was make proposing to start a new session automatic
+    when it would be better, instead of me prompting for it."
+    And, on a session-start hook: "No using Claude Code config for this."
+    Agreed ("Yes.") to proposing at most once.
+  - Amended, 2026-11-19: the sentence "Do not use tool configuration
+    or hooks for this." is removed.
+    "No using Claude Code config for this." was about how to make the
+    change, as an instruction rather than a hook, not about what agents
+    may use: "I did not mean that the agent cannot use agent tools.
+    That was for the instruction to be added."
+- **D-6** `[accepted]` Help deciding: reason first, then wait.
+  - Change: a rule that when asked for help deciding,
+    the agent gives its recommendation with its reasoning
+    and waits for the decision before implementing it.
+  - Reason: user, 2026-11-10, after writing
+    "Help me decide on the line of sight",
+    when the agent recommended a design and began coding it
+    in the same reply:
+    "Can you explain the reasoning first?"
+    The user then chose a different design.
+    User, 2026-11-28, agreed to the change.
+- **D-7** `[accepted]` One objectives record per project.
+  - Change: the session start reads the objectives index,
+    usually `.meta/objectives/<trunk>/objectives/OBJECTIVES.md`,
+    instead of the index of the current branch,
+    following objectives-record 6.5.0, which keeps one record per repository.
+  - Reason: user, 2026-11-28: "Keep a single objectives branch."
+- **D-8** `[accepted]` Load the objectives record when asked about progress.
+  - Change: the session start no longer reads the objectives index
+    or runs `git worktree list`;
+    the record is loaded when the user asks about the project's state
+    or progress: through the objectives-record skill,
+    or without it the record's `skill/working.md`,
+    or without that its `OBJECTIVES.md`.
+  - Reason: from objectives-record 6.5.0 the index holds no rules;
+    they are in the record's copy of the skill,
+    so the index alone gave the position without the rules.
+    User, 2026-11-28: "Is `OBJECTIVES` the appropriate file to check for records?"
+    and "How would an agent know whether the directory holds a record?"
+    Then, on a draft listing objectives branches at every session start:
+    "Sounds complicated. Consider either loading the skill if it exists
+    or `skill/working.md` or `OBJECTIVES.md`
+    when project state or progress is queried."
+    Sessions that do not need the record no longer read it.
+  - Lost: a session given a task without a question about progress
+    does not read the record's next action, decisions or constraints,
+    and does not update it.
+- **D-9** `[accepted]` Load the instruction backlog through its skill.
+  - Change: the session start no longer reads `.meta/instruction-backlog.md`;
+    where `.meta/instruction-backlog.md` exists,
+    which every version of the backlog keeps,
+    the instruction-backlog skill is loaded,
+    checking for the file with `ls` rather than through git.
+    The session start no longer lists `.meta/` with `ls -a`:
+    `-a` showed nothing more inside `.meta/`,
+    and since D-8 the backlog was all the listing was for.
+    Entries are no longer named as open entries with a `When`.
+  - Reason: from instruction-backlog 3.0.0, a backlog is a directory
+    following a release of the skill that it names,
+    and the skill finds that release and loads the backlog with it.
+    User, 2026-11-28: "Instead of asking agents to read
+    the instruction backlog file, as them to use the skill
+    if it is available. Fine to ignore the backlog
+    if the skill is not available."
+    Then: "Have `AGENTS.md` explicitly check for `instructions-backlog.md`,
+    and load the skill if either exists."
+    Then: "`AGENTS.md` does not need to check for `.meta/instruction-backlog/`.
+    Is there a need to `ignore the backlog`?
+    Those files do not mean anything to the agent without the skill."
+    On `ls -a .meta`: "Why `-a`?"
+    Then: "Before [...], if the `.meta/instruction-backlog.md` file exists,
+    load the instrucion-backlog skill. Check for the file using `ls`.
+    Do not rely on Git which may ignore the file or directory."
+- **D-10** `[accepted]` The objectives-record skill's description
+  says when to load the record.
+  - Change: the bullet loading the record when asked about progress goes,
+    with its fallbacks to the record's `skill/working.md`
+    and to its `OBJECTIVES.md`;
+    the skill's description holds the triggers:
+    a question about state or progress,
+    a request to continue at the start of a session,
+    and more.
+  - Reason: from objectives-record 7.0.0, records hold no `skill/`;
+    the skill keeps every version and finds the record's.
+    As for the instruction backlog in D-9,
+    an agent without the skill does not work on the record.
+    User, 2026-11-28: "Consider doing something similar for `objectives-record`."
+    User, 2026-11-29, on "load [its objectives record with]
+    the objectives-record skill": "Is it needed?"
+    And: "Load the skill if the user simply asks to continue
+    in a fresh session."
+    Then: "Is the `AGENTS.md` mention of the skill trigger still needed?"
+    The triggers are things the user says, which a description covers,
+    and two copies had already drifted apart.
+    The instruction backlog keeps its bullet:
+    its trigger is a file to check before the first reply,
+    which only a standing instruction makes an agent do.
+  - Lost: a tool reading `AGENTS.md` without skills
+    is no longer told to load the record;
+    it could not work on a 7.0.0 record without the skill anyway.
