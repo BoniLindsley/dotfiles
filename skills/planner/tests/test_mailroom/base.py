@@ -97,6 +97,13 @@ class MailroomTest(unittest.TestCase):
                 names += self.files(project, folder, part)
         return names
 
+    def plant(
+        self, data: bytes, name: str = "planted", project: str = "flipbot"
+    ) -> None:
+        path = self.box(project, ".Outbox", "new", name)
+        with open(path, "wb") as file:
+            file.write(data)
+
     def message(
         self, headers: str = "", body: str = "Text.\n", to: str = "planner"
     ) -> bytes:
