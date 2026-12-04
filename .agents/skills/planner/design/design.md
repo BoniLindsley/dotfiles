@@ -262,9 +262,9 @@ losing all mail loses speed, not work.
 A question is first a decision in the project's record.
 
 - **Mail** is designed in [mail.md](mail.md):
-  the user has a maildir client, agents have `amail`,
+  the user has a maildir client, agents have `mailroom`,
   and a courier with no language model moves messages between them.
-  The first version is in [project.md](project.md).
+  The first version is in [project.md](../project.md).
 - **The launcher** is a plain program, and not a mail recipient.
   The planner writes requests in a directory only it can write;
   the user gives commands on the host.

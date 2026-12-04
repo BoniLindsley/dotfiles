@@ -1,8 +1,9 @@
 # Planner: mail
 
-Draft, 2026-12-03, part of [design.md](design.md). Nothing is built.
-The first version is a small two-way subset of it (agreed, `planner:D-008`):
-project mail with the planner, as in [project.md](project.md).
+Draft, 2026-12-03, part of [design.md](design.md). Only the first version is built:
+a small two-way subset (agreed, `planner:D-008`),
+project mail with the planner, as in [project.md](../project.md).
+Where they differ, `src/mailroom` and its tests are right.
 The rest is kept here for later.
 Items are **agreed** (the user said so) or **proposed** (the agent's).
 Decisions named `planner:D-` are in the planner directory's record.
@@ -26,8 +27,8 @@ Mail is a means of communication, not durable storage (agreed, `planner:D-009`):
 | In it | Left out |
 | --- | --- |
 | planner and projects, two-way | other routes, several recipients, remote |
-| `-s`, `-e`, `-H`, `--read`, `--reply`, `--handled`, `--key`, `--status` | `-t`, `--fetch`, `--wait`, `--who` |
-| `amail --deliver` on the host | courier in a container, launcher, hub |
+| `send`, `reply`, `check`, `list`, `read`, `handled`, `status`, `--key` | `-t`, `fetch`, `wait`, `who` |
+| `mailroom deliver` and `init` on the host | courier in a container, launcher, hub |
 | opening a Maildir in a client to look | the user sending and receiving by client |
 
 It tests the message format, opened and handled, resuming, keys
@@ -37,14 +38,14 @@ Anything it is found to need is added to the rest of this file.
 ## The two ends
 
 Agreed: the user reaches agents with a maildir client,
-agents use an executable, `amail`,
+agents use an executable, `mailroom`,
 and delivery between them is an implementation detail
 (`planner:D-001`, `planner:D-002`).
 
 ```text
-user:   maildir client <-> Maildir <-> amail \
-                                              couriers, or a mail server
-agents: amail <-> Maildir                    /
+user:   maildir client <-> Maildir <-> mailroom \
+                                                 couriers, or a mail server
+agents: mailroom <-> Maildir                    /
 ```
 
 Mail is asynchronous and resumable, not a chat (agreed).
@@ -65,9 +66,9 @@ The sender sees none of these: if it needs to know, it asks for a reply.
 | State | Files in the reader's Maildir | User | Agent |
 | --- | --- | --- | --- |
 | Received | `new` | delivery | delivery |
-| Noticed | `cur`, without `S` | client lists it | `amail -H` |
-| Opened | `cur`, with `S` | client opens it | `amail --read` |
-| Handled | moved to the archive folder | client's archive command | `amail --handled` |
+| Noticed | `cur`, without `S` | client lists it | `mailroom list` |
+| Opened | `cur`, with `S` | client opens it | `mailroom read` |
+| Handled | moved to the archive folder | client's archive command | `mailroom handled` |
 
 - The inbox is what still needs attention, opened or not.
 - Opened without handled: an earlier session may have acted on it,
@@ -79,29 +80,31 @@ The sender sees none of these: if it needs to know, it asks for a reply.
 
 ## Executable
 
-Proposed. Only the first four rows follow `mailx`, or sendmail for `-t`;
-it has its own name so that nobody expects the rest.
+`mailroom COMMAND` (agreed, D-9 in this skill's `DECISIONS.md`).
+`amail` takes the same as options: only `-s`, `-e` and `-H` follow `mailx`,
+or sendmail for `-t`; it has its own name so that nobody expects the rest.
 
-| Command | Does |
-| --- | --- |
-| `amail -s SUBJECT ADDRESS... < body` | send |
-| `amail -t [-i] [-oi] [-f ADDR] < message` | send from a mail client; `-f` is ignored |
-| `amail -e` | exit 0 if the inbox holds mail |
-| `amail -H` | list the inbox with stable IDs and states |
-| `--key KEY`, `--type TYPE`, `--ref ID` | options when sending |
-| `amail --read ID` | print, and mark seen |
-| `amail --reply ID < body` | send with recipient and thread filled in |
-| `amail --handled ID` | move to the archive folder |
-| `amail --deliver` | on the host only: one delivery pass |
-| `amail --fetch [MAILDIR]` | later: receive from a remote or other store |
-| `amail --wait SECONDS`, `--who`, `--status [ID]` | wait; allowed recipients; fate of sent mail |
+| `mailroom` | `amail` | Does |
+| --- | --- | --- |
+| `send SUBJECT ADDRESS < body` | `-s SUBJECT ADDRESS` | send |
+| later | `-t [-i] [-oi] [-f ADDR] < message` | send from a mail client; `-f` is ignored |
+| `check` | `-e` | exit 0 if the inbox holds mail |
+| `list` | `-H` | list the inbox with stable IDs and states |
+| `--key KEY`; later `--type TYPE`, `--ref ID` | the same | options when sending |
+| `read ID` | `--read ID` | print, and mark seen |
+| `reply ID < body` | `--reply ID` | send with recipient and thread filled in |
+| `handled ID` | `--handled ID` | move to the archive folder |
+| `status [ID]` | `--status [ID]` | the fate of sent mail |
+| `init [NAME]` | `--init [NAME]` | on the host only: make the mailbox of the current directory |
+| `deliver` | `--deliver` | on the host only: one delivery pass |
+| later: `fetch [MAILDIR]`, `wait SECONDS`, `who` | | receive from another store; wait; allowed recipients |
 
 - Changes apply at once: there is no session to quit.
   POSIX `mailx` applies its own at `quit`,
   and treats reading as handling unless `hold` is set.
 - A body is never interpreted: no `~` escapes or `!` commands.
-- Unknown options fail with usage. Errors name the fix.
-- `--read` prints the stamped headers apart from the body,
+- Unknown commands and options fail with usage. Errors name the fix.
+- `read` prints the stamped headers apart from the body,
   labels the body as data, marks lines quoted with `>`,
   decodes plain text, and lists attachments without opening them.
 - Sending returns once the message is safely in the outbox.
@@ -109,11 +112,12 @@ it has its own name so that nobody expects the rest.
 `--key D-012` gives the message an ID that does not change,
 so sending again after a crash makes no second copy.
 The same key with other text fails.
-`amail` keeps the IDs and hashes it sent;
-without its home, a repeat is possible.
+`mailroom` looks in `.Outbox` and `.Sent` for what it sent.
+With those cleared, the host's log still catches a repeat.
+A refused key can be used again.
 
 Order for an agent: record the result, send any reply with a key,
-then `--handled`.
+then `handled`.
 
 ## Message
 
@@ -135,50 +139,69 @@ so that one sender cannot suppress another's mail.
 Agreed (`planner:D-009`). Details below are proposed.
 
 ```text
-~/.local/share/amail/           host only
+~/.local/share/mailroom/        host only
   maildirs/planner -> <planner directory>/.meta/maildir
   maildirs/flipbot -> <flipbot>/.meta/maildir
+  lock                          one pass at a time
   log/                          delivery log, out of agents' reach
 
 <project>/.meta/maildir/
   tmp/ new/ cur/                inbox
+  mailroom-name                 hint for agents; the courier ignores it
   .Outbox/ .Sent/ .Refused/ .Archive/    ordinary Maildir folders
 ```
 
 Agents use `./.meta/maildir` and never see the symlinks.
-`amail --deliver` makes one pass on the host, by hand or on a timer.
+`mailroom deliver` makes one pass on the host, by hand or on a timer.
 For each message in each outbox it:
 
 1. copies it out and checks it;
 2. stamps the sender from the symlink's name and checks the route;
-3. writes it to the recipient's `tmp`, syncs and renames it into `new`;
-4. logs it, and moves the original to `.Sent`.
+3. logs the start, writes it to the recipient's `tmp`, syncs,
+   and links it into `new`, which never overwrites;
+4. logs that it is done, and moves the original to `.Sent`.
+
+`init` makes the mailbox and its symlink, and repairs missing folders.
+`deliver` makes no mailbox: it reports a missing one.
 
 - Received is being in `new`; accepted is being in `.Sent`.
   A refusal is a message from `courier`, and the original in `.Refused`.
 - Fixed names and the log catch most repeats after a crash;
   a receiver must be able to handle one.
 - **Symlinks:** agents can write everything under `.meta`.
-  `amail` trusts the project directory that the user's symlink names,
+  `mailroom` trusts the project directory that the user's symlink names,
   and opens each component below it without following symlinks.
   Tried: a plain path followed a planted symlink; this refused it.
 - It takes only regular files, without blocking on FIFOs, and caps the size.
-- It refuses a mailbox that holds files tracked by git.
-- A worktree or clone has no mailbox: `amail` says so, and creates none.
+- The agent's `mailroom` refuses to send
+  when git tracks files in the mailbox.
+  The host runs no git: a project's `core.fsmonitor`
+  can name a program, and `git ls-files` ran it (tried).
+- Linking must not follow symlinks either: a temporary file
+  swapped for one would put a hard link to a host file in the mailbox.
+- Agents and host are assumed to have the same user ID.
+- A worktree or clone has no mailbox: `mailroom` says so, and creates none.
 
 The courier is an ordinary program with no language model,
-here the host's run of `amail`.
-It is `bin/amail.py` in this skill, with `bin/test_amail.py` (proposed names;
-the user: "inside the `planner` skil, with `test_amail`", "`planner/bin/`"),
+here the host's run of `mailroom`.
+It is the package `src/mailroom` in this skill, run by `bin/mailroom`,
+with its tests in `tests/test_mailroom` (agreed;
+the user: "inside the `planner` skil, with `test_amail`", "`planner/bin/`",
+then "Have `src/amail` and `tests/test_amail`"),
 in Python 3.5's standard library, tested with `unittest`,
 since a shell cannot open hostile paths safely.
+`bin/mailroom` and `bin/amail` put only the skill's `src` on the path:
+`python3 -m mailroom` would import from the working directory,
+which on the host is a project's.
 Python 3.5 is best effort (agreed), by limiting the language
 and library features used, and need not be tested on.
 It has no f-strings, variable annotations, `secrets`,
 or `os.scandir` on a descriptor, and its newer `email` API is provisional.
 Agents have `~/.agents` read-only, so they cannot change
 the program that the host runs.
-Tests leave no `__pycache__` in a draft (`python3 -B`), since
+Tests run from the skill's directory with
+`python3 -B -m unittest discover -s tests`,
+and leave no `__pycache__` in a draft, since
 `apply-skill-drafts.bash` would install it.
 If it later runs in a container, its mounts must be decided again.
 
@@ -224,7 +247,7 @@ Proposed.
   An agent can fake mail to itself; wake limits bound that.
 - No channel specific to a harness is used (agreed, `planner:D-006`).
   Mail must work without hooks: instructions in `AGENTS.md`
-  and a skill say when to run `amail`, and the launcher checks on exit.
+  and a skill say when to run `mailroom`, and the launcher checks on exit.
   Hooks may enhance this, and nothing relies on them
   (agreed, `planner:D-007`). Where a harness has them (proposed):
 - A hook at session start prints the number of pending messages.
@@ -262,11 +285,12 @@ Others:
 ## Order
 
 1. Pasted notes, as step 2 of [steps.md](steps.md).
-2. The first version, step 2b: `amail`, delivered by hand.
+2. The first version, step 2b: `mailroom`, delivered by hand; built,
+   and taken before 1 (`planner:D-010`).
 3. A timer for delivery, if wanted.
 4. The user's client, other routes, the launcher and remote mail,
    each only once wanted.
-5. MCP around `amail`, only if using a shell proves the obstacle.
+5. MCP around `mailroom`, only if using a shell proves the obstacle.
 
 Not surveyed: existing mail tools for agents.
 No mail tools or packages are depended on.

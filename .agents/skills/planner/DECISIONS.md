@@ -59,3 +59,43 @@ Read before proposing a change to it; not needed to use it.
     not a durable storage."
   - Rejected: a spool written by a courier or the planner.
   - Lost: `git clean -fdx` deletes it; forging within a project is possible.
+- **D-8** `[accepted]` The first mail program, a package in `src/mailroom`
+  run by `bin/mailroom`, with `init`,
+  and `project.md` in force beside `SKILL.md`.
+  - Reason: user, 2026-12-04, agreed to the proposed design,
+    adding `--init`, with "Use current directory for project directory.
+    Use current directory name by default."
+  - `deliver` creates no mailbox, so that one lost is noticed.
+  - Only agents check for mail tracked by git, as the host
+    would run a program named in a project's git configuration.
+  - Rejected: the host running git with `core.fsmonitor` off;
+    reading the git index; an index of sent keys; base64 bodies.
+  - Cost: agents can skip that check; the log is never pruned;
+    a file system without hard links cannot hold a mailbox.
+  - Step 2b comes first (`planner:D-010`).
+  - A package, so that it can be reviewed in parts:
+    user, 2026-12-04, "Have `src/amail` and `tests/test_amail`.
+    The launch script can setup Python paths to run the module
+    `__main__.py`."
+    Its modules are named so that no local variable hides them:
+    `common`, `messages`, `files`, `host`, `agent`, `delivery`,
+    and `commands`, which both command lines call.
+  - Rejected: `python3 -m mailroom`, which imports from the working directory,
+    a project's that agents can write; `pathlib` for hostile paths,
+    which has no descriptor-relative operations.
+- **D-9** `[accepted]` `mailroom COMMAND`, with `amail` for options like `mailx`.
+  - Change: commands `send`, `reply`, `check`, `list`, `read`, `handled`,
+    `status`, `init` and `deliver`; `bin/amail` runs `mailroom.amail`,
+    which takes the earlier options and runs the same commands.
+    Its home, environment variables and hint file follow the name:
+    `~/.local/share/mailroom`, `MAILROOM_HOME`, `MAILROOM_ARCHIVE`,
+    `mailroom-name`.
+  - Reason: user, 2026-12-04: "Suggest another name for the package.
+    Use normal `<command>` instead of `mailx` flag commands.
+    Have `amail` run a `<package>.amail` that forwards to equivalent
+    commands." The name was left to the agent ("Your pick."):
+    a mailroom holds the mailboxes, and sorts and delivers the mail.
+  - Rejected: `agentmail`, the name of an existing product;
+    `postbox`, which names only the mailbox;
+    names for the planner alone, wrong once other routes come.
+  - Cost: two command lines to keep equal, which `test_amail.py` checks.
