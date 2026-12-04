@@ -606,3 +606,34 @@ Records start at 5.1.0; earlier reasons were not kept.
     the orchestrator doing every record write as D-8 allows,
     on two objectives touching separate code,
     to see whether parallel work saves anything.
+- **D-25** `[accepted]` 7.2.0: New objectives branches start as orphans.
+  - Change: `git-setup.md` starts `meta/<trunk>/objectives`
+    as an orphan branch holding only `objectives/`,
+    with `git worktree add --detach --no-checkout`
+    and `git switch --orphan`, which git 2.23 has,
+    instead of `git worktree add --orphan`, which needs 2.42;
+    the sparse checkout is kept only for branches started from the trunk.
+    `lifecycle.md` step 2 follows.
+    Branch name, directory, `record.sh` and `version.sh` are unchanged:
+    they depend on the name and path, not on shared history.
+    Existing records convert by changing the version line only;
+    recreating a branch as an orphan rewrites it,
+    so only at the user's request and while it is unpublished.
+  - Reason: closes the item D-18 deferred.
+    User, 2026-12-04, after a record was started from the trunk:
+    "Consider having the objectives record branch orphaned,
+    so that no merging happens back to trunk."
+    Then: "Consider as a proposal for a skill change."
+    "Draft it, inside this project."
+    Git refuses to merge unrelated histories by default;
+    the branch holds no code files, so no sparse checkout;
+    pushing it publishes no unpublished code commits,
+    and it keeps no rewritten or re-split code commits reachable.
+    Tried on git 2.47: both ways of starting the worktree,
+    `record.sh check`, `unrecorded`, `cite`, `commit` and `version.sh`
+    worked on an orphan record, and `git merge` refused it.
+  - Rejected: renaming to `meta/objectives` with the record at its root,
+    as in D-21, which needed a migration.
+  - Lost: `--allow-unrelated-histories` or files added by hand
+    still get `objectives/` into code;
+    `git log --graph --all` shows a second root.
