@@ -1,0 +1,78 @@
+# responsibility: Two projects with mailboxes, and mailroom run in-process.
+
+# Need Python 3.5 support.
+# pylint: disable=consider-using-f-string
+
+# Standard libraries.
+import contextlib
+import io
+import os
+import shutil
+import tempfile
+import unittest
+import unittest.mock
+
+from typing import List, Tuple
+
+# Internal modules.
+import mailroom.__main__
+
+
+class Stdin:
+    def __init__(self, data: bytes) -> None:
+        self.buffer = io.BytesIO(data)
+
+
+class MailroomTest(unittest.TestCase):
+    program = "mailroom"
+
+    def main(self, argv: List[str]) -> int:
+        return mailroom.__main__.main(argv)
+
+    def setUp(self) -> None:
+        self.root = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        environment = {"MAILROOM_HOME": self.path("home")}
+        patch = unittest.mock.patch.dict(os.environ, environment)
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop("MAILROOM_ARCHIVE", None)
+        # Commits in tests must not depend on the user's configuration.
+        os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+        os.environ["HOME"] = self.root
+        for name in ("planner", "flipbot"):
+            os.mkdir(self.path(name))
+            self.ok(name, "init")
+
+    def path(self, *parts: str) -> str:
+        return os.path.join(self.root, *parts)
+
+    def box(self, project: str, *parts: str) -> str:
+        return self.path(project, ".meta", "maildir", *parts)
+
+    def command(
+        self, project: str, *arguments: str, body: str = ""
+    ) -> Tuple[int, str, str]:
+        os.chdir(self.path(project))
+        out, err = io.StringIO(), io.StringIO()
+        stdin = Stdin(body.encode("utf-8"))
+        with unittest.mock.patch("sys.stdin", stdin):
+            with contextlib.redirect_stdout(out):
+                with contextlib.redirect_stderr(err):
+                    try:
+                        code = self.main([self.program] + list(arguments))
+                    except SystemExit as error:
+                        code = int(error.code or 0)
+        return code, out.getvalue(), err.getvalue()
+
+    def ok(self, project: str, *arguments: str, body: str = "") -> str:
+        code, out, err = self.command(project, *arguments, body=body)
+        self.assertEqual((code, err), (0, ""))
+        return out
+
+    def bad(self, project: str, *arguments: str, body: str = "") -> str:
+        code, _, err = self.command(project, *arguments, body=body)
+        self.assertEqual(code, 2, err)
+        return err
