@@ -147,21 +147,63 @@ install_skill() {
   printf 'Installed %s.\n' "${name}"
 }
 
+# Print the releases in the draft's versions/ that the installed skill lacks,
+# one per line, oldest first.
+new_releases() {
+  declare name="$1" directory release
+  [[ -d "${skills_dir}/${name}/versions" ]] || return 0
+  for directory in "${drafts_dir}/${name}/versions"/*/; do
+    [[ -d "${directory}" ]] || continue
+    release="${directory%/}"
+    release="${release##*/}"
+    [[ -e "${skills_dir}/${name}/versions/${release}" ]] ||
+      printf '%s\n' "${release}"
+  done | sort -V
+}
+
 show_diff() {
-  declare name="$1" installed empty=''
+  declare name="$1" installed empty='' release
+  declare -a releases=() excludes=()
   installed="${skills_dir}/${name}"
   # Compare a new skill with an empty directory, showing all its files.
   if [[ ! -e "${installed}" ]]; then
     empty="$(mktemp -d)" || return
     installed="${empty}"
   fi
+  # A new release is a full copy of the one before it with some edits,
+  # so show it against that release, by diff-release, not as new files.
+  # diff -x matches base names anywhere,
+  # but nothing else in a skill is named like a version.
+  mapfile -t releases < <(new_releases "${name}") || return
+  for release in "${releases[@]}"; do
+    excludes+=(-x "${release}")
+  done
   # diff exits with 1 when the files differ, and 2 on trouble.
   declare -i status=0
-  diff -ruN --color=auto -- "${installed}" "${drafts_dir}/${name}" ||
+  diff -ruN --color=auto "${excludes[@]}" -- \
+    "${installed}" "${drafts_dir}/${name}" ||
     status=$?
   if [[ -n "${empty}" ]]; then
     rmdir -- "${empty}" || return
   fi
+  ((status < 2)) || return
+  # Print the release diffs as diff does, without git's pager.
+  # Where the draft keeps no release before it,
+  # diff-release says so, and the release is shown as new files.
+  for release in "${releases[@]}"; do
+    GIT_PAGER=cat "${script_dir}/diff-release.bash" \
+      "${drafts_dir}/${name}" "${release}" ||
+      show_new_files "${drafts_dir}/${name}/versions/${release}" || return
+  done
+}
+
+# Show every file in directory as added.
+show_new_files() {
+  declare directory="$1" empty
+  empty="$(mktemp -d)" || return
+  declare -i status=0
+  diff -ruN --color=auto -- "${empty}" "${directory}" || status=$?
+  rmdir -- "${empty}" || return
   ((status < 2))
 }
 
