@@ -164,6 +164,8 @@ reset_managed_settings() {
   claude_state="${state_dir}/tools/claude-code/.claude"
   home="${HOME}"
   agents_dir="${HOME}/.agents"
+  ai_agents_dir="${HOME}/.config/ai-agents"
+  agents_linked=''
   config_dir="${HOME}/.config/claude"
   git_config_dir="${HOME}/.config/git"
   declare -ga run_links=() persisted_paths=()
@@ -412,4 +414,55 @@ test_the_user_configuration_in_a_writable_path_is_mounted_read_only() {
   assert_status 0
   assert_contains "${output}" \
     "type=bind,src=${user_config%/*},dst=${user_config%/*},readonly"
+}
+
+# Make ~/.config/ai-agents/src, and ~/.agents linking to it.
+make_agents_link() {
+  mkdir -p -- "${ai_agents_dir}/src"
+  ln -s -- .config/ai-agents/src "${agents_dir}"
+}
+
+test_agents_linking_to_src_is_a_link_in_the_run_image() {
+  reset_managed_settings
+  make_agents_link
+  capture select_agents_link
+  assert_status 0
+  assert_array run_links "${home}/.agents"
+  assert_equal .config/ai-agents/src "${link_targets["${home}/.agents"]}"
+  capture_run_container
+  assert_status 0
+  assert_contains "${output}" "--mount
+type=bind,src=${ai_agents_dir},dst=${home}/.config/ai-agents,readonly"
+  [[ "${output}" != *dst=${home}/.agents,* ]] ||
+    fail "expected no mount of ~/.agents: ${output}"
+  assert_contains "$(cat -- "${build}")" \
+    "lrwxrwxrwx 0/0 ${home#/}/.agents -> .config/ai-agents/src"
+}
+
+test_an_agents_directory_is_mounted_beside_ai_agents() {
+  reset_managed_settings
+  mkdir -p -- "${ai_agents_dir}/src" "${agents_dir}"
+  capture select_agents_link
+  assert_status 0
+  assert_array run_links
+  capture_run_container
+  assert_status 0
+  assert_contains "${output}" "--mount
+type=bind,src=${ai_agents_dir},dst=${home}/.config/ai-agents,readonly"
+  assert_contains "${output}" "--mount
+type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
+}
+
+test_agents_is_mounted_without_ai_agents() {
+  reset_managed_settings
+  mkdir -p -- "${agents_dir}"
+  capture select_agents_link
+  assert_status 0
+  assert_array run_links
+  capture_run_container
+  assert_status 0
+  [[ "${output}" != *ai-agents* ]] ||
+    fail "expected no mount of ~/.config/ai-agents: ${output}"
+  assert_contains "${output}" "--mount
+type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
 }

@@ -116,9 +116,11 @@ Environment:
   ANTHROPIC_BASE_URL, ANTHROPIC_MODEL
 
 Skills:
-  ~/.agents is mounted read-only. Claude Code does not read ~/.agents/skills,
-  so each skill there is symlinked into the container's ~/.claude/skills,
-  which stays writable for skills synced from claude.ai.
+  ~/.config/ai-agents is mounted read-only. When ~/.agents leads to its
+  src, the container's ~/.agents is a link to .config/ai-agents/src;
+  otherwise ~/.agents is mounted read-only. Claude Code does not read
+  ~/.agents/skills, so each skill there is symlinked into the container's
+  ~/.claude/skills, which stays writable for skills synced from claude.ai.
 
 Configuration:
   ~/.config/claude is mounted read-only, and each entry in it is symlinked
@@ -213,12 +215,13 @@ Mounts:
 
   A mount must not be at, inside or above a persisted home path (such as
   ~/.claude), /opt/tools or system directories such as /usr and /etc; nor
-  at or inside ~/.agents, ~/.config/claude or ~/.config/git, which the
-  launcher mounts on top of a mount above them; nor be ~/.cache, the
-  working directory or inside .meta/dockered-claude. A project
-  configuration that a writable mount (or the working directory) would
-  expose stays read-only: this project's, and one at the root of a
-  writable mount. Others deeper inside a writable mount are not looked for.
+  at or inside ~/.agents, ~/.config/ai-agents, ~/.config/claude or
+  ~/.config/git, which the launcher mounts on top of a mount above them;
+  nor be ~/.cache, the working directory or inside .meta/dockered-claude.
+  A project configuration that a writable mount (or the working
+  directory) would expose stays read-only: this project's, and one at the
+  root of a writable mount. Others deeper inside a writable mount are not
+  looked for.
 
   Packages are installed in an image derived from the profile's image,
   tagged by a hash of the sorted package names and the generation of the
@@ -680,6 +683,7 @@ resolve_paths() {
   # leaving room for other absolute paths.
   persists_home="${state_dir}/persists${home}"
   agents_dir="${HOME:?}/.agents"
+  ai_agents_dir="${HOME:?}/.config/ai-agents"
   config_dir="${HOME:?}/.config/claude"
   git_config_dir="${HOME:?}/.config/git"
   # Resolved, to compare with the resolved paths of writable mounts.
@@ -987,6 +991,21 @@ select_run_links() {
   done
 }
 
+# When the host's ~/.agents resolves to ~/.config/ai-agents/src,
+# add the container's ~/.agents to run_links,
+# linking to .config/ai-agents/src, which run_container mounts,
+# and set agents_linked, so that run_container does not mount ~/.agents.
+select_agents_link() {
+  declare agents src
+  [[ -d "${ai_agents_dir}" ]] || return 0
+  agents="$(realpath -m -- "${agents_dir}")" || return
+  src="$(realpath -m -- "${ai_agents_dir}/src")" || return
+  [[ "${agents}" == "${src}" ]] || return 0
+  run_links+=("${home}/.agents")
+  link_targets["${home}/.agents"]=.config/ai-agents/src
+  agents_linked=1
+}
+
 # Set hidden_paths to the paths that the image needs
 # and the persisted home paths, in the container,
 # and mounted_paths to those the launcher mounts itself.
@@ -1003,6 +1022,7 @@ set_reserved_paths() {
     "${home}/.agents"
     "${home}/.config/claude"
     "${home}/.config/git"
+    "${home}/.config/ai-agents"
   )
 }
 
@@ -2771,7 +2791,12 @@ run_container() {
     fi
   done
 
-  if [[ -d "${agents_dir}" ]]; then
+  if [[ -d "${ai_agents_dir}" ]]; then
+    docker_args+=(
+      --mount "type=bind,src=${ai_agents_dir},dst=${home}/.config/ai-agents,readonly"
+    )
+  fi
+  if [[ -z "${agents_linked}" && -d "${agents_dir}" ]]; then
     docker_args+=(
       --mount "type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
     )
@@ -3116,7 +3141,8 @@ build_images() {
 run() {
   declare image workdir state_dir state_home claude_state
   declare uid_host gid_host username groupname
-  declare home agents_dir config_dir git_config_dir
+  declare home agents_dir ai_agents_dir config_dir git_config_dir
+  declare agents_linked=''
   declare managed_settings_file user_config persists_home
   declare profile_image_id profile_generation
   declare project_config project_root profile container_image
@@ -3202,6 +3228,7 @@ run() {
   add_user_mounts || return
   warn_missing_climbed_directories
   select_run_links
+  select_agents_link || return
   prepare_persisted_paths || return
   link_agent_skills || return
   link_config_files || return
