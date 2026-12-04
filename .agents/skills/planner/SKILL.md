@@ -163,6 +163,8 @@ Read it only when the user wants to change or extend the planner:
 - [design/steps.md](design/steps.md): the small steps to adopt, in order.
 - [design/roles.md](design/roles.md): roles, how they interact,
   and what can be done by hand.
+- [design/mail.md](design/mail.md): mail between the user and agents.
+- [design/project.md](design/project.md): the first mail, with projects.
 - [design/design.md](design/design.md): the whole design,
   its reasons, what was tried and what is open.
 

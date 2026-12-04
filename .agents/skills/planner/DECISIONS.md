@@ -43,3 +43,19 @@ Read before proposing a change to it; not needed to use it.
     so that no tool takes it for instructions about the skill's directory.
   - Only an empty directory, so that a project
     never becomes a planner directory by mistake.
+- **D-6** `[proposed]` The mail design moves to `design/mail.md`:
+  a maildir client for the user, `amail` for agents,
+  and any delivery between them.
+  - Reason: user, 2026-12-03: "The idea is that I may be able
+    to interact with agents including the planner
+    with a maildir compatible client." Also "Executable.",
+    "Separate state." and, on archiving as handled, "Yes."
+  - Rejected: agents editing the files directly; a network service;
+    MCP first; `mailx`'s reading as handling; `S` as handled.
+  - Cost: `SKILL.md`'s limits differ until mail exists.
+- **D-7** `[proposed]` The first mail is one Maildir per project,
+  in `.meta/maildir`, delivered by `amail --deliver` on the host.
+  - Reason: user, 2026-12-03: "Mail is a communication mechanism,
+    not a durable storage."
+  - Rejected: a spool written by a courier or the planner.
+  - Lost: `git clean -fdx` deletes it; forging within a project is possible.

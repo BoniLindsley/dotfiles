@@ -12,14 +12,15 @@ Draft, 2026-12-02. Only the planner's own list is implemented.
 | Orchestrator | agent, one per project | keeps the record, chooses tasks, checks results, asks questions | its project's record, `agent/<id>/*` | other projects, the trunk |
 | Worker | agent, one per task or objective | does the work, reports | `agent/<id>/*` | records |
 | Subagent | inside an agent | summaries, searches, reviews | what its parent may | have a mailbox |
-| Courier | service, container | delivers mail, stamps the sender | inboxes, its log | repositories, starting agents |
+| Courier | service, container | delivers mail, stamps the sender | Maildirs, its log | repositories, starting agents |
 | Hub | service, container | checks bundles and takes them in | bare repositories | mail beyond replies, containers |
 | Launcher | service, host | starts, stops, resumes within policy | containers, mounts, its registry | mail contents, given images or commands |
 | Backup | job, host | copies hub and non-git state elsewhere | the copy | the originals |
 
 Agents write records and branches through the hub:
 they commit in their clone, and the hub takes in the bundle.
-Planner, orchestrators and workers each have an outbox and an inbox.
+Planner and projects each have a Maildir with an outbox folder,
+as [mail.md](mail.md) describes; the user and others may later.
 A reviewer role is left for later (agreed);
 an orchestrator can start a review subagent.
 
@@ -27,11 +28,14 @@ an orchestrator can start a review subagent.
 
 | From | To | What | How |
 | --- | --- | --- | --- |
-| User | Planner | items, priorities, answers, choices | conversation |
+| User | Planner | items, priorities, answers, choices | conversation, mail |
+| User | Orchestrator, worker | answers, requests | mail |
+| Orchestrator | User | questions, reports | mail |
+| Worker | User | replies only | mail |
 | User | Launcher | start, approve, stop, list | host commands |
 | User | Launcher | policy | file on the host |
 | User | Hub | merged trunk, review | git on the host |
-| Planner | User | waiting list, recommendations, approvals needed | conversation |
+| Planner | User | waiting list, recommendations, approvals needed | conversation, mail |
 | Planner | Launcher | start and stop requests | its request directory |
 | Launcher | Planner | accepted, refused, ended | result directory |
 | Planner | Orchestrator | goals, the user's answers, cancel | mail |
@@ -42,7 +46,7 @@ an orchestrator can start a review subagent.
 | Hub | That agent | accepted or refused | mail |
 | Orchestrator, worker | Repositories | what the role may read | read-only mount |
 | Launcher | Planner, orchestrator, worker | start, resume, stop | containers |
-| Launcher | Inboxes | whether mail waits for a stopped agent | file names only |
+| Launcher | Maildirs | whether mail waits for a stopped agent | file names only |
 | Subagent | Its parent | result | Claude Code |
 
 All mail passes through the courier. Not allowed:
