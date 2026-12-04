@@ -27,11 +27,35 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mailroom",
         description="Mail between the planner and projects.",
+        epilog="IDs are those of list, a unique start of one,"
+        " or a Message-ID.",
         allow_abbrev=False,
     )
     subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
     # Python 3.5 has no such argument to add_subparsers.
     subparsers.required = True
+    add_command(
+        subparsers,
+        "check",
+        commands.run_check,
+        "exit with 0 if the inbox holds mail, 1 if not, 2 on errors",
+    )
+    add_command(subparsers, "list", commands.run_list, "list the inbox")
+    read = add_command(
+        subparsers, "read", commands.run_read, "print, and mark seen"
+    )
+    read.add_argument("id", metavar="ID")
+    handled = add_command(
+        subparsers,
+        "handled",
+        commands.run_handled,
+        "move to the archive folder",
+    )
+    handled.add_argument("id", metavar="ID")
+    status = add_command(
+        subparsers, "status", commands.run_status, "show the fate of sent mail"
+    )
+    status.add_argument("id", metavar="ID", nargs="?", default="")
     init = add_command(
         subparsers,
         "init",

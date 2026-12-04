@@ -9,7 +9,7 @@ import argparse
 import sys
 
 # Internal modules.
-from . import common, host
+from . import agent, common, host
 
 
 def call(arguments: argparse.Namespace) -> int:
@@ -26,4 +26,38 @@ def call(arguments: argparse.Namespace) -> int:
 
 def run_init(arguments: argparse.Namespace) -> int:
     common.write_text(host.initialise(arguments.name))
+    return 0
+
+
+def run_check(_arguments: argparse.Namespace) -> int:
+    _, mailbox = agent.open_own_mailbox()
+    with mailbox:
+        return 0 if agent.entries(mailbox, "") else 1
+
+
+def run_list(_arguments: argparse.Namespace) -> int:
+    _, mailbox = agent.open_own_mailbox()
+    with mailbox:
+        common.write_text(agent.list_inbox(mailbox))
+    return 0
+
+
+def run_read(arguments: argparse.Namespace) -> int:
+    _, mailbox = agent.open_own_mailbox()
+    with mailbox:
+        common.write_text(agent.read_mail(mailbox, arguments.id))
+    return 0
+
+
+def run_handled(arguments: argparse.Namespace) -> int:
+    _, mailbox = agent.open_own_mailbox()
+    with mailbox:
+        agent.mark_handled(mailbox, arguments.id)
+    return 0
+
+
+def run_status(arguments: argparse.Namespace) -> int:
+    _, mailbox = agent.open_own_mailbox()
+    with mailbox:
+        common.write_text(agent.status(mailbox, arguments.id))
     return 0

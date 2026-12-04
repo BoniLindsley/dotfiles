@@ -76,3 +76,9 @@ class MailroomTest(unittest.TestCase):
         code, _, err = self.command(project, *arguments, body=body)
         self.assertEqual(code, 2, err)
         return err
+
+    def message(
+        self, headers: str = "", body: str = "Text.\n", to: str = "planner"
+    ) -> bytes:
+        text = "To: {}@agents.invalid\nMessage-ID: <x@y>\n{}\n{}"
+        return text.format(to, headers, body).encode("utf-8")
