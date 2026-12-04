@@ -1,6 +1,9 @@
 # Planner: adopting it in small steps
 
 Proposed, 2026-12-02; no step has been started.
+Step 2b is now taken first (user, `planner:D-010`):
+using the planner without the communication is a bit awkward.
+Notes pasted by hand remain the way without it.
 See [roles.md](roles.md) for the roles.
 
 Each step adds one thing to daily work, is done by hand first,
@@ -9,9 +12,9 @@ Automate a part only once doing it by hand is familiar and annoying.
 
 | Step | Add | Plays by hand | Understood after | To stop |
 | --- | --- | --- | --- | --- |
+| 2b | two-way mail with `mailroom`, delivered by hand | courier | what a useful message says; opened, handled and resuming | paste notes |
 | 1 | a planner session: tell it items, ask what to focus on | planner | what a list alone is worth | a text file |
 | 2 | at the end of project sessions, a note to paste to it | courier | what the planner needs to be told | tell it in your words |
-| 2b | two-way mail with `amail`, delivered by hand; after step 2 (proposed) | courier | what a useful message says; opened, handled and resuming | paste notes |
 | 3 | corrections you keep repeating, put in the skill | | what a planner is beyond the record | repeat them |
 | 4 | a bundle of one project, copied away and restored once | backup | what git does and does not keep | delete the copy |
 | 5 | one small task in a separate clone, returned as a bundle | worker, hub | why the trunk stays the user's | work in the checkout |
@@ -23,6 +26,15 @@ Step 4 needs no other step, and no other step needs it.
 Go on when a step has been used for about a week
 and you can say what would break without it.
 Stopping after step 3 is a good result if the list is enough.
+
+## Step 2b
+
+Built: see [project.md](../project.md).
+On the host, link `bin/mailroom` as `mailroom` in a directory on `PATH`.
+Run `mailroom init` in each project's directory,
+and `mailroom init planner` in the planner's.
+Mount `.meta` writable in containers, with the same user ID,
+and run `mailroom deliver` whenever mail should move.
 
 ## Step 1
 
