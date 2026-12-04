@@ -11,6 +11,7 @@ Automate a part only once doing it by hand is familiar and annoying.
 | --- | --- | --- | --- | --- |
 | 1 | a planner session: tell it items, ask what to focus on | planner | what a list alone is worth | a text file |
 | 2 | at the end of project sessions, a note to paste to it | courier | what the planner needs to be told | tell it in your words |
+| 2b | two-way mail with `amail`, delivered by hand; after step 2 (proposed) | courier | what a useful message says; opened, handled and resuming | paste notes |
 | 3 | corrections you keep repeating, put in the skill | | what a planner is beyond the record | repeat them |
 | 4 | a bundle of one project, copied away and restored once | backup | what git does and does not keep | delete the copy |
 | 5 | one small task in a separate clone, returned as a bundle | worker, hub | why the trunk stays the user's | work in the checkout |

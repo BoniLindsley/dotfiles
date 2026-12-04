@@ -140,7 +140,8 @@ They ask the hub to take their work, and the hub decides
 3. It checks the bundle (`git bundle verify`)
    and fetches the one branch requested, with `fetch.fsckObjects`,
    no tags and no forcing, to a name that it chooses.
-4. It replies to the agent's inbox: accepted with the commit, or why not.
+4. It replies by mail, from an outbox of its own:
+   accepted with the commit, or why not.
 
 - **Authentication is the mount.**
   Each agent's container mounts only its own outbox,
@@ -260,19 +261,10 @@ Records hold the truth and mail carries attention:
 losing all mail loses speed, not work.
 A question is first a decision in the project's record.
 
-- **Each directory has one writer.**
-  An agent writes its outbox, which the courier mounts read-only;
-  the courier writes its inbox, which the agent mounts read-only.
-  So neither can redirect the other's writes with a symlink.
-  Both are maildirs, written by atomic rename.
-- **The courier** copies from outboxes to inboxes by the routes allowed
-  for each role, stamps the sender from the directory, and nothing else.
-  It interprets no types but `ack` and receipts.
-- **Delivery at least once:** the courier answers with a receipt,
-  after which the agent deletes the message from its outbox;
-  the agent sends `ack`, after which the courier deletes it from the inbox.
-  The courier drops repeats by sender and message ID,
-  and a receiver must be able to handle a repeat.
+- **Mail** is designed in [mail.md](mail.md):
+  the user has a maildir client, agents have `amail`,
+  and a courier with no language model moves messages between them.
+  The first version is in [project.md](project.md).
 - **The launcher** is a plain program, and not a mail recipient.
   The planner writes requests in a directory only it can write;
   the user gives commands on the host.
@@ -300,21 +292,15 @@ A question is first a decision in the project's record.
   within limits of its own; only one planner session runs at a time.
 - **Emergency stop:** the user stops all agents at the launcher,
   without the courier or planner.
-- **No MCP server is needed.**
-  A small command, or a local MCP server in each container
-  around it, reads and writes the two directories.
-- **Message:** ID, sender, recipient, thread, `In-Reply-To`,
-  type (request, question, answer, report, cancel), references.
-- **Waking:** the launcher lists the inboxes of granted, stopped agents
-  and resumes those with mail, reading file names and no contents.
+- **Waking:** the launcher looks for pending mail of granted, stopped agents
+  and resumes them, as in [mail.md](mail.md#waking-and-hooks).
   It looks again after each run and at its own start,
   so no notice can be lost.
-  Running agents check at each checkpoint;
-  the planner waits with a background command that exits on mail.
+  Running agents check at each checkpoint.
 - **Request status:** queued, running, waiting_user, review, stopped, done.
   One running request per project is the project's claim.
 - **Resuming:** by session ID where it survives,
-  otherwise afresh from the record and unacknowledged mail.
+  otherwise afresh from the record and pending mail.
   Only the second must work.
 - **Limits** on restarts, messages per thread, cost,
   concurrent agents and unreviewed requests.
