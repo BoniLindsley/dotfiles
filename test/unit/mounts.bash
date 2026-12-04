@@ -232,6 +232,14 @@ test_checking_refuses_what_the_launcher_mounts() {
   assert_contains "${errors}" 'it would replace /home/someone/.agents'
 }
 
+test_checking_refuses_a_mount_inside_ai_agents() {
+  reset_mounts
+  capture check_mount_path /home/someone/.config/ai-agents/src
+  assert_status 1
+  assert_contains "${errors}" \
+    'it would replace /home/someone/.config/ai-agents'
+}
+
 test_checking_refuses_a_persisted_path_inside_the_cache() {
   reset_mounts
   capture check_mount_path /home/someone/.cache/uv
