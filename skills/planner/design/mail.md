@@ -2,7 +2,7 @@
 
 Draft, 2026-12-03, part of [design.md](design.md). Nothing is built.
 The first version is a small two-way subset of it (agreed, `planner:D-008`):
-project mail with the planner, as in [project.md](project.md).
+project mail with the planner, as in [project.md](../project.md).
 The rest is kept here for later.
 Items are **agreed** (the user said so) or **proposed** (the agent's).
 Decisions named `planner:D-` are in the planner directory's record.
