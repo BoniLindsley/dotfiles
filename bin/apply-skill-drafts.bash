@@ -5,7 +5,8 @@ __help() {
 Usage: ${script_name} [--help] [--all] [DRAFTS_DIR]
 
 Install skill drafts from a project's .meta/drafts/skills
-over the installed skills in ~/.agents/skills.
+over the skills in this repository's src/skills,
+which containers see as ~/.agents/skills once deployed.
 
 First choose drafts to see their diffs,
 then go on to choose drafts to install.
@@ -18,8 +19,8 @@ in the nearest directory up from the working directory holding .meta,
 else in the root of the git repository, else in the working directory.
 
 Environment:
-  AGENTS_SKILLS_DIR       Installed skills directory
-                          (default: \$HOME/.agents/skills)
+  AGENTS_SKILLS_DIR       Skills directory to install into
+                          (default: ${repository_root}/src/skills)
 HELP
 }
 
@@ -240,7 +241,7 @@ review_and_install() {
 }
 
 # Install the drafts in args[0], or else found by find_drafts_directory,
-# over the skills in AGENTS_SKILLS_DIR:
+# over the skills in AGENTS_SKILLS_DIR, else in src/skills of repository_root:
 # all of those that differ with kwargs[all],
 # else those chosen after reviewing their diffs.
 run() {
@@ -252,7 +253,7 @@ run() {
   else
     find_drafts_directory || return
   fi
-  skills_dir="${AGENTS_SKILLS_DIR:-${HOME:?}/.agents/skills}"
+  skills_dir="${AGENTS_SKILLS_DIR:-${repository_root}/src/skills}"
 
   if [[ ! -d "${drafts_dir}" ]]; then
     warn "no drafts directory: ${drafts_dir}"
@@ -270,6 +271,11 @@ run() {
 main() {
   declare script_name
   script_name="$(basename -- "${BASH_SOURCE[0]}")" || return
+  # The repository holding this script in its bin/,
+  # so that drafts go into this checkout and never into ~/.agents.
+  declare script_dir repository_root
+  script_dir="$(dirname -- "${BASH_SOURCE[0]}")" || return
+  repository_root="$(cd -- "${script_dir}/.." && pwd)" || return
 
   declare -A kwargs=()
   declare -a args=()
