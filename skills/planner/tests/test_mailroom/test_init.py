@@ -5,6 +5,7 @@
 
 # Standard libraries.
 import os
+import shutil
 import stat
 
 # Internal modules.
@@ -30,6 +31,17 @@ class InitTest(base.MailroomTest):
         self.assertIn("flipbot", self.bad("other", "init", "flipbot"))
         self.assertFalse(os.path.exists(self.path("other", ".meta")))
         self.assertIn("already named", self.bad("flipbot", "init", "second"))
+
+    def test_repairs_and_keeps_mail(self) -> None:
+        base = self.send()
+        shutil.rmtree(self.box("planner", ".Sent"))
+        code, _, err = self.command("planner", "deliver")
+        self.assertEqual(code, 1)
+        self.assertIn("init planner", err)
+        self.assertFalse(os.path.exists(self.box("planner", ".Sent")))
+        self.ok("planner", "init")
+        self.assertEqual(self.files("planner", ".Outbox", "new"), [base])
+        self.ok("planner", "deliver")
 
     def test_planted_symlinks(self) -> None:
         victim = self.path("victim")

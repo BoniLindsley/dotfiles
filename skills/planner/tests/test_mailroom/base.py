@@ -17,6 +17,10 @@ from typing import List, Tuple
 # Internal modules.
 import mailroom.__main__
 
+SKILL = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
+
 
 class Stdin:
     def __init__(self, data: bytes) -> None:
@@ -85,6 +89,13 @@ class MailroomTest(unittest.TestCase):
 
     def files(self, project: str, *parts: str) -> List[str]:
         return sorted(os.listdir(self.box(project, *parts)))
+
+    def all_mail(self, project: str) -> List[str]:
+        names = []
+        for folder in ("", ".Archive"):
+            for part in ("new", "cur"):
+                names += self.files(project, folder, part)
+        return names
 
     def message(
         self, headers: str = "", body: str = "Text.\n", to: str = "planner"

@@ -75,6 +75,12 @@ def make_parser() -> argparse.ArgumentParser:
         " named after it by default",
     )
     init.add_argument("name", metavar="NAME", nargs="?", default="")
+    add_command(
+        subparsers,
+        "deliver",
+        commands.run_deliver,
+        "on the host: make one delivery pass",
+    )
     return parser
 
 

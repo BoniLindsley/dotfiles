@@ -4,9 +4,11 @@
 # pylint: disable=consider-using-f-string
 
 # Standard libraries.
+import os
 import shutil
 import subprocess
 import unittest
+import unittest.mock
 
 # Internal modules.
 import mailroom.common
@@ -31,3 +33,25 @@ class GitTest(base.MailroomTest):
         self.assertIn("git rm", self.bad("flipbot", *arguments, body="x"))
         self.git("rm", "-r", "--cached", ".meta/maildir")
         self.send("flipbot", "planner")
+
+    def test_fsmonitor_is_not_run(self) -> None:
+        ran = self.path("ran")
+        hook = self.path("hook")
+        with open(hook, "w") as file:
+            file.write("#!/bin/sh\ntouch '{}'\n".format(ran))
+        os.chmod(hook, 0o755)
+        self.git("init")
+        with open(self.path("flipbot", "f"), "w"):
+            pass
+        self.git("add", "f")
+        self.git("config", "core.fsmonitor", hook)
+        self.send("flipbot", "planner")
+        self.ok("planner", "deliver")
+        self.assertFalse(os.path.exists(ran))
+
+    def test_host_runs_no_program(self) -> None:
+        self.send()
+        with unittest.mock.patch("subprocess.Popen") as popen:
+            self.ok("planner", "deliver")
+            self.ok("flipbot", "init")
+        popen.assert_not_called()

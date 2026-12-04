@@ -9,7 +9,7 @@ import argparse
 import sys
 
 # Internal modules.
-from . import agent, common, host, messages
+from . import agent, common, delivery, host, messages
 
 
 def call(arguments: argparse.Namespace) -> int:
@@ -91,3 +91,14 @@ def run_reply(arguments: argparse.Namespace) -> int:
         )
     common.write_text(base + "\n")
     return 0
+
+
+def run_deliver(arguments: argparse.Namespace) -> int:
+    courier = delivery.deliver()
+    for line in courier.reports:
+        common.write_text(line + "\n")
+    for line in courier.failures:
+        common.write_text(
+            "{}: {}\n".format(arguments.program, line), sys.stderr
+        )
+    return 1 if courier.failures else 0
