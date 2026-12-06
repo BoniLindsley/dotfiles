@@ -5,6 +5,8 @@ import asyncio
 import pathlib
 import subprocess
 
+import logging
+
 from typing import Awaitable, Callable, Iterator, List, Sequence
 
 # External dependencies.
@@ -12,9 +14,11 @@ import pytest
 
 # Internal modules.
 from bonipy35 import fsmonitor, tmux_control
-from bonipy35.tmuxtray.daemon import Tray, async_run
+from bonipy35.tmuxtray.daemon import STATUS_PREFIX, Tray, async_run
 
 from ..conftest import TmuxServer
+
+_DEFAULT_STATUS = '"#{=21:pane_title}" %H:%M %d-%b-%y'
 
 
 class FakeClient(tmux_control.ControlClient):
@@ -23,6 +27,7 @@ class FakeClient(tmux_control.ControlClient):
     def __init__(self) -> None:
         # pylint: disable=super-init-not-called
         self.sessions = ["_tray", "main"]
+        self.status = _DEFAULT_STATUS
         self.error = None  # type: None | Exception
         self.lines = []  # type: List[List[Sequence[str]]]
         self.shown = asyncio.Event()
@@ -41,14 +46,28 @@ class FakeClient(tmux_control.ControlClient):
         self.lines.append(list(commands))
         if commands[0][0] == "list-sessions":
             return [list(self.sessions)]
-        self.shown.set()
+        if commands[0][0] == "show-options":
+            return [self.status.split("\n")]
+        if list(commands[0][:3]) == ["set-option", "-g", "status-right"]:
+            self.status = commands[0][3]
+        if list(commands[0][:3]) == ["set-option", "-g", "@tray"]:
+            self.shown.set()
         return [[] for _ in commands]
 
     @property
     def texts(self) -> List[str]:
         return [
-            line[0][3] for line in self.lines if line[0][0] == "set-option"
+            line[0][3]
+            for line in self.lines
+            if list(line[0][:3]) == ["set-option", "-g", "@tray"]
         ]
+
+    @property
+    def status_changes(self) -> int:
+        return sum(
+            list(line[0][:3]) == ["set-option", "-g", "status-right"]
+            for line in self.lines
+        )
 
     @property
     def killed(self) -> bool:
@@ -268,6 +287,58 @@ class TestTray:
 
         _wait(event_loop, check())
 
+    def test_prepends_tray_to_status_once(
+        self,
+        event_loop: asyncio.AbstractEventLoop,
+        client: FakeClient,
+        directory: pathlib.Path,
+        stop: asyncio.Event,
+        tray: Tray,
+    ) -> None:
+        stop.set()
+        _wait(event_loop, tray.run(stop))
+        assert client.status == STATUS_PREFIX + _DEFAULT_STATUS
+        with fsmonitor.Observer() as observer:
+            again = Tray(
+                client=client, directory=directory, observer=observer
+            )
+            _wait(event_loop, again.run(stop))
+        assert client.status == STATUS_PREFIX + _DEFAULT_STATUS
+        assert client.status_changes == 1
+
+    def test_keeps_status_showing_tray(
+        self,
+        event_loop: asyncio.AbstractEventLoop,
+        client: FakeClient,
+        stop: asyncio.Event,
+        tray: Tray,
+    ) -> None:
+        client.status = "#{@tray} %H:%M"
+        stop.set()
+        _wait(event_loop, tray.run(stop))
+        assert client.status == "#{@tray} %H:%M"
+        assert client.status_changes == 0
+
+    @pytest.mark.parametrize("status", ["a;b", "a\nb"])
+    def test_keeps_status_it_cannot_send(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        event_loop: asyncio.AbstractEventLoop,
+        client: FakeClient,
+        tray: Tray,
+        status: str,
+    ) -> None:
+        client.status = status
+        stop = asyncio.Event()
+        stop.set()
+        with caplog.at_level(logging.WARNING):
+            _wait(event_loop, tray.run(stop))
+        assert client.status == status
+        assert client.status_changes == 0
+        assert "Not adding the tray to status-right" in caplog.text
+        # The tray is still kept in `@tray`.
+        assert client.texts == ["", ""]
+
     def test_ends_with_notices(
         self,
         event_loop: asyncio.AbstractEventLoop,
@@ -349,7 +420,7 @@ class TestAsyncRun:
             await _until(shows("C"))
             assert (
                 tmux_server.run("show-options", "-gv", "status-right").stdout
-                == status
+                == STATUS_PREFIX + status
             )
             tmux_server.run("kill-session", "-t", "main")
             await running
