@@ -56,6 +56,11 @@ Log events of directories and their subdirectories:
 python3 -m bonipy35 fsmonitor --recursive PATH...
 ```
 
+## tmux tray
+
+See the [tmuxtray documentation](src/bonipy35/tmuxtray/README.md)
+for showing icons from a directory in tmux's status line.
+
 ## Interactive Python helpers
 
 Start Python and import the REPL helpers:

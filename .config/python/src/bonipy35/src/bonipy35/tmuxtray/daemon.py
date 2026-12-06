@@ -2,7 +2,8 @@
 """Show the icons of a tray directory in tmux's status line.
 
 The daemon sets the user option `@tray` through a control mode client,
-so `status-right` shows the tray with `#{@tray}`.
+and puts `STATUS_PREFIX` before the global `status-right` on start
+unless it already mentions `@tray`.
 It wakes only for changes of the directory and for output from tmux.
 """
 
@@ -24,6 +25,40 @@ _logger = logging.getLogger(__name__)
 # The hidden session the control client attaches to,
 # so that its size and panes do not affect other sessions.
 SESSION = "_tray"
+
+# Shows the icons and a space, or nothing when there are none,
+# so that `status-right` looks unchanged without icons.
+STATUS_PREFIX = "#{?@tray,#{@tray} ,}"
+
+
+def _show_commands(text: str) -> List[List[str]]:
+    return [
+        ["set-option", "-g", "@tray", text],
+        # tmux 2.3 does not redraw for user options,
+        # but does for others, even when unchanged.
+        ["set-option", "-ga", "status-right", ""],
+    ]
+
+
+async def _clear_without_client(
+    *, environ: Mapping[str, str], tmux: Sequence[str]
+) -> None:
+    """Clear the tray with a command line, as after `SESSION` is killed."""
+    argv = list(tmux)
+    for command in _show_commands(""):
+        if len(argv) > len(tmux):
+            argv.append(";")
+        argv.extend(command)
+    process = await asyncio.create_subprocess_exec(
+        *argv,
+        env=environ,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL
+    )
+    # Fails when the server has exited, with no status line left.
+    if await process.wait():
+        _logger.info("Not cleared, tmux exited with %s", process.returncode)
 
 
 class Tray:
@@ -80,29 +115,50 @@ class Tray:
             self._changed.set()
 
     async def _update(self) -> None:
-        while True:
-            await self._changed.wait()
-            self._changed.clear()
-            try:
-                text = icons.render_directory(self._directory)
-            except FileNotFoundError:
-                # Removed before its event was read,
-                # or a link, whose removal has no event.
-                return
-            try:
+        try:
+            await self._prepend_status()
+            while True:
+                await self._changed.wait()
+                self._changed.clear()
+                try:
+                    text = icons.render_directory(self._directory)
+                except FileNotFoundError:
+                    # Removed before its event was read,
+                    # or a link, whose removal has no event.
+                    return
                 await self._show(text)
-            except (ConnectionError, tmux_control.ClientExited):
-                return
+        except (ConnectionError, tmux_control.ClientExited):
+            return
+
+    async def _prepend_status(self) -> None:
+        lines = await self._client.command(
+            "show-options", "-gv", "status-right"
+        )
+        status = "\n".join(lines)
+        if "@tray" in status:
+            return
+        # tmux 2.3 splits commands at an argument's trailing `;`,
+        # and a control mode command cannot hold a line break.
+        if ";" in status or len(lines) != 1:
+            _logger.warning(
+                "Not adding the tray to status-right"
+                " with `;` or a line break: %r",
+                status,
+            )
+            return
+        await self._client.command(
+            "set-option", "-g", "status-right", STATUS_PREFIX + status
+        )
+
+    @property
+    def is_cleared(self) -> bool:
+        """Whether the client cleared the tray last."""
+        return self._text == ""
 
     async def _show(self, text: str) -> None:
         if text == self._text:
             return
-        await self._client.run(
-            ["set-option", "-g", "@tray", text],
-            # tmux 2.3 does not redraw for user options,
-            # but does for others, even when unchanged.
-            ["set-option", "-ga", "status-right", ""],
-        )
+        await self._client.run(*_show_commands(text))
         self._text = text
 
     async def _read_notices(self) -> None:
@@ -155,4 +211,8 @@ async def async_run(
             argv, env=environ
         ) as client:
             tray = Tray(client=client, directory=directory, observer=observer)
-            await tray.run(stop)
+            try:
+                await tray.run(stop)
+            finally:
+                if not tray.is_cleared:
+                    await _clear_without_client(environ=environ, tmux=tmux)
