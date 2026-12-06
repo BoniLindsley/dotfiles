@@ -19,7 +19,7 @@ class TestParseArguments:
         monkeypatch.setattr(xdg, "state_home", lambda: tmp_path)
         argument_parser = create_argument_parser("Test.")
         arguments = parse_arguments(argument_parser, ["test"])
-        assert arguments.directory == tmp_path / "tmuxtray"
+        assert arguments.directory == tmp_path / "tmuxtray" / "icons"
 
     def test_given_directory(self, tmp_path: pathlib.Path) -> None:
         argument_parser = create_argument_parser("Test.")

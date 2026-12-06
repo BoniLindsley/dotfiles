@@ -25,13 +25,13 @@ The tray stops by itself when the last other session closes.
 
 ## Add an icon
 
-Create a file, directory or symlink in `~/.local/state/tmuxtray`
-(`$XDG_STATE_HOME/tmuxtray`)
+Create a file, directory or symlink in `~/.local/state/tmuxtray/icons`
+(`$XDG_STATE_HOME/tmuxtray/icons`)
 named `<order>_<icon>.bonipy.tray`.
 The tray shows `<icon>`:
 
 ```sh
-cd ~/.local/state/tmuxtray
+cd ~/.local/state/tmuxtray/icons
 touch 50-mail_M.bonipy.tray
 ```
 

@@ -21,7 +21,7 @@ def create_argument_parser(description: str) -> argparse.ArgumentParser:
     argument_parser.add_argument(
         "--directory",
         "-d",
-        help="Tray directory. Defaults to $XDG_STATE_HOME/tmuxtray.",
+        help="Tray directory. Defaults to $XDG_STATE_HOME/tmuxtray/icons.",
         type=pathlib.Path,
     )
     return argument_parser
@@ -32,7 +32,8 @@ def parse_arguments(
 ) -> argparse.Namespace:
     """Set up logging for the package and parse `argv` after its `[0]`.
 
-    The tray directory is filled in with its default when not given.
+    The tray directory is filled in with its default when not given,
+    a subdirectory leaving the app's state directory to other states.
     """
     # Shared with the other modules of the package.
     logger = logging.getLogger(__package__)
@@ -42,5 +43,6 @@ def parse_arguments(
         logger=logger, verbosity=arguments.verbosity
     )
     if arguments.directory is None:
-        arguments.directory = xdg.AppDirectories(app_name=APP_NAME).state_home
+        state_home = xdg.AppDirectories(app_name=APP_NAME).state_home
+        arguments.directory = state_home / "icons"
     return arguments
