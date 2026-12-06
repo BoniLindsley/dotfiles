@@ -461,3 +461,67 @@ class TestAsyncRun:
         assert tmux_server.run("show", "-gqv", "@tray").stdout.strip() == ""
         sessions = tmux_server.run("list-sessions", "-F", "#{session_name}")
         assert sessions.stdout == "main\n"
+
+    def test_clears_tray_when_its_session_is_killed(
+        self,
+        event_loop: asyncio.AbstractEventLoop,
+        directory: pathlib.Path,
+        stop: asyncio.Event,
+        tmux_server: TmuxServer,
+    ) -> None:
+        tmux_server.run("new-session", "-d", "-s", "main", "exec cat")
+        (directory / "1_A.bonipy.tray").touch()
+
+        def is_shown() -> bool:
+            output = tmux_server.run("show-options", "-gqv", "@tray").stdout
+            return output == "A\n"
+
+        async def check() -> None:
+            running = asyncio.ensure_future(
+                async_run(
+                    directory=directory,
+                    environ=tmux_server.environ,
+                    stop=stop,
+                    tmux=tmux_server.argv(),
+                )
+            )
+            await _until(is_shown)
+            tmux_server.run("kill-session", "-t", "_tray")
+            await running
+
+        _wait(event_loop, check())
+        assert tmux_server.run("show", "-gqv", "@tray").stdout.strip() == ""
+        sessions = tmux_server.run("list-sessions", "-F", "#{session_name}")
+        assert sessions.stdout == "main\n"
+
+    def test_ends_when_server_is_killed(
+        self,
+        event_loop: asyncio.AbstractEventLoop,
+        directory: pathlib.Path,
+        stop: asyncio.Event,
+        tmux_server: TmuxServer,
+    ) -> None:
+        tmux_server.run("new-session", "-d", "-s", "main", "exec cat")
+        (directory / "1_A.bonipy.tray").touch()
+
+        def is_shown() -> bool:
+            output = tmux_server.run("show-options", "-gqv", "@tray").stdout
+            return output == "A\n"
+
+        async def check() -> None:
+            running = asyncio.ensure_future(
+                async_run(
+                    directory=directory,
+                    environ=tmux_server.environ,
+                    stop=stop,
+                    tmux=tmux_server.argv(),
+                )
+            )
+            await _until(is_shown)
+            tmux_server.run("kill-server")
+            await running
+
+        _wait(event_loop, check())
+        # Clearing without a server does not start one.
+        with pytest.raises(subprocess.CalledProcessError):
+            tmux_server.run("list-sessions")

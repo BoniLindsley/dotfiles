@@ -31,6 +31,36 @@ SESSION = "_tray"
 STATUS_PREFIX = "#{?@tray,#{@tray} ,}"
 
 
+def _show_commands(text: str) -> List[List[str]]:
+    return [
+        ["set-option", "-g", "@tray", text],
+        # tmux 2.3 does not redraw for user options,
+        # but does for others, even when unchanged.
+        ["set-option", "-ga", "status-right", ""],
+    ]
+
+
+async def _clear_without_client(
+    *, environ: Mapping[str, str], tmux: Sequence[str]
+) -> None:
+    """Clear the tray with a command line, as after `SESSION` is killed."""
+    argv = list(tmux)
+    for command in _show_commands(""):
+        if len(argv) > len(tmux):
+            argv.append(";")
+        argv.extend(command)
+    process = await asyncio.create_subprocess_exec(
+        *argv,
+        env=environ,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL
+    )
+    # Fails when the server has exited, with no status line left.
+    if await process.wait():
+        _logger.info("Not cleared, tmux exited with %s", process.returncode)
+
+
 class Tray:
     """Keep `@tray` of a tmux server showing a directory's icons."""
 
@@ -120,15 +150,15 @@ class Tray:
             "set-option", "-g", "status-right", STATUS_PREFIX + status
         )
 
+    @property
+    def is_cleared(self) -> bool:
+        """Whether the client cleared the tray last."""
+        return self._text == ""
+
     async def _show(self, text: str) -> None:
         if text == self._text:
             return
-        await self._client.run(
-            ["set-option", "-g", "@tray", text],
-            # tmux 2.3 does not redraw for user options,
-            # but does for others, even when unchanged.
-            ["set-option", "-ga", "status-right", ""],
-        )
+        await self._client.run(*_show_commands(text))
         self._text = text
 
     async def _read_notices(self) -> None:
@@ -181,4 +211,8 @@ async def async_run(
             argv, env=environ
         ) as client:
             tray = Tray(client=client, directory=directory, observer=observer)
-            await tray.run(stop)
+            try:
+                await tray.run(stop)
+            finally:
+                if not tray.is_cleared:
+                    await _clear_without_client(environ=environ, tmux=tmux)
