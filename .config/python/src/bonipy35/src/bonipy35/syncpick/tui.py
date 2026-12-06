@@ -70,7 +70,9 @@ def draw(
     # Leave the final column free to avoid the bottom-right error.
     width = max(0, width - 1)
     window.erase()
-    cursor = view.cursor - view.top + 1 if view.rows else -1
+    # The help screen has no cursor row.
+    shown = view.rows and not view.help
+    cursor = view.cursor - view.top + screen.HEADER_ROWS if shown else -1
     for row, line in enumerate(view.lines(width)[:height]):
         extra = curses.A_REVERSE if row == cursor else 0
         column = 0
@@ -225,13 +227,22 @@ class App:
         self.view.message = summary + " " + self.view.message
 
 
+def start_view(*, left: str, right: str) -> screen.Screen:
+    """The screen the app starts with, hiding identical files."""
+    return screen.Screen(
+        tree.Model(shown=set(compare.State) - {compare.State.SAME}),
+        left=left,
+        right=right,
+    )
+
+
 async def run(
     daemon: rc.Daemon, window: "curses.window", *, left: str, right: str
 ) -> None:
     """Run the app in ``window``, on an ``input_loop.EventLoop``."""
     window_input = input_loop.WindowInput(window)
     app = App(
-        view=screen.Screen(tree.Model(), left=left, right=right),
+        view=start_view(left=left, right=right),
         window=window,
         compare_files=functools.partial(compare.compare, daemon),
         copy_files=functools.partial(transfer.copy_files, daemon),

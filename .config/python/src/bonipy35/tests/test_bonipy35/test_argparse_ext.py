@@ -14,6 +14,7 @@ import pytest
 from bonipy35.argparse_ext import (
     SimpleBooleanOptionalAction,
     add_function_argument,
+    parse_positive_int,
 )
 
 
@@ -274,3 +275,23 @@ class TestAddFunctionArgument:
         parser = argparse.ArgumentParser()
         add_function_argument(parser, handler)
         assert vars(parser.parse_args([])) == {"handler": handler}
+
+
+class TestParsePositiveInt:
+    @pytest.mark.parametrize(("value", "expected"), [("1", 1), ("14", 14)])
+    def test_returns_numbers_from_one(
+        self, value: str, expected: int
+    ) -> None:
+        assert parse_positive_int(value) == expected
+
+    @pytest.mark.parametrize(
+        ("value", "message"),
+        [
+            ("0", "'0' is not 1 or more"),
+            ("-3", "'-3' is not 1 or more"),
+            ("two", "'two' is not an integer"),
+        ],
+    )
+    def test_rejects_others(self, value: str, message: str) -> None:
+        with pytest.raises(argparse.ArgumentTypeError, match=message):
+            parse_positive_int(value)

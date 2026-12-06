@@ -107,7 +107,9 @@ class TestParseRule:
             parse_rule(raw, line_number=7)
         assert caught.value.line_number == 7
         parsed = parse_string(
-            "# EVENT [2025-01-01T09:00Z--2025-01-01T10:00Z] E RECUR " + raw,
+            "# EVENT [2025-01-01T09:00Z--2025-01-01T10:00Z RECUR "
+            + raw
+            + "] E",
             config=ParseConfig(strict=False),
         )
         assert parsed.warnings

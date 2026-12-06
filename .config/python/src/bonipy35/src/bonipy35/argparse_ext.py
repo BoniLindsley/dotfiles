@@ -60,6 +60,20 @@ def _parse_boolean(value: str) -> bool:
     )
 
 
+def parse_positive_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            "{0!r} is not an integer".format(value)
+        ) from error
+    if number < 1:
+        raise argparse.ArgumentTypeError(
+            "{0!r} is not 1 or more".format(value)
+        )
+    return number
+
+
 def add_function_argument(
     parser: argparse.ArgumentParser, handler: typing.Callable[..., typing.Any]
 ) -> None:

@@ -3,8 +3,11 @@
 # Standard libraries.
 import datetime
 import json
+import os
 import pathlib
 import shutil
+import stat
+import sys
 
 # External dependencies.
 import pytest
@@ -92,6 +95,36 @@ class TestFindTaskAtLine:
         task_file = model.TaskFile(path=None, total_lines=10)
         assert clock.find_task_at_line(task_file, 5) is None
 
+    @pytest.mark.parametrize(
+        ("line", "title"),
+        [
+            (2, "Subtask"),
+            (3, "Task"),  # A clock after the subtask belongs to the task.
+            (4, "Task"),  # So does its body.
+        ],
+    )
+    def test_any_heading_at_the_tasks_level_ends_a_subtask(
+        self, line: int, title: str
+    ) -> None:
+        task_file = parser.parse_string(
+            "# TODO Task\n"
+            "## TODO Subtask\n"
+            "## CLOCK: [2025-07-06T09:00:00Z]--\n"
+            "Clock notes.\n"
+        )
+        task = clock.find_task_at_line(task_file, line)
+        assert task is not None
+        assert task.title == title
+
+    def test_skipped_heading_ends_a_task(self) -> None:
+        task_file = parser.parse_string(
+            "# TODO Task\nBody.\n# Notes\nFree text.\n",
+            config=parser.ParseConfig(strict=False),
+        )
+        assert clock.find_task_at_line(task_file, 2) is not None
+        assert clock.find_task_at_line(task_file, 3) is None
+        assert clock.find_task_at_line(task_file, 4) is None
+
     def test_last_tasks_range_is_capped_at_total_lines(
         self, tmp_path: pathlib.Path
     ) -> None:
@@ -160,6 +193,17 @@ class TestTaskBreadcrumb:
             "Ship taskmd v0.1 > Write the parser > Handle edge cases"
         )
 
+    def test_event_breadcrumb_includes_enclosing_tasks_and_events(
+        self,
+    ) -> None:
+        task_file = parser.parse_string(_EVENTS)
+        event = next(
+            e for e in task_file.walk_events() if e.title == "Breakout"
+        )
+        assert clock.task_breadcrumb(task_file, event) == (
+            "Project > Meeting > Breakout"
+        )
+
     def test_task_not_in_tree_falls_back_to_its_own_title(self) -> None:
         task_file = model.TaskFile(path=None, tasks=[])
         orphan = model.Task(level=1, status=model.Status.TODO, title="orphan")
@@ -220,6 +264,14 @@ class TestLineRewriter:
         rewriter.replace_line(2, "B")
         assert rewriter.render() == "a\nB\nc\n"
 
+    @pytest.mark.parametrize("separator", ["\x0c", " ", "\x85"])
+    def test_replace_line_keeps_separators_within_a_line(
+        self, separator: str
+    ) -> None:
+        rewriter = clock.LineRewriter("a" + separator + "b\nc\n")
+        rewriter.replace_line(2, "C")
+        assert rewriter.render() == "a" + separator + "b\nC\n"
+
     def test_insert_before(self) -> None:
         rewriter = clock.LineRewriter("a\nb\nc\n")
         rewriter.insert_before(2, ["x", "y"])
@@ -257,6 +309,46 @@ class TestLineRewriter:
         assert target.read_text() == (
             "# DONE a\nsome notes\nmore notes\n# DONE b\n"
         )
+
+    @pytest.mark.skipif(
+        sys.platform == "win32", reason="Windows has no permission bits"
+    )
+    @pytest.mark.parametrize(
+        "mode", [0o600, 0o640, 0o755], ids=["0600", "0640", "0755"]
+    )
+    def test_write_atomic_keeps_the_files_mode(
+        self, tmp_path: pathlib.Path, mode: int
+    ) -> None:
+        target = tmp_path / "f.task.md"
+        target.write_text("# TODO x\n")
+        target.chmod(mode)
+        clock.LineRewriter("# DONE x\n").write_atomic(target)
+        assert stat.S_IMODE(target.stat().st_mode) == mode
+
+    def test_write_atomic_writes_through_a_symlink(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        target = tmp_path / "real" / "f.task.md"
+        target.parent.mkdir()
+        target.write_text("# TODO x\n")
+        link = tmp_path / "link.task.md"
+        try:
+            os.symlink(str(target), str(link))
+        except OSError as error:  # Windows without the privilege.
+            pytest.skip("Cannot create a symlink: {0}".format(error))
+        clock.LineRewriter("# DONE x\n").write_atomic(link)
+        assert link.is_symlink()
+        assert target.read_text() == "# DONE x\n"
+        assert sorted(os.listdir(str(tmp_path))) == ["link.task.md", "real"]
+        assert os.listdir(str(target.parent)) == ["f.task.md"]
+
+    def test_write_atomic_creates_a_missing_file(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        target = tmp_path / "new.task.md"
+        clock.LineRewriter("# TODO x\n").write_atomic(target)
+        assert target.read_text() == "# TODO x\n"
+        assert os.listdir(str(tmp_path)) == ["new.task.md"]
 
 
 # ---------------------------------------------------------------------------
@@ -354,6 +446,35 @@ class TestClockStart:
         open_count = sum(1 for c in write_parser.clocks if c.is_open())
         assert open_count == 2
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            (  # A skipped heading after the task ends it.
+                "# TODO Task\nBody.\n# Notes\nFree text.\n",
+                "# TODO Task\nBody.\n"
+                "## CLOCK: [2025-07-06T09:00:00+00:00]--\n"
+                "# Notes\nFree text.\n",
+            ),
+            (  # A skipped heading inside the task does not.
+                "# TODO Task\n## Notes\nFree text.\n# TODO Other\n",
+                "# TODO Task\n## Notes\nFree text.\n"
+                "## CLOCK: [2025-07-06T09:00:00+00:00]--\n"
+                "# TODO Other\n",
+            ),
+        ],
+        ids=["after-task", "inside-task"],
+    )
+    def test_lenient_mode_keeps_the_clock_on_the_task(
+        self, tmp_path: pathlib.Path, text: str, expected: str
+    ) -> None:
+        path = tmp_path / "skipped.task.md"
+        path.write_text(text, encoding="utf-8")
+        config = parser.ParseConfig(strict=False)
+        clock.clock_start(path, config, line=1, now=_utc(2025, 7, 6, 9, 0))
+        assert path.read_text(encoding="utf-8") == expected
+        task_file = parser.parse_file(path, config=config)
+        assert len(task_file.tasks[0].clocks) == 1
+
     def test_uses_default_config_and_now_when_omitted(
         self, tmp_path: pathlib.Path
     ) -> None:
@@ -379,6 +500,50 @@ class TestClockStart:
 # ---------------------------------------------------------------------------
 # clock_stop
 # ---------------------------------------------------------------------------
+
+
+_TWO_OPEN = (
+    "# TODO Task\n"
+    "Body.\n"
+    "## CLOCK: [2025-07-06T08:00:00Z]--[2025-07-06T08:30:00Z] Done\n"
+    "Closed notes.\n"
+    "## CLOCK: [2025-07-06T09:00:00Z]-- First\n"
+    "First notes.\n"
+    "## CLOCK: [2025-07-06T10:00:00Z]-- Second\n"
+    "Second notes.\n"
+)
+
+
+_NESTED = (
+    "# TODO Parent\n"
+    "## CLOCK: [2025-07-06T09:00:00Z]-- Parent clock\n"
+    "## TODO Child\n"
+    "Child body.\n"
+    "### TODO Grandchild\n"
+    "#### CLOCK: [2025-07-06T10:00:00Z]-- Grandchild clock\n"
+    "## TODO Sibling\n"
+    "# TODO Other\n"
+    "## TODO Other child\n"
+    "### TODO Deep\n"
+    "#### CLOCK: [2025-07-06T11:00:00Z]-- Deep clock\n"
+    "#### CLOCK: [2025-07-06T12:00:00Z]-- Deep second clock\n"
+)
+
+
+_EVENTS = (
+    "# TODO Project\n"
+    "## EVENT [2025-07-06T09:00:00Z--2025-07-06T10:00:00Z] Meeting\n"
+    "### CLOCK: [2025-07-06T09:00:00Z]-- Meeting clock\n"
+    "Meeting notes.\n"
+    "### EVENT [2025-07-06T09:30:00Z--2025-07-06T09:45:00Z] Breakout\n"
+    "#### CLOCK: [2025-07-06T09:30:00Z]-- Breakout clock\n"
+    "## TODO Follow-up\n"
+    "### CLOCK: [2025-07-06T11:00:00Z]-- Follow-up clock\n"
+    "### EVENT [2025-07-06T11:00:00Z--2025-07-06T11:30:00Z] Review\n"
+    "# EVENT [2025-07-06T12:00:00Z--2025-07-06T13:00:00Z] Standalone\n"
+    "## CLOCK: [2025-07-06T12:00:00Z]-- Standalone clock\n"
+    "# EVENT [2025-07-06T14:00:00Z--2025-07-06T15:00:00Z] Empty\n"
+)
 
 
 class TestClockStop:
@@ -480,6 +645,169 @@ class TestClockStop:
         titles = {task.title for task, _ in exc_info.value.open_sessions}
         assert titles == {"Write the parser", "Add logging"}
 
+    @pytest.mark.parametrize(
+        ("line", "closed_description"),
+        [
+            (7, "Second"),  # Heading of the second open clock (AC-065).
+            (8, "Second"),  # Inside the second open clock's notes.
+            (5, "First"),  # Heading of the first open clock.
+            (1, "First"),  # Task heading: the first open clock.
+            (2, "First"),  # Task body, outside every clock.
+        ],
+    )
+    def test_line_closes_the_clock_enclosing_it(
+        self,
+        tmp_path: pathlib.Path,
+        line: int,
+        closed_description: str,
+    ) -> None:
+        path = tmp_path / "two-open.task.md"
+        path.write_text(_TWO_OPEN, encoding="utf-8")
+        stop_at = _utc(2025, 7, 6, 11, 0)
+        result = clock.clock_stop(
+            path, parser.ParseConfig(strict=False), line=line, at=stop_at
+        )
+        assert result.description == closed_description
+        clocks = (
+            parser.parse_file(path, config=parser.ParseConfig(strict=False))
+            .tasks[0]
+            .clocks
+        )
+        closed = {c.description for c in clocks if c.end == stop_at}
+        assert closed == {closed_description}
+        assert sum(1 for c in clocks if c.is_open()) == 1
+
+    @pytest.mark.parametrize("line", [3, 4])
+    def test_line_in_a_closed_clock_raises(
+        self, tmp_path: pathlib.Path, line: int
+    ) -> None:
+        path = tmp_path / "two-open.task.md"
+        path.write_text(_TWO_OPEN, encoding="utf-8")
+        original = path.read_bytes()
+        with pytest.raises(clock.NoOpenSessionError, match="line 3"):
+            clock.clock_stop(
+                path, parser.ParseConfig(strict=False), line=line
+            )
+        assert path.read_bytes() == original
+
+    @pytest.mark.parametrize(
+        ("line", "closed_description"),
+        [
+            (5, "Grandchild clock"),  # The task's own clock.
+            (4, "Grandchild clock"),  # Inwards before outwards.
+            (3, "Grandchild clock"),  # Inwards from the child heading.
+            (7, "Parent clock"),  # Outwards from a task without clocks.
+            (8, "Deep clock"),  # Inwards, recursively, first in order.
+            (9, "Deep clock"),  # Inwards from a middle task.
+        ],
+    )
+    def test_line_searches_inwards_then_outwards(
+        self,
+        tmp_path: pathlib.Path,
+        line: int,
+        closed_description: str,
+    ) -> None:
+        path = tmp_path / "nested.task.md"
+        path.write_text(_NESTED, encoding="utf-8")
+        result = clock.clock_stop(path, line=line, at=_utc(2025, 7, 6, 13, 0))
+        assert result.description == closed_description
+
+    def test_line_in_a_clock_after_a_subtask_closes_it(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "after-subtask.task.md"
+        path.write_text(
+            "# TODO Task\n"
+            "## TODO Subtask\n"
+            "### CLOCK: [2025-07-06T09:00:00Z]-- Subtask clock\n"
+            "## CLOCK: [2025-07-06T10:00:00Z]-- Task clock\n",
+            encoding="utf-8",
+        )
+        result = clock.clock_stop(path, line=4, at=_utc(2025, 7, 6, 11, 0))
+        assert result.description == "Task clock"
+        task = parser.parse_file(path).tasks[0]
+        assert not task.clocks[0].is_open()
+        assert task.tasks[0].clocks[0].is_open()
+
+    @pytest.mark.parametrize(
+        ("line", "closed_description"),
+        [
+            (2, "Meeting clock"),  # Event heading: its own clock.
+            (3, "Meeting clock"),  # Heading of the event's open clock.
+            (4, "Meeting clock"),  # Inside the event clock's notes.
+            (5, "Breakout clock"),  # Sub-event heading.
+            (6, "Breakout clock"),  # The sub-event's clock.
+            (1, "Meeting clock"),  # Inwards from a task into its events.
+            (9, "Follow-up clock"),  # Outwards from an event to its task.
+            (10, "Standalone clock"),  # Top-level event heading.
+            (11, "Standalone clock"),  # Top-level event's clock.
+        ],
+    )
+    def test_line_closes_open_clocks_of_events(
+        self,
+        tmp_path: pathlib.Path,
+        line: int,
+        closed_description: str,
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(_EVENTS, encoding="utf-8")
+        stop_at = _utc(2025, 7, 6, 16, 0)
+        result = clock.clock_stop(path, line=line, at=stop_at)
+        assert result.description == closed_description
+        task_file = parser.parse_file(path)
+        closed = [
+            entry.description
+            for owner in clock.walk_owners(task_file)
+            for entry in owner.clocks
+            if not entry.is_open()
+        ]
+        assert closed == [closed_description]
+        assert len(clock.list_open_clocks(task_file)) == 3
+
+    def test_event_clock_keeps_its_heading_depth(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(_EVENTS, encoding="utf-8")
+        clock.clock_stop(path, line=6, at=_utc(2025, 7, 6, 16, 0))
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert lines[5].startswith("#### CLOCK: ")
+        assert lines[5].endswith(" Breakout clock")
+
+    def test_the_single_open_clock_of_an_event_closes_without_line(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "event.task.md"
+        path.write_text(
+            "# EVENT [2025-07-06T12:00:00Z--2025-07-06T13:00:00Z] Talk\n"
+            "## CLOCK: [2025-07-06T12:00:00Z]-- Listening\n",
+            encoding="utf-8",
+        )
+        stop_at = _utc(2025, 7, 6, 13, 0)
+        result = clock.clock_stop(path, at=stop_at)
+        assert result.description == "Listening"
+        event = parser.parse_file(path).events[0]
+        assert event.clocks[0].end == stop_at
+
+    def test_line_in_an_event_with_no_open_clock_around_raises(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(_EVENTS, encoding="utf-8")
+        with pytest.raises(clock.NoOpenSessionError, match="event 'Empty'"):
+            clock.clock_stop(path, line=12)
+
+    def test_line_with_no_open_clock_around_raises(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "nested.task.md"
+        path.write_text(
+            _NESTED + "# TODO Lonely\n## TODO Lonely child\n",
+            encoding="utf-8",
+        )
+        with pytest.raises(clock.NoOpenSessionError, match="Lonely child"):
+            clock.clock_stop(path, line=14)
+
     def test_uses_default_config_and_at_when_omitted(
         self, tmp_path: pathlib.Path
     ) -> None:
@@ -526,6 +854,18 @@ class TestListOpenClocks:
             "Document the CLI",
         ]
 
+    def test_finds_open_sessions_of_events(self) -> None:
+        task_file = parser.parse_string(_EVENTS)
+        open_sessions = clock.list_open_clocks(task_file)
+        assert [
+            (owner.title, entry.description) for owner, entry in open_sessions
+        ] == [
+            ("Meeting", "Meeting clock"),
+            ("Breakout", "Breakout clock"),
+            ("Follow-up", "Follow-up clock"),
+            ("Standalone", "Standalone clock"),
+        ]
+
 
 # ---------------------------------------------------------------------------
 # clock_status
@@ -559,6 +899,56 @@ class TestClockStatus:
         path = _copy_fixture("basic.task.md", tmp_path)
         task_file = parser.parse_file(path)
         assert clock.clock_status(task_file, line=9999) == 2
+
+    @pytest.mark.parametrize(
+        ("line", "code"),
+        [
+            (3, 0),  # Inwards: the grandchild's open clock.
+            (7, 0),  # Outwards: the parent's open clock.
+            (14, 1),  # Nothing open in or around the lonely child.
+        ],
+    )
+    def test_line_uses_the_stop_search(
+        self, tmp_path: pathlib.Path, line: int, code: int
+    ) -> None:
+        path = tmp_path / "nested.task.md"
+        path.write_text(
+            _NESTED + "# TODO Lonely\n## TODO Lonely child\n",
+            encoding="utf-8",
+        )
+        assert clock.clock_status(parser.parse_file(path), line=line) == code
+
+    def test_file_wide_open_with_only_an_event_clock(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-07-06T12:00:00Z--2025-07-06T13:00:00Z] Talk\n"
+            "## CLOCK: [2025-07-06T12:00:00Z]--\n"
+        )
+        assert clock.clock_status(task_file) == 0
+
+    @pytest.mark.parametrize(
+        ("line", "code"),
+        [
+            (3, 0),  # The event's own open clock.
+            (9, 0),  # Outwards from an event to its task.
+            (10, 0),  # A top-level event's open clock.
+            (12, 1),  # Nothing open in or around the empty event.
+        ],
+    )
+    def test_line_reports_open_clocks_of_events(
+        self, line: int, code: int
+    ) -> None:
+        task_file = parser.parse_string(_EVENTS)
+        assert clock.clock_status(task_file, line=line) == code
+
+    def test_line_in_a_closed_clock_is_closed(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        path = tmp_path / "two-open.task.md"
+        path.write_text(_TWO_OPEN, encoding="utf-8")
+        task_file = parser.parse_file(
+            path, config=parser.ParseConfig(strict=False)
+        )
+        assert clock.clock_status(task_file, line=4) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -688,6 +1078,21 @@ class TestCliClock:
         assert "line" in payload[0]
         assert "start" in payload[0]
 
+    def test_list_open_outputs_event_clocks(
+        self, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(_EVENTS, encoding="utf-8")
+        exit_code = clock.main(["clock", "list-open", str(path)])
+        assert exit_code == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert [(entry["task"], entry["line"]) for entry in payload] == [
+            ("Project > Meeting", 3),
+            ("Project > Meeting > Breakout", 6),
+            ("Project > Follow-up", 8),
+            ("Standalone", 11),
+        ]
+
     def test_status_open(
         self, tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -717,8 +1122,8 @@ class TestCliClock:
     def test_lenient_flag_threaded_through(
         self, tmp_path: pathlib.Path
     ) -> None:
-        path = tmp_path / "lower.task.md"
-        path.write_text("# todo lowercase\nsome text\n")
+        path = tmp_path / "stray.task.md"
+        path.write_text("# TODO A\nsome text\n# Notes\nfree text\n")
         exit_code = clock.main(
             ["clock", "start", str(path), "--line", "1", "--lenient"],
         )

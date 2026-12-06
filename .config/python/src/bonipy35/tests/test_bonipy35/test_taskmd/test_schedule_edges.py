@@ -78,7 +78,7 @@ class TestSummarize:
             event.scheduled_start,
             event.scheduled_end,
             filter_=ScheduleFilter(tags=["missing"]),
-        )
+        ).groups
 
     def test_invalid_group_is_rejected(self) -> None:
         parsed = parse_string(_EVENT)
@@ -148,6 +148,23 @@ class TestMain:
         else:
             assert output.strip()
 
+    def test_days_counts_the_start_date(
+        self,
+        tmp_path: pathlib.Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        path = tmp_path / "events.task.md"
+        path.write_text(
+            "# EVENT [2025-06-14T12:00Z--2025-06-14T13:00Z] Last\n"
+            "# EVENT [2025-06-15T12:00Z--2025-06-15T13:00Z] After\n"
+        )
+        arguments = [str(path), "--from", "2025-06-01", "--days", "14"]
+        assert (
+            main(["schedule", "show"] + arguments + ["--format", "json"]) == 0
+        )
+        output = json.loads(capsys.readouterr().out)
+        assert [occurrence["title"] for occurrence in output] == ["Last"]
+
     def test_invalid_date_is_argument_error(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -155,3 +172,43 @@ class TestMain:
             main(["schedule", "show", "--from", "2025-02-30"])
         assert caught.value.code == 2
         assert "not a valid ISO-8601 date" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("subcommand", ["show", "conflicts", "summary"])
+    @pytest.mark.parametrize(
+        ("days", "message"),
+        [
+            ("0", "'0' is not 1 or more"),
+            ("-3", "'-3' is not 1 or more"),
+            ("two", "'two' is not an integer"),
+        ],
+    )
+    def test_days_below_one_is_argument_error(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        subcommand: str,
+        days: str,
+        message: str,
+    ) -> None:
+        with pytest.raises(SystemExit) as caught:
+            main(["schedule", subcommand, "--days", days])
+        assert caught.value.code == 2
+        assert message in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        ("subcommand", "default"),
+        [("show", 14), ("conflicts", 14), ("summary", 30)],
+    )
+    def test_days_has_help_text(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        subcommand: str,
+        default: int,
+    ) -> None:
+        with pytest.raises(SystemExit) as caught:
+            main(["schedule", subcommand, "--help"])
+        assert caught.value.code == 0
+        help_text = " ".join(capsys.readouterr().out.split())
+        assert (
+            "--days N number of days in the window, the start date included,"
+            " when --to is omitted (default: {0})".format(default)
+        ) in help_text

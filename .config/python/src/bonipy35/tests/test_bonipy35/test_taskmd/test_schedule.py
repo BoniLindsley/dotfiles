@@ -19,13 +19,16 @@ def _utc(
     )
 
 
+_PLUS_TWO = datetime.timezone(datetime.timedelta(hours=2))
+
+
 def _parse(text: str) -> model.TaskFile:
     return parser.parse_string(text)
 
 
 _TOP_LEVEL_EVENT = (
-    "# EVENT [2025-09-01T10:00+00:00--2025-09-01T11:00+00:00] "
-    "Sprint planning RECUR +1w :meeting:\n"
+    "# EVENT [2025-09-01T10:00+00:00--2025-09-01T11:00+00:00 RECUR +1w] "
+    "Sprint planning :meeting:\n"
     "### CLOCK: [2025-09-01T10:08+00:00]--[2025-09-01T10:52+00:00]\n"
 )
 
@@ -174,7 +177,65 @@ class TestRenderAgenda:
         assert "Mon 2025-09-01" in text
         assert "Mon 2025-09-08" in text
         assert "(recurring)" in text
+        assert "late" not in text
+
+    def test_divergence_shown_for_non_recurring_events(self) -> None:
+        task_file = _parse(_TOP_LEVEL_EVENT.replace(" RECUR +1w]", "]"))
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 8, 23)
+        )
+        text = schedule.render_agenda_text(occurrences)
         assert "[+8m late, -8m short]" in text
+        payload = json.loads(schedule.render_agenda_json(occurrences))
+        assert payload[0]["divergence"] == "[+8m late, -8m short]"
+
+    def test_text_shows_local_times(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-03-31T10:00+01:00--2025-03-31T11:00+01:00]"
+            " Standup\n"
+            "# EVENT [2025-03-31T23:30Z--2025-04-01T00:30Z] Late\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 3, 31), _utc(2025, 4, 1, 23)
+        )
+        text = schedule.render_agenda_text(
+            occurrences, local_timezone=_PLUS_TWO
+        )
+        assert text.splitlines() == [
+            "Mon 2025-03-31",
+            "  11:00\u201312:00  Standup",
+            "",
+            "Tue 2025-04-01",
+            "  01:30\u201302:30  Late",
+        ]
+
+    def test_local_recurring_event_keeps_its_time_across_dst(
+        self,
+    ) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-03-17T10:00--2025-03-17T11:00 RECUR +1w]"
+            " Standup\n",
+            config=parser.ParseConfig(local_timezone=_PLUS_TWO),
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 3, 17), _utc(2025, 4, 7, 23)
+        )
+        text = schedule.render_agenda_text(
+            occurrences, local_timezone=_PLUS_TWO
+        )
+        assert [line for line in text.splitlines() if "Standup" in line] == [
+            "  10:00\u201311:00  Standup"
+        ] + ["  10:00\u201311:00  Standup (recurring)"] * 3
+
+    def test_json_keeps_stored_offsets(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-03-31T10:00+01:00--2025-03-31T11:00+01:00] S\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 3, 31), _utc(2025, 3, 31, 23)
+        )
+        payload = json.loads(schedule.render_agenda_json(occurrences))
+        assert payload[0]["start"] == "2025-03-31T10:00:00+01:00"
 
     def test_json_round_trips(self) -> None:
         task_file = _parse(_TOP_LEVEL_EVENT)
@@ -184,6 +245,7 @@ class TestRenderAgenda:
         payload = json.loads(schedule.render_agenda_json(occurrences))
         assert payload[0]["title"] == "Sprint planning"
         assert payload[0]["recurring"] is False
+        assert payload[0]["divergence"] is None
 
 
 class TestFindConflicts:
@@ -206,8 +268,64 @@ class TestFindConflicts:
         payload = json.loads(schedule.render_conflicts_json(conflicts))
         assert len(payload) == 1
 
+    def test_render_text_in_local_time(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-03-31T10:00+01:00--2025-03-31T11:00+01:00] A\n"
+            "# EVENT [2025-03-31T10:30+01:00--2025-03-31T11:30+01:00] B\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 3, 31), _utc(2025, 3, 31, 23)
+        )
+        text = schedule.render_conflicts_text(
+            schedule.find_conflicts(occurrences), local_timezone=_PLUS_TWO
+        )
+        assert text == (
+            "A (2025-03-31T11:00+02:00--2025-03-31T12:00+02:00)"
+            " overlaps B (2025-03-31T11:30+02:00--2025-03-31T12:30+02:00)"
+            " by 30m"
+        )
+
     def test_no_conflicts(self) -> None:
         assert schedule.render_conflicts_text([]) == "(no conflicts in range)"
+
+    def test_nested_events_do_not_conflict_with_ancestors(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-09-01T09:00Z--2025-09-01T12:00Z] Workshop\n"
+            "## EVENT [2025-09-01T09:00Z--2025-09-01T10:00Z] Session\n"
+            "### EVENT [2025-09-01T09:00Z--2025-09-01T09:30Z] Talk\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 1, 23)
+        )
+        assert not schedule.find_conflicts(occurrences)
+
+    def test_nested_event_does_not_conflict_with_recurring_parent(
+        self,
+    ) -> None:
+        task_file = _parse(
+            "# EVENT [2025-09-01T09:00Z--2025-09-01T12:00Z RECUR +1d]"
+            " Workshop\n"
+            "## EVENT [2025-09-02T09:00Z--2025-09-02T10:00Z] Session\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 3)
+        )
+        assert not schedule.find_conflicts(occurrences)
+
+    def test_sibling_nested_events_conflict(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-09-01T09:00Z--2025-09-01T12:00Z] Workshop\n"
+            "## EVENT [2025-09-01T09:00Z--2025-09-01T10:00Z] Session 1\n"
+            "## EVENT [2025-09-01T09:30Z--2025-09-01T10:30Z] Session 2\n"
+        )
+        occurrences = schedule.collect_occurrences(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 1, 23)
+        )
+        conflicts = schedule.find_conflicts(occurrences)
+        assert [
+            (conflict.first.event.title, conflict.second.event.title)
+            for conflict in conflicts
+        ] == [("Session 1", "Session 2")]
 
 
 class TestSummarize:
@@ -218,7 +336,7 @@ class TestSummarize:
             _utc(2025, 9, 1),
             _utc(2025, 9, 15, 23),
             group_by="tag",
-        )
+        ).groups
         assert groups["meeting"].count == 3
         assert groups["meeting"].actual == datetime.timedelta(minutes=44)
 
@@ -229,7 +347,7 @@ class TestSummarize:
             _utc(2025, 9, 1),
             _utc(2025, 9, 2),
             group_by="task",
-        )
+        ).groups
         assert "Implement the parser" in groups
 
     def test_group_by_day_and_week(self) -> None:
@@ -239,14 +357,14 @@ class TestSummarize:
             _utc(2025, 9, 1),
             _utc(2025, 9, 15),
             group_by="day",
-        )
+        ).groups
         assert "2025-09-01" in by_day
         by_week = schedule.summarize(
             [task_file],
             _utc(2025, 9, 1),
             _utc(2025, 9, 15),
             group_by="week",
-        )
+        ).groups
         assert any("-W" in key for key in by_week)
 
     def test_untagged_events_grouped_together(self) -> None:
@@ -256,21 +374,127 @@ class TestSummarize:
         )
         groups = schedule.summarize(
             [task_file], _utc(2025, 9, 1), _utc(2025, 9, 2)
-        )
+        ).groups
         assert "(untagged)" in groups
 
     def test_render_text_and_json(self) -> None:
         task_file = _parse(_TOP_LEVEL_EVENT)
-        groups = schedule.summarize(
+        summary = schedule.summarize(
             [task_file], _utc(2025, 9, 1), _utc(2025, 9, 15)
         )
-        text = schedule.render_summary_text(groups)
+        text = schedule.render_summary_text(summary)
         assert "Total:" in text
-        payload = json.loads(schedule.render_summary_json(groups))
+        payload = json.loads(schedule.render_summary_json(summary))
         assert "meeting" in payload
 
+    def test_recurring_clock_counts_outside_the_anchor(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-01-01T09:00Z--2025-01-01T10:00Z RECUR +1d] Standup\n"
+            "## CLOCK: [2025-01-05T09:00Z]--[2025-01-05T10:00Z]\n"
+        )
+        summary = schedule.summarize(
+            [task_file],
+            _utc(2025, 1, 5),
+            _utc(2025, 1, 5, 23),
+            group_by="day",
+        )
+        row = summary.groups["2025-01-05"]
+        assert (row.count, row.scheduled, row.actual) == (
+            1,
+            datetime.timedelta(hours=1),
+            datetime.timedelta(hours=1),
+        )
+
+    def test_clocks_are_clipped_to_the_window(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-01-05T09:00Z--2025-01-05T10:00Z] E\n"
+            "## CLOCK: [2025-01-04T23:00Z]--[2025-01-05T01:00Z]\n"
+            "## CLOCK: [2025-01-05T23:30Z]--[2025-01-06T00:30Z]\n"
+            "## CLOCK: [2025-01-07T09:00Z]--[2025-01-07T10:00Z]\n"
+            "## CLOCK: [2025-01-05T12:00Z]--\n"
+        )
+        summary = schedule.summarize(
+            [task_file],
+            _utc(2025, 1, 5),
+            datetime.datetime.combine(
+                datetime.date(2025, 1, 5), datetime.time.max
+            ).replace(tzinfo=datetime.timezone.utc),
+        )
+        assert summary.total.actual == datetime.timedelta(minutes=90)
+
+    def test_clocks_are_split_at_midnight_in_local_time(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-01-05T07:00Z--2025-01-05T08:00Z] E\n"
+            "## CLOCK: [2025-01-05T21:00Z]--[2025-01-06T23:00Z]\n"
+        )
+        groups = schedule.summarize(
+            [task_file],
+            _utc(2025, 1, 1),
+            _utc(2025, 1, 31),
+            group_by="day",
+            local_timezone=_PLUS_TWO,
+        ).groups
+        assert [
+            (key, groups[key].count, groups[key].actual)
+            for key in sorted(groups)
+        ] == [
+            ("2025-01-05", 1, datetime.timedelta(hours=1)),
+            ("2025-01-06", 0, datetime.timedelta(hours=24)),
+            ("2025-01-07", 0, datetime.timedelta(hours=1)),
+        ]
+
+    def test_occurrences_group_by_local_day(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-01-05T23:00Z--2025-01-05T23:30Z] Late\n"
+        )
+        groups = schedule.summarize(
+            [task_file],
+            _utc(2025, 1, 1),
+            _utc(2025, 1, 31),
+            group_by="day",
+            local_timezone=_PLUS_TWO,
+        ).groups
+        assert sorted(groups) == ["2025-01-06"]
+
     def test_render_empty(self) -> None:
-        assert schedule.render_summary_text({}) == "(no events in range)"
+        assert (
+            schedule.render_summary_text(schedule.Summary())
+            == "(no events in range)"
+        )
+
+    def test_total_counts_a_multi_tag_occurrence_once(self) -> None:
+        task_file = _parse(
+            "# EVENT [2025-09-01T10:00+00:00--2025-09-01T11:00+00:00] "
+            "Sync :a:b:\n"
+            "### CLOCK: [2025-09-01T10:00+00:00]--[2025-09-01T10:30+00:00]\n"
+        )
+        summary = schedule.summarize(
+            [task_file], _utc(2025, 9, 1), _utc(2025, 9, 2), group_by="tag"
+        )
+        assert sorted(summary.groups) == ["a", "b"]
+        assert [
+            (row.count, row.scheduled, row.actual)
+            for row in [
+                summary.groups["a"],
+                summary.groups["b"],
+                summary.total,
+            ]
+        ] == [
+            (1, datetime.timedelta(hours=1), datetime.timedelta(minutes=30))
+        ] * 3
+        total_line = schedule.render_summary_text(summary).splitlines()[-1]
+        assert total_line.split() == [
+            "Total:",
+            "1",
+            "events",
+            "1h",
+            "00m",
+            "scheduled",
+            "30m",
+            "actual",
+            "-30m",
+            "total",
+        ]
 
 
 class TestCli:

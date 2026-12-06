@@ -26,6 +26,11 @@ Each file's result shows as it finishes,
 and the comparison refreshes afterwards.
 Stop ends copying within a file or two.
 Nothing is deleted.
+A different file's "diff" button shows a unified diff under the table,
+`+` for lines only on the left and `-` for lines only on the right.
+Binary files, files over 1 MB
+and files differing only in line endings
+are reported instead.
 Press Ctrl+C to stop the server.
 `--port PORT` picks the port instead of any free one.
 
@@ -66,6 +71,10 @@ States are those of `rclone check --combined`:
 `=` same, `*` different, `+` left only, `-` right only, `!` error.
 A missing side shows `-` for its size and time,
 and a location that does not exist compares as empty.
+Contents are compared by hashes the two sides have in common;
+without one, by `rclone cryptcheck` if a side is a crypt remote,
+which reads the other side in full,
+and otherwise by size only.
 The exit status is 0 if all files are the same,
 1 if any differ, and 2 on errors.
 

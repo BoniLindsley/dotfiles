@@ -3,6 +3,8 @@
 # Standard libraries.
 import datetime
 
+from typing import List
+
 # External dependencies.
 import pytest
 
@@ -171,3 +173,198 @@ class TestExpand:
         anchor = _dt(2025, 1, 10, 10)
         result = recur.expand(rule, anchor, _dt(2025, 1, 1), _dt(2025, 1, 5))
         assert not result
+
+
+class TestFirstOccurrence:
+    def test_at_or_after_start(self) -> None:
+        rule = recur.parse_rule("+1w MON,WED")
+        anchor = _dt(2025, 9, 1, 10)  # A Monday.
+        assert recur.first_occurrence(rule, anchor, _dt(2025, 9, 3, 10)) == (
+            _dt(2025, 9, 3, 10)
+        )
+        assert recur.first_occurrence(
+            rule, anchor, _dt(2025, 9, 3, 10, 1)
+        ) == _dt(2025, 9, 8, 10)
+
+    def test_not_before_anchor(self) -> None:
+        rule = recur.parse_rule("+1d")
+        anchor = _dt(2025, 9, 1, 10)
+        assert recur.first_occurrence(rule, anchor, _dt(2025, 1, 1)) == (
+            anchor
+        )
+
+    def test_ignores_until(self) -> None:
+        rule = recur.parse_rule("+1d @2025-09-01")
+        anchor = _dt(2025, 9, 1, 10)
+        assert recur.first_occurrence(rule, anchor, _dt(2025, 9, 2)) == (
+            _dt(2025, 9, 2, 10)
+        )
+
+    def test_none_within_horizon(self) -> None:
+        # Every fourth February from 2025 has no 29th, so no fifth Monday.
+        rule = recur.parse_rule("+48m 5MON")
+        anchor = _dt(2025, 2, 3, 10)
+        assert (
+            recur.first_occurrence(
+                rule, anchor, _dt(2025, 3, 1), horizon_days=3000
+            )
+            is None
+        )
+
+
+class TestUnrollForClock:
+    # 2025-09-01 is a Monday; the clock starts near the fourth occurrence.
+    @pytest.mark.parametrize(
+        "raw,occurrences,anchor",
+        [
+            (
+                "+1w",
+                [_dt(2025, 9, day, 10) for day in (1, 8, 15, 22)],
+                _dt(2025, 9, 29, 10),
+            ),
+            ("++1w", [_dt(2025, 9, 22, 10)], _dt(2025, 9, 29, 10)),
+            # Nearer the 29th than the 15th.
+            ("++2w", [_dt(2025, 9, 29, 10)], _dt(2025, 10, 13, 10)),
+            ("++1w MON,WED", [_dt(2025, 9, 22, 10)], _dt(2025, 9, 24, 10)),
+            (
+                "+1w @2025-09-08",
+                [_dt(2025, 9, day, 10) for day in (1, 8)],
+                _dt(2025, 9, 15, 10),
+            ),
+        ],
+    )
+    def test_prefix(
+        self,
+        raw: str,
+        occurrences: List[datetime.datetime],
+        anchor: datetime.datetime,
+    ) -> None:
+        unrolling = recur.unroll_for_clock(
+            recur.parse_rule(raw), _dt(2025, 9, 1, 10), _dt(2025, 9, 23, 9)
+        )
+        assert unrolling.occurrences == occurrences
+        assert unrolling.anchor == anchor
+
+    @pytest.mark.parametrize(
+        "clock_start,occurrence",
+        [
+            (_dt(2025, 9, 1, 22), _dt(2025, 9, 1, 10)),
+            (_dt(2025, 9, 1, 22, 1), _dt(2025, 9, 2, 10)),
+            (_dt(2025, 8, 1), _dt(2025, 9, 1, 10)),
+        ],
+    )
+    def test_nearest_occurrence_earlier_on_tie(
+        self, clock_start: datetime.datetime, occurrence: datetime.datetime
+    ) -> None:
+        unrolling = recur.unroll_for_clock(
+            recur.parse_rule("++1d"), _dt(2025, 9, 1, 10), clock_start
+        )
+        assert unrolling.occurrences == [occurrence]
+
+    @pytest.mark.parametrize(
+        "raw,anchor,clock_start,new_anchor",
+        [
+            (
+                ".+2d",
+                _dt(2025, 9, 1, 10),
+                _dt(2025, 9, 3, 18),
+                _dt(2025, 9, 5, 10),
+            ),
+            # Restarts a week after the clock, skipping that Monday.
+            (
+                ".+1w MON,WED",
+                _dt(2025, 9, 1, 10),
+                _dt(2025, 9, 3, 11),
+                _dt(2025, 9, 10, 10),
+            ),
+            (
+                ".+1m",
+                _dt(2025, 1, 15, 9),
+                _dt(2025, 1, 20, 9),
+                _dt(2025, 2, 20, 9),
+            ),
+            # February lacks the 31st, so its date is skipped, not shifted.
+            (
+                ".+1m",
+                _dt(2025, 1, 31, 9),
+                _dt(2025, 1, 31, 9),
+                _dt(2025, 3, 31, 9),
+            ),
+            (
+                ".+1y",
+                _dt(2024, 2, 29, 9),
+                _dt(2024, 2, 29, 9),
+                _dt(2028, 2, 29, 9),
+            ),
+            (
+                ".+1y",
+                _dt(2024, 6, 9, 9),
+                _dt(2024, 6, 9, 9),
+                _dt(2025, 6, 9, 9),
+            ),
+        ],
+    )
+    def test_dot_plus_restarts_from_clock(
+        self,
+        raw: str,
+        anchor: datetime.datetime,
+        clock_start: datetime.datetime,
+        new_anchor: datetime.datetime,
+    ) -> None:
+        unrolling = recur.unroll_for_clock(
+            recur.parse_rule(raw), anchor, clock_start
+        )
+        assert len(unrolling.occurrences) == 1
+        assert unrolling.anchor == new_anchor
+
+    def test_anchor_moves_past_until(self) -> None:
+        unrolling = recur.unroll_for_clock(
+            recur.parse_rule("+1d @2025-09-02"),
+            _dt(2025, 9, 1, 10),
+            _dt(2025, 9, 10),
+        )
+        assert unrolling.occurrences == [
+            _dt(2025, 9, 1, 10),
+            _dt(2025, 9, 2, 10),
+        ]
+        assert unrolling.anchor == _dt(2025, 9, 3, 10)
+
+    def test_nothing_left_after_until(self) -> None:
+        anchor = _dt(2025, 9, 3, 10)
+        unrolling = recur.unroll_for_clock(
+            recur.parse_rule("+1d @2025-09-02"), anchor, _dt(2025, 9, 10)
+        )
+        assert not unrolling.occurrences
+        assert unrolling.anchor == anchor
+
+    def test_no_later_occurrence_within_horizon(self) -> None:
+        unrolling = recur.unroll_for_clock(
+            recur.parse_rule("++48m 1MON"),
+            _dt(2025, 2, 3, 10),
+            _dt(2025, 2, 4),
+            horizon_days=30,
+        )
+        assert unrolling.occurrences == [_dt(2025, 2, 3, 10)]
+        assert unrolling.anchor is None
+
+
+class TestUnrollUntil:
+    @pytest.mark.parametrize("raw", ["+1w", "++1w", ".+1w"])
+    def test_every_prefix_unrolls_through_the_date(self, raw: str) -> None:
+        unrolling = recur.unroll_until(
+            recur.parse_rule(raw), _dt(2025, 9, 1, 10), _dt(2025, 9, 15, 10)
+        )
+        assert unrolling.occurrences == [
+            _dt(2025, 9, 1, 10),
+            _dt(2025, 9, 8, 10),
+            _dt(2025, 9, 15, 10),
+        ]
+        assert unrolling.anchor == _dt(2025, 9, 22, 10)
+
+    def test_date_before_anchor_unrolls_nothing(self) -> None:
+        anchor = _dt(2025, 9, 1, 10)
+        unrolling = recur.unroll_until(
+            recur.parse_rule("+1w"), anchor, _dt(2025, 8, 1)
+        )
+        assert not unrolling.occurrences
+        assert unrolling.anchor == anchor

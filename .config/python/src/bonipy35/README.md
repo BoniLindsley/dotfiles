@@ -22,10 +22,39 @@ uv pip install --editable '.[dev]'
 uv run -m bonipy35 logging_ext 'Hello, World!'
 ```
 
+Using winget and uv on Windows
+
+```powershell
+# Install uv and rclone if they are missing.
+winget install --exact --id astral-sh.uv
+winget install --exact --id Rclone.Rclone  # For syncpick
+```
+
+Open a new terminal so that `%PATH%` includes them.
+Install a virtual environment into `.venv`.
+
+```powershell
+uv venv --python 3.14
+uv pip install --editable ".[curses]"  # For terminal interfaces.
+uv pip install --editable ".[curses,dev]"  # For development tools.
+
+uv run -m bonipy35 logging_ext "Hello, World!"
+```
+
 ## Asyncio and ncurses
 
 See the [curses_ext documentation](src/bonipy35/curses_ext/README.md)
 for event-loop usage, examples, and the mini-editor demonstration.
+
+## File system monitoring
+
+`bonipy35.fsmonitor` yields file system events into asyncio
+from Linux inotify, with an API following watchdog.
+Log events of directories and their subdirectories:
+
+```sh
+python3 -m bonipy35 fsmonitor --recursive PATH...
+```
 
 ## Interactive Python helpers
 

@@ -44,16 +44,51 @@ class Style(enum.Enum):
 Segment = Tuple[str, Style]
 Line = List[Segment]
 
-HELP = (
-    "Space pick  > copy to right  < copy to left"
-    "  = identical  r compare  Esc stop  q quit"
-)
+# Rows above the page: the locations and the column headings.
+HEADER_ROWS = 2
 
-# Width of the state, sizes and times after the name column.
+HELP = "? help"
+
+# Lines of the help screen, opened by "?".
+HELP_LINES = [
+    "Keys",
+    "  Up k, Down j      move",
+    "  PgUp PgDn         move by a page",
+    "  Home End          go to the first or last row",
+    "  Right Enter       expand a directory",
+    "  Left              collapse, or go to the parent directory",
+    "  Space             pick or unpick, then move down",
+    "  >                 copy picked files from left to right",
+    "  <                 copy picked files from right to left",
+    "  =                 show or hide identical files",
+    "  r                 compare again",
+    "  Esc               stop copying after the current file",
+    "  ?                 show this help",
+    "  q                 quit",
+    "",
+    "States",
+    "  same              the same on both sides",
+    "  diff              different on each side",
+    "  left, right       only on that side",
+    "  error             could not be compared",
+]
+
+# States as shown after the pick box; one-sided files name their side.
+_STATES = {
+    compare.State.SAME: "same",
+    compare.State.DIFFERENT: "diff",
+    compare.State.LEFT_ONLY: "left",
+    compare.State.RIGHT_ONLY: "right",
+    compare.State.ERROR: "error",
+}
+_STATE_WIDTH = max(len(state) for state in _STATES.values())
+# Width of the pick box and state before the names.
+_PREFIX_WIDTH = len("[ ] ") + _STATE_WIDTH + 1
+# Width of the sizes and times after the name column.
 _SIZE_WIDTH = 7
 _TIME_WIDTH = 16
-_WIDE_COLUMNS = 3 + 2 * (1 + _SIZE_WIDTH + 1 + _TIME_WIDTH)
-_NARROW_COLUMNS = 3 + 2 * (1 + _SIZE_WIDTH)
+_WIDE_COLUMNS = 2 * (1 + _SIZE_WIDTH + 1 + _TIME_WIDTH)
+_NARROW_COLUMNS = 2 * (1 + _SIZE_WIDTH)
 # Narrower names than this leave out the times.
 _MIN_NAME_WIDTH = 20
 
@@ -68,8 +103,8 @@ _COMMANDS = tuple(ord(key) for key in " =r><")
 class Screen:
     """The comparison of ``left`` and ``right`` as a scrollable tree.
 
-    ``height`` is the number of terminal rows; one is the header and one
-    the status line. ``busy`` is set by the caller while comparing or
+    ``height`` is the number of terminal rows; one names the locations,
+    one the columns, and one is the status line. ``busy`` is set by the caller while comparing or
     copying, which blocks keys that would start or change those.
     ``results`` holds copy results by path, ``None`` for success.
     """
@@ -87,6 +122,7 @@ class Screen:
         self.right = right
         self.height = height
         self.busy = False
+        self.help = False
         self.message = ""
         self.results = {}  # type: Dict[str, Union[None, str]]
         self.cursor = 0
@@ -96,7 +132,7 @@ class Screen:
     @property
     def page(self) -> int:
         """Number of rows shown at once."""
-        return max(1, self.height - 2)
+        return max(1, self.height - HEADER_ROWS - 1)
 
     def current(self) -> Union[None, tree.Row]:
         return self.rows[self.cursor] if self.rows else None
@@ -122,9 +158,18 @@ class Screen:
         self.update()
 
     def key(self, key: int) -> Action:
-        """Handle a key code, returning what the caller should do."""
+        """Handle a key code, returning what the caller should do.
+
+        A message lasts until the next key.
+        """
+        self.message = ""
+        if self.help:
+            self.help = False
+            return Action.NONE
         offset = self._offsets().get(key)
-        if offset is not None:
+        if key == ord("?"):
+            self.help = True
+        elif offset is not None:
             self._move(offset)
         elif key in _EXPAND:
             self._expand()
@@ -221,11 +266,16 @@ class Screen:
 
     def lines(self, width: int) -> List[Line]:
         """Lines to draw for ``height`` rows of ``width`` columns."""
+        if self.help:
+            return self._help_lines(width)
         header = "{}  <->  {}".format(self.left, self.right)
         lines = [[(_fit(header, width), Style.HEADER)]]  # type: List[Line]
-        wide = width - _WIDE_COLUMNS >= _MIN_NAME_WIDTH
+        wide = width - _PREFIX_WIDTH - _WIDE_COLUMNS >= _MIN_NAME_WIDTH
         name_width = max(
             1, width - (_WIDE_COLUMNS if wide else _NARROW_COLUMNS)
+        )
+        lines.append(
+            [(_fit(_heading(name_width, wide), width), Style.HEADER)]
         )
         shown = self.rows[self.top : self.top + self.page]
         for row in shown:
@@ -234,12 +284,47 @@ class Screen:
         lines.append([(_fit(self._status(), width), Style.NORMAL)])
         return lines
 
+    def _help_lines(self, width: int) -> List[Line]:
+        """The help screen, cut to fit above the status line."""
+        lines = [
+            [
+                (
+                    _fit(text, width),
+                    Style.HEADER if index == 0 else Style.NORMAL,
+                )
+            ]
+            for index, text in enumerate(
+                HELP_LINES[: max(0, self.height - 1)]
+            )
+        ]  # type: List[Line]
+        lines.extend([] for _ in range(self.height - 1 - len(lines)))
+        lines.append([(_fit("Any key closes help.", width), Style.NORMAL)])
+        return lines
+
     def _status(self) -> str:
         if self.message:
             return self.message
         if not self.rows:
             return "No files shown.  " + HELP
-        return "{}/{}  {}".format(self.cursor + 1, len(self.rows), HELP)
+        position = "{}/{}".format(self.cursor + 1, len(self.rows))
+        return "  ".join(filter(None, [position, self._picks(), HELP]))
+
+    def _picks(self) -> str:
+        """Files each copy key would copy, and how many it would overwrite."""
+        picked = [
+            entry
+            for entry in self.model.shown_entries()
+            if entry.path in self.model.picked
+        ]
+        if not picked:
+            return ""
+        to_right = sum(1 for entry in picked if entry.left)
+        to_left = sum(1 for entry in picked if entry.right)
+        # Files on both sides are overwritten whichever way they go.
+        both = sum(1 for entry in picked if entry.left and entry.right)
+        return (
+            _copies(">", to_right, both) + "  " + _copies("<", to_left, both)
+        )
 
     def _row_line(self, row: tree.Row, name_width: int, wide: bool) -> Line:
         mark = {
@@ -250,10 +335,18 @@ class Screen:
         indent = "  " * row.depth
         if isinstance(row, tree.Directory):
             toggle = "v " if self.model.is_expanded(row) else "> "
-            name = _fit(mark + indent + toggle + row.name + "/", name_width)
+            name = _fit(
+                mark
+                + " " * (_STATE_WIDTH + 1)
+                + indent
+                + toggle
+                + row.name
+                + "/",
+                name_width,
+            )
             counts = row.counts()
-            summary = " ".join(
-                state.value + str(counts[state])
+            summary = ", ".join(
+                "{} {}".format(counts[state], _STATES[state])
                 for state in compare.State
                 if state in counts
             )
@@ -262,11 +355,9 @@ class Screen:
                 (" " + summary, Style.MUTED),
             ]
         entry = row.entry
-        name = _fit(mark + indent + "  " + row.name, name_width)
-        line = [
-            (name.ljust(name_width), Style.NORMAL),
-            (" " + entry.state.value + " ", Style.NORMAL),
-        ]  # type: Line
+        state = _STATES[entry.state].ljust(_STATE_WIDTH)
+        name = _fit(mark + state + " " + indent + "  " + row.name, name_width)
+        line = [(name.ljust(name_width), Style.NORMAL)]  # type: Line
         line.extend(_sides(entry, wide))
         if entry.path in self.results:
             error = self.results[entry.path]
@@ -278,8 +369,28 @@ class Screen:
         return line
 
 
+def _copies(key: str, count: int, overwrites: int) -> str:
+    """What a copy key would do, such as ``> 2 (overwrites 1)``."""
+    text = "{} {}".format(key, count)
+    if overwrites:
+        text += " (overwrites {})".format(overwrites)
+    return text
+
+
+def _heading(name_width: int, wide: bool) -> str:
+    """Names of the columns, aligned with the rows below."""
+    heading = ("    " + "State".ljust(_STATE_WIDTH) + " Name").ljust(
+        name_width
+    )
+    for side in ("Left", "Right"):
+        heading += " " + side.rjust(_SIZE_WIDTH)
+        if wide:
+            heading += " " + "modified".ljust(_TIME_WIDTH)
+    return heading.rstrip()
+
+
 def _sides(entry: compare.Entry, wide: bool) -> List[Segment]:
-    """Sizes and times, with right values equal to the left's as "same"."""
+    """Sizes and times, with right values equal to the left's muted."""
     left = entry.left
     right = entry.right
     # Times compare as shown, since backends keep different precisions.
@@ -303,12 +414,14 @@ def _sides(entry: compare.Entry, wide: bool) -> List[Segment]:
             )
         )
     if left and right and left.size == right.size:
-        segments.append((" " + "same".rjust(_SIZE_WIDTH), Style.MUTED))
+        segments.append((" " + _size(right).rjust(_SIZE_WIDTH), Style.MUTED))
     else:
         segments.append((" " + _size(right).rjust(_SIZE_WIDTH), Style.NORMAL))
     if wide:
         if same_time:
-            segments.append((" " + "same".ljust(_TIME_WIDTH), Style.MUTED))
+            segments.append(
+                (" " + _time(right).ljust(_TIME_WIDTH), Style.MUTED)
+            )
         else:
             segments.append(
                 (

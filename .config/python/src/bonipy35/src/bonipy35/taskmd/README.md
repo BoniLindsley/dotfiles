@@ -30,9 +30,10 @@ Recurrence supports daily, weekly, monthly, and yearly intervals,
 weekly weekday lists, positive and negative monthly nth weekdays,
 and inclusive UNTIL dates.
 Invalid calendar dates are skipped rather than shifted.
-All three prefixes (`+`, `++`, `.+`) currently expand as a fixed cadence
+All three prefixes (`+`, `++`, `.+`) expand as a fixed cadence
 from the event's anchor.
-Completion-based rescheduling is not implemented.
+They differ only when occurrences are unrolled (specification section 7.4),
+which the clock commands do not do yet.
 
 The [file-format specification](SPEC.md) defines heading levels 1–6.
 The parser also accepts deeper levels
@@ -47,6 +48,9 @@ clock and event timestamps accept `±HHMM` and `±HH` offsets.
 Library callers can configure additional datetime formats.
 Lenient mode assumes the local system timezone for timestamps
 without an offset and collects a warning.
+Event timestamps may omit the offset in both modes, without a warning.
+Local time is today's UTC offset, used for every date,
+to avoid a timezone dependency on Python 3.5.
 
 Multiple open clocks can be parsed.
 In strict mode,
@@ -54,12 +58,23 @@ In strict mode,
 Lenient mode permits it.
 `clock stop` without a task selection
 requires exactly one open task clock in the file.
-Selecting a task closes its first open clock.
+`clock stop --line` takes the cursor line.
+Inside an open clock, it closes that clock;
+inside a closed clock, it is an error.
+Elsewhere it closes the first open clock of the task at the line,
+then of its subtasks, depth first,
+then of the tasks enclosing it, outwards.
+`clock status --line` reports whether that search finds an open clock.
 
-Lenient parsing preserves malformed recurrence text with a warning,
-but currently supplies a daily recurrence fallback
-to the scheduling layer.
-Use strict parsing for scheduling when invalid rules must be rejected.
+Clocks and event spans that end before they start
+do not conform to the specification,
+but are parsed in both modes without a warning.
+Reports count such a clock as a negative duration,
+and `clock stop --time` writes such an end without checking it.
+
+Lenient parsing treats an event with a malformed recurrence rule
+as not recurring, with a warning,
+and keeps the rule text in `Event.malformed_recur`.
 
 The Vim integration separates testable CLI logic
 in `src/bonipy35/taskmd/vim.py`
@@ -87,7 +102,7 @@ taskmd report path/to/notes.task.md
 # Recursively scan a directory, filter by tag and status
 taskmd report --dir ~/tasks --tag core --status TODO
 
-# Only sessions in a date range, as JSON
+# Only time inside a date range, as JSON; sessions crossing its ends are cut
 taskmd report notes.task.md --from 2025-06-01 --to 2025-06-30 --format json
 
 # Start/stop time tracking on the task at a given line
@@ -100,7 +115,7 @@ taskmd clock start notes.task.md --task-title "Write the parser"
 # See every currently-open session across the file (as JSON)
 taskmd clock list-open notes.task.md
 
-# Check whether a specific task has an open session (0=open,1=closed,2=not found)
+# Check whether clock stop --line would find an open session (0=open,1=closed,2=not found)
 taskmd clock status notes.task.md --line 12
 ```
 

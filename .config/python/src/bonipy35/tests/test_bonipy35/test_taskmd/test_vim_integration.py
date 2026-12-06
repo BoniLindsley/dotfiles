@@ -20,9 +20,10 @@ for a real install (see `utils/vimrc`/`utils/tinker.sh` for the
 interactive equivalent of this).
 
 Requires `nvim` (with `+python3`, i.e. `python3-pynvim`) on `$PATH`;
-every test here is skipped, not failed, if it's absent -- see
-`README.md`'s "Status" section for how to install it and confirm it's
-working. Also requires `bonipy35` to be importable by whichever
+every test here is skipped, not failed, if it's absent -- the skip
+reason says how to install it and confirm it's working, and
+`src/bonipy35/taskmd/README.md`'s "Vim plugin" section states the
+`+python3` requirement. Also requires `bonipy35` to be importable by whichever
 Python `nvim`'s embedded `python3` host resolves to. Rather than
 assume that's already been arranged (as `utils/tinker.sh` does, by
 checking and `pip install -e`-ing into the system interpreter), every
@@ -68,9 +69,11 @@ pytestmark = [
     pytest.mark.skipif(
         NVIM is None,
         reason=(
-            "nvim not installed -- see README.md's 'Status' section "
-            "for `apt-get install -y --fix-missing neovim` and how to "
-            "confirm +python3 support"
+            "nvim not installed -- install it with "
+            "`apt-get install -y --fix-missing neovim python3-pynvim` "
+            "and confirm +python3 support with "
+            "`nvim --headless +'python3 print(1)' +q`; see "
+            "src/bonipy35/taskmd/README.md's 'Vim plugin' section"
         ),
     ),
 ]
@@ -82,6 +85,38 @@ def fixture_nvim_path() -> pathlib.Path:
     if nvim_path is None:
         pytest.skip("Executable not available: nvim")
     return pathlib.Path(nvim_path)
+
+
+@pytest.fixture(name="nvim_python3", scope="session")
+def fixture_nvim_python3(nvim_path: pathlib.Path) -> None:
+    """Skip tests of the plugin's commands when `nvim` has no python3 provider.
+
+    `nvim` exits with 0 after a failing `python3` command,
+    so `cquit` gives the exit status instead.
+    The filetype detection tests do not need the provider.
+    """
+    completed = subprocess.run(
+        [
+            str(nvim_path),
+            "--headless",
+            "-Nu",
+            "NONE",
+            "-i",
+            "NONE",
+            "+if !has('python3') | cquit | endif",
+            "+qa",
+        ],
+        check=False,
+        stderr=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        timeout=10,
+    )
+    if completed.returncode != 0:
+        pytest.skip(
+            "nvim has no python3 provider -- install it with "
+            "`apt-get install -y python3-pynvim` "
+            "and confirm with `nvim --headless +'python3 print(1)' +q`"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -343,6 +378,7 @@ def _tomorrow(offset_days: int = 1) -> datetime.date:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_start_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -352,6 +388,7 @@ def test_clock_start_via_real_nvim(
     assert "CLOCK:" in target.read_text()
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_stop_single_open_via_real_nvim(
     nvim_path: pathlib.Path,
     tmp_path: pathlib.Path,
@@ -376,6 +413,7 @@ def test_clock_stop_single_open_via_real_nvim(
     assert "2025-06-05T13:00:00+02:00]--[2025-06-05T14:30:00+02:00]" in after
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_stop_ambiguous_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -400,20 +438,22 @@ def test_clock_stop_ambiguous_via_real_nvim(
     assert "[2025-01-01T10:00:00+00:00]--[" in after
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_status_open_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
     target = _copy_fixture("clocked.task.md", tmp_path)
-    # Line 9 sits in the body of a *closed* CLOCK: entry, but it's
-    # still within the "Write the parser" task overall, and that
-    # task has a separate, still-open session -- status is per-task,
-    # not per-clock-entry.
+    # Line 2 is in the body of "Write the parser", outside its clocks,
+    # so the status is that of the task's open clock on line 12.
+    # Inside a closed clock, such as on line 9, it would be closed,
+    # as `clock stop --line` in the taskmd README says.
     echoed = _run_and_capture_echo(
-        nvim_path, target, "TaskmdClockStatus", tmp_path, cursor_line=9
+        nvim_path, target, "TaskmdClockStatus", tmp_path, cursor_line=2
     )
     assert "taskmd: open" in echoed
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_clock_status_closed_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -430,6 +470,7 @@ def test_clock_status_closed_via_real_nvim(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_report_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -441,6 +482,7 @@ def test_report_via_real_nvim(
     assert "Grand total" in text
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_report_dir_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -458,6 +500,7 @@ def test_report_dir_via_real_nvim(
     assert "Grand total (all files)" in text
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_list_open_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -475,6 +518,7 @@ def test_list_open_via_real_nvim(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_schedule_show_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -491,6 +535,7 @@ def test_schedule_show_via_real_nvim(
     assert "(recurring)" in text
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_schedule_conflicts_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:
@@ -513,6 +558,7 @@ def test_schedule_conflicts_via_real_nvim(
     assert "overlaps" in text
 
 
+@pytest.mark.usefixtures("nvim_python3")
 def test_schedule_summary_via_real_nvim(
     nvim_path: pathlib.Path, tmp_path: pathlib.Path
 ) -> None:

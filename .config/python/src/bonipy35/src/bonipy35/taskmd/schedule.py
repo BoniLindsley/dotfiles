@@ -18,6 +18,7 @@ import typing
 from typing import Dict, List, Tuple, Union
 
 # Internal modules.
+from .. import argparse_ext
 from .. import datetime_ext
 from .. import logging_ext
 
@@ -55,15 +56,18 @@ class ScheduleFilter:
 class EventMatch:
     """One `Event`, together with the tag set it should be filtered
     on (its own tags plus any inherited from an enclosing task or
-    event) and the nearest enclosing `Task`, if any."""
+    event), the events enclosing it, outermost first,
+    and the nearest enclosing `Task`, if any."""
 
     def __init__(
         self,
         *,
+        ancestors: List[model.Event],
         event: model.Event,
         tags: List[str],
         task: Union[None, model.Task]
     ) -> None:
+        self.ancestors = ancestors
         self.event = event
         self.tags = tags
         self.task = task
@@ -80,12 +84,15 @@ def _combine_tags(parent_tags: List[str], own_tags: List[str]) -> List[str]:
 
 
 def _walk_event(
-    event: model.Event, parent_tags: List[str], task: Union[None, model.Task]
+    event: model.Event,
+    parent_tags: List[str],
+    task: Union[None, model.Task],
+    ancestors: List[model.Event],
 ) -> "typing.Iterator[EventMatch]":
     tags = _combine_tags(parent_tags, event.tags)
-    yield EventMatch(event=event, tags=tags, task=task)
+    yield EventMatch(ancestors=ancestors, event=event, tags=tags, task=task)
     for sub_event in event.sub_events:
-        yield from _walk_event(sub_event, tags, task)
+        yield from _walk_event(sub_event, tags, task, ancestors + [event])
 
 
 def _walk_tasks_with_tags(
@@ -101,10 +108,10 @@ def iter_events(task_file: model.TaskFile) -> "typing.Iterator[EventMatch]":
     """Every `Event` reachable from `task_file`, paired with its
     (inherited) tag set and nearest enclosing task, if any."""
     for event in task_file.events:
-        yield from _walk_event(event, [], None)
+        yield from _walk_event(event, [], None, [])
     for task, tags in _walk_tasks_with_tags(task_file.tasks, []):
         for event in task.events:
-            yield from _walk_event(event, tags, task)
+            yield from _walk_event(event, tags, task, [])
 
 
 def matches_event_filter(
@@ -131,15 +138,17 @@ def matches_event_filter(
 
 
 class Occurrence:
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         *,
+        ancestors: List[model.Event],
         end: datetime.datetime,
         event: model.Event,
         is_anchor: bool,
         start: datetime.datetime,
         tags: List[str]
     ) -> None:
+        self.ancestors = ancestors
         self.end = end
         self.event = event
         self.is_anchor = is_anchor
@@ -156,6 +165,7 @@ def expand_occurrences(
     duration = event.scheduled_duration()
     for start in event.occurrences(window_from, window_to):
         yield Occurrence(
+            ancestors=match.ancestors,
             event=event,
             start=start,
             end=start + duration,
@@ -191,7 +201,10 @@ def format_divergence(event: model.Event) -> Union[None, str]:
     """`[+8m late, -8m short]`-style annotation, derived by comparing
     the earliest/latest `CLOCK:` timestamps against the scheduled
     span. Returns `None` when there is nothing to report (no closed
-    clocks, or actual matches scheduled exactly)."""
+    clocks, or actual matches scheduled exactly).
+
+    Agendas show it only for non-recurring events:
+    clocks are not tied to occurrences (`SPEC.md` 7.2)."""
     closed = [clock for clock in event.clocks if clock.end is not None]
     if not closed:
         return None
@@ -212,32 +225,41 @@ def format_divergence(event: model.Event) -> Union[None, str]:
     return "[{0}]".format(", ".join(parts))
 
 
-def render_agenda_text(occurrences: List[Occurrence]) -> str:
+def render_agenda_text(
+    occurrences: List[Occurrence],
+    *,
+    local_timezone: Union[None, datetime.tzinfo] = None
+) -> str:
+    """Occurrences by day, at their times in `local_timezone`,
+    the system's local offset by default."""
     if not occurrences:
         return "(no events in range)"
+    if local_timezone is None:
+        local_timezone = parser.get_local_timezone()
 
     lines = []  # type: List[str]
     current_day = None  # type: Union[None, datetime.date]
     for occurrence in occurrences:
-        day = occurrence.start.date()
+        start = occurrence.start.astimezone(local_timezone)
+        end = occurrence.end.astimezone(local_timezone)
+        day = start.date()
         if day != current_day:
             if current_day is not None:
                 lines.append("")
-            lines.append(occurrence.start.strftime("%a %Y-%m-%d"))
+            lines.append(start.strftime("%a %Y-%m-%d"))
             current_day = day
 
         title = occurrence.event.title
         if not occurrence.is_anchor:
             title += " (recurring)"
         span = "{0}\u2013{1}".format(
-            occurrence.start.strftime("%H:%M"),
-            occurrence.end.strftime("%H:%M"),
+            start.strftime("%H:%M"), end.strftime("%H:%M")
         )
         tags = "".join(":{0}:".format(tag) for tag in occurrence.tags)
         pieces = ["  {0}  {1}".format(span, title)]
         if tags:
             pieces.append(tags)
-        if occurrence.is_anchor:
+        if occurrence.event.recur is None:
             divergence = format_divergence(occurrence.event)
             if divergence is not None:
                 pieces.append(divergence)
@@ -255,7 +277,7 @@ def occurrence_to_dict(occurrence: Occurrence) -> Dict[str, typing.Any]:
         "recurring": not occurrence.is_anchor,
         "divergence": (
             format_divergence(occurrence.event)
-            if occurrence.is_anchor
+            if occurrence.event.recur is None
             else None
         ),
     }
@@ -284,6 +306,12 @@ class Conflict:
         self.second = second
 
 
+def is_nested(inner: Occurrence, outer: Occurrence) -> bool:
+    """Whether `inner`'s event lies inside `outer`'s at any depth.
+    Nested events are planned parts of their parent, not conflicts."""
+    return any(ancestor is outer.event for ancestor in inner.ancestors)
+
+
 def find_conflicts(occurrences: List[Occurrence]) -> List[Conflict]:
     """`occurrences` must already be sorted by start time (as
     returned by `collect_occurrences`)."""
@@ -292,6 +320,8 @@ def find_conflicts(occurrences: List[Occurrence]) -> List[Conflict]:
         for second in occurrences[index + 1 :]:
             if second.start >= first.end:
                 break
+            if is_nested(first, second) or is_nested(second, first):
+                continue
             overlap_start = max(first.start, second.start)
             overlap_end = min(first.end, second.end)
             if overlap_end > overlap_start:
@@ -305,27 +335,33 @@ def find_conflicts(occurrences: List[Occurrence]) -> List[Conflict]:
     return conflicts
 
 
-def render_conflicts_text(conflicts: List[Conflict]) -> str:
+def render_conflicts_text(
+    conflicts: List[Conflict],
+    *,
+    local_timezone: Union[None, datetime.tzinfo] = None
+) -> str:
+    """Conflicts at their times in `local_timezone`,
+    the system's local offset by default."""
     if not conflicts:
         return "(no conflicts in range)"
+    if local_timezone is None:
+        local_timezone = parser.get_local_timezone()
+
+    def local(value: datetime.datetime) -> str:
+        return datetime_ext.format_datetime(
+            value.astimezone(local_timezone), minutes=True
+        )
+
     lines = []
     for conflict in conflicts:
         lines.append(
             "{0} ({1}--{2}) overlaps {3} ({4}--{5}) by {6}".format(
                 conflict.first.event.title,
-                datetime_ext.format_datetime(
-                    conflict.first.start, minutes=True
-                ),
-                datetime_ext.format_datetime(
-                    conflict.first.end, minutes=True
-                ),
+                local(conflict.first.start),
+                local(conflict.first.end),
                 conflict.second.event.title,
-                datetime_ext.format_datetime(
-                    conflict.second.start, minutes=True
-                ),
-                datetime_ext.format_datetime(
-                    conflict.second.end, minutes=True
-                ),
+                local(conflict.second.start),
+                local(conflict.second.end),
                 report.format_duration(conflict.overlap),
             ),
         )
@@ -359,31 +395,98 @@ class SummaryRow:
     def delta(self) -> datetime.timedelta:
         return self.actual - self.scheduled
 
+    def add_actual(self, actual: datetime.timedelta) -> None:
+        self.actual += actual
+
+    def add_occurrence(self, scheduled: datetime.timedelta) -> None:
+        self.count += 1
+        self.scheduled += scheduled
+
+
+class Summary:
+    """Rows by group, and a total counting each occurrence once.
+
+    The total is kept apart rather than summed from the rows,
+    since grouping by tag puts an event with several tags
+    in several rows.
+    """
+
+    def __init__(self) -> None:
+        self.groups = {}  # type: Dict[str, SummaryRow]
+        self.total = SummaryRow()
+
 
 def _group_keys(
-    group_by: str, occurrence: Occurrence, match_task: Union[None, model.Task]
+    group_by: str, match: EventMatch, start: datetime.datetime
 ) -> List[str]:
+    """Keys of the rows that time starting at `start` in `match`'s
+    event counts in."""
     if group_by == "tag":
-        return list(occurrence.tags) or ["(untagged)"]
+        return list(match.tags) or ["(untagged)"]
     if group_by == "task":
-        return [match_task.title if match_task is not None else "(no task)"]
+        return [match.task.title if match.task is not None else "(no task)"]
     if group_by == "day":
-        return [occurrence.start.date().isoformat()]
+        return [start.date().isoformat()]
     if group_by == "week":
-        year, week, _ = occurrence.start.isocalendar()
+        year, week, _ = start.isocalendar()
         return ["{0}-W{1:02d}".format(year, week)]
     raise ValueError("unknown group_by: {0!r}".format(group_by))
 
 
-def summarize(
+def split_by_day(
+    start: datetime.datetime, end: datetime.datetime
+) -> "typing.Iterator[Tuple[datetime.datetime, datetime.datetime]]":
+    """`[start, end)` cut at each midnight in `start`'s timezone."""
+    while True:
+        midnight = datetime.datetime.combine(
+            start.date() + datetime.timedelta(days=1), datetime.time.min
+        ).replace(tzinfo=start.tzinfo)
+        if end <= midnight:
+            yield start, end
+            return
+        yield start, midnight
+        start = midnight
+
+
+def clipped_clock_spans(
+    event: model.Event,
+    window_from: datetime.datetime,
+    window_to: datetime.datetime,
+    *,
+    local_timezone: datetime.tzinfo
+) -> "typing.Iterator[Tuple[datetime.datetime, datetime.datetime]]":
+    """The parts of `event`'s closed clocks inside the window,
+    cut at midnights in `local_timezone`.
+
+    `window_to` is inclusive, as `_window` gives it
+    (`datetime.time.max`), so the clipped span ends just after it."""
+    window_end = window_to + datetime.timedelta(microseconds=1)
+    for clock in event.clocks:
+        if clock.end is None:
+            continue
+        start = max(clock.start, window_from).astimezone(local_timezone)
+        end = min(clock.end, window_end)
+        if end > start:
+            yield from split_by_day(start, end)
+
+
+def summarize(  # pylint: disable=too-many-arguments
     task_files: List[model.TaskFile],
     window_from: datetime.datetime,
     window_to: datetime.datetime,
     *,
     filter_: Union[None, ScheduleFilter] = None,
-    group_by: str = "tag"
-) -> "Dict[str, SummaryRow]":
-    groups = {}  # type: Dict[str, SummaryRow]
+    group_by: str = "tag",
+    local_timezone: Union[None, datetime.tzinfo] = None
+) -> Summary:
+    """Scheduled time of the occurrences starting in the window,
+    and actual time of the clocks clipped to it, by group.
+    Clocks count by their own time, not by occurrence (`SPEC.md` 7.2).
+    Days and weeks are those of `local_timezone`,
+    the system's local offset by default."""
+    if local_timezone is None:
+        local_timezone = parser.get_local_timezone()
+    summary = Summary()
     for task_file in task_files:
         for match in iter_events(task_file):
             if not matches_event_filter(match, filter_):
@@ -391,31 +494,37 @@ def summarize(
             for occurrence in expand_occurrences(
                 match, window_from, window_to
             ):
-                actual = (
-                    occurrence.event.actual_duration()
-                    if occurrence.is_anchor
-                    else datetime.timedelta(0)
-                )
                 scheduled = occurrence.end - occurrence.start
-                for key in _group_keys(group_by, occurrence, match.task):
-                    row = groups.setdefault(key, SummaryRow())
-                    row.count += 1
-                    row.actual += actual
-                    row.scheduled += scheduled
-    return groups
+                summary.total.add_occurrence(scheduled)
+                for key in _group_keys(
+                    group_by,
+                    match,
+                    occurrence.start.astimezone(local_timezone),
+                ):
+                    row = summary.groups.setdefault(key, SummaryRow())
+                    row.add_occurrence(scheduled)
+            for start, end in clipped_clock_spans(
+                match.event,
+                window_from,
+                window_to,
+                local_timezone=local_timezone,
+            ):
+                summary.total.add_actual(end - start)
+                for key in _group_keys(group_by, match, start):
+                    row = summary.groups.setdefault(key, SummaryRow())
+                    row.add_actual(end - start)
+    return summary
 
 
-def render_summary_text(groups: "Dict[str, SummaryRow]") -> str:
+def render_summary_text(summary: Summary) -> str:
+    groups = summary.groups
     if not groups:
         return "(no events in range)"
 
     lines = []
-    total = SummaryRow()
+    total = summary.total
     for key in sorted(groups):
         row = groups[key]
-        total.count += row.count
-        total.actual += row.actual
-        total.scheduled += row.scheduled
         lines.append(
             "  {0:<12}{1:>3} events{2:>13} scheduled{3:>12} "
             "actual{4:>10} total".format(
@@ -440,7 +549,7 @@ def render_summary_text(groups: "Dict[str, SummaryRow]") -> str:
     return "\n".join(lines)
 
 
-def render_summary_json(groups: "Dict[str, SummaryRow]") -> str:
+def render_summary_json(summary: Summary) -> str:
     payload = {
         key: {
             "count": row.count,
@@ -448,7 +557,7 @@ def render_summary_json(groups: "Dict[str, SummaryRow]") -> str:
             "actual_seconds": row.actual.total_seconds(),
             "delta_seconds": row.delta().total_seconds(),
         }
-        for key, row in groups.items()
+        for key, row in summary.groups.items()
     }
     return json.dumps(payload, indent=2)
 
@@ -509,13 +618,26 @@ def _load_task_files(
     return task_files
 
 
+def add_days_flag(subparser: argparse.ArgumentParser, default: int) -> None:
+    subparser.add_argument(
+        "--days",
+        type=argparse_ext.parse_positive_int,
+        default=default,
+        metavar="N",
+        help="number of days in the window, the start date included,"
+        " when --to is omitted (default: {0})".format(default),
+    )
+
+
 def _window(
     args: argparse.Namespace,
 ) -> Tuple[datetime.datetime, datetime.datetime]:
     local_tz = parser.get_local_timezone()
     today = datetime.datetime.now(local_tz)
     from_date = args.from_date or today.date()
-    to_date = args.to_date or (from_date + datetime.timedelta(days=args.days))
+    to_date = args.to_date or (
+        from_date + datetime.timedelta(days=args.days - 1)
+    )
     window_from = datetime.datetime.combine(
         from_date, datetime.time.min
     ).replace(tzinfo=local_tz)
@@ -581,7 +703,7 @@ def run_schedule_summary(args: argparse.Namespace) -> int:
 
     window_from, window_to = _window(args)
     filter_ = _filter_from_args(args)
-    groups = summarize(
+    summary = summarize(
         task_files,
         window_from,
         window_to,
@@ -590,9 +712,9 @@ def run_schedule_summary(args: argparse.Namespace) -> int:
     )
 
     if args.format == "json":
-        print(render_summary_json(groups))
+        print(render_summary_json(summary))
     else:
-        print(render_summary_text(groups))
+        print(render_summary_text(summary))
     return 0
 
 
@@ -642,12 +764,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
     show_parser.add_argument(
         "--to", dest="to_date", type=cli_args.parse_iso_date, metavar="DATE"
     )
-    show_parser.add_argument(
-        "--days",
-        type=int,
-        default=14,
-        help="window size in days when --to is omitted (default: 14)",
-    )
+    add_days_flag(show_parser, default=14)
     show_parser.add_argument(
         "--format", choices=("text", "json"), default="text"
     )
@@ -667,7 +784,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
     conflicts_parser.add_argument(
         "--to", dest="to_date", type=cli_args.parse_iso_date, metavar="DATE"
     )
-    conflicts_parser.add_argument("--days", type=int, default=14)
+    add_days_flag(conflicts_parser, default=14)
     conflicts_parser.add_argument(
         "--format", choices=("text", "json"), default="text"
     )
@@ -687,7 +804,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
     summary_parser.add_argument(
         "--to", dest="to_date", type=cli_args.parse_iso_date, metavar="DATE"
     )
-    summary_parser.add_argument("--days", type=int, default=30)
+    add_days_flag(summary_parser, default=30)
     summary_parser.add_argument(
         "--group-by",
         dest="group_by",

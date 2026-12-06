@@ -6,7 +6,7 @@ import enum
 import pathlib
 import typing
 
-from typing import List, Union
+from typing import Dict, List, Union
 
 # Internal modules.
 from . import errors
@@ -152,10 +152,11 @@ class Task:
 
 
 class TaskFile:
-    def __init__(
+    def __init__(  # pylint: disable=too-many-arguments
         self,
         *args: typing.Any,
         events: Union[None, List["Event"]] = None,
+        heading_levels: Union[None, Dict[int, int]] = None,
         path: Union[None, pathlib.Path],
         tasks: Union[None, List[Task]] = None,
         total_lines: Union[None, int] = None,
@@ -165,6 +166,8 @@ class TaskFile:
         super().__init__(*args, **kwargs)
         if events is None:
             events = []
+        if heading_levels is None:
+            heading_levels = {}
         if tasks is None:
             tasks = []
         if total_lines is None:
@@ -172,6 +175,10 @@ class TaskFile:
         if warnings is None:
             warnings = []
         self.events = events
+        # The level of every heading by its line number, including
+        # headings skipped in lenient mode, which end a clock's or
+        # update's section and the range of a task at their level or deeper.
+        self.heading_levels = heading_levels
         self.path = path
         self.tasks = tasks
         self.total_lines = total_lines
@@ -193,12 +200,14 @@ class TaskFile:
 
 
 class Event:
-    def __init__(  # pylint: disable=too-many-arguments
+    def __init__(  # pylint: disable=too-many-arguments,too-many-locals
         self,
         *args: typing.Any,
         clocks: Union[None, List[ClockEntry]] = None,
         description: Union[None, str] = None,
         level: int,
+        local_time: bool = False,
+        malformed_recur: Union[None, str] = None,
         recur: Union[None, RecurRule] = None,
         scheduled_end: datetime.datetime,
         scheduled_start: datetime.datetime,
@@ -227,6 +236,12 @@ class Event:
         self.clocks = clocks
         self.description = description
         self.level = level
+        # The heading's times had no offset and were resolved
+        # with the reader's local offset (`SPEC.md` 4.5).
+        self.local_time = local_time
+        # Lenient mode's text of a RECUR rule it could not parse;
+        # the event then does not recur (`SPEC.md` 7.3).
+        self.malformed_recur = malformed_recur
         self.recur = recur
         self.scheduled_end = scheduled_end
         self.scheduled_start = scheduled_start

@@ -64,6 +64,13 @@ def get_local_timezone() -> datetime.timezone:
     Python 3.6; this needs to work on Python 3.5. `time.timezone` /
     `time.altzone` and `datetime.timezone` are both available back to
     Python 3.2, so this works everywhere `taskmd` claims to support.
+
+    This is today's offset, used for every date,
+    so that no timezone dependency is needed
+    (`zoneinfo` is only in Python 3.9 and later).
+    Datetimes without an offset should otherwise use
+    the offset of their own date, which differs across
+    a daylight saving change.
     """
     if time.daylight and time.localtime().tm_isdst:
         offset_seconds = -time.altzone
@@ -152,9 +159,9 @@ def build_tree(  # pylint: disable=too-many-branches,too-many-locals,too-many-st
         while stack and stack[-1].depth >= depth:
             stack.pop()
 
-        if matches_status(text, config=config):
+        if matches_status(text):
             status, title, tags = parse_status_heading(
-                text, config=config, line_number=line_number
+                text, line_number=line_number
             )
             task = model.Task(
                 level=depth,
@@ -183,12 +190,22 @@ def build_tree(  # pylint: disable=too-many-branches,too-many-locals,too-many-st
             accumulator_target = task
             continue
 
-        if matches_event(text, config=config):
-            start, end, title, tags, recur_ = parse_event_heading(
+        if matches_event(text):
+            (
+                start,
+                end,
+                title,
+                tags,
+                recur_,
+                malformed_recur,
+                local_time,
+            ) = parse_event_heading(
                 text, config=config, line_number=line_number
             )
             event = model.Event(
                 level=depth,
+                local_time=local_time,
+                malformed_recur=malformed_recur,
                 scheduled_start=start,
                 scheduled_end=end,
                 title=title,
@@ -257,6 +274,11 @@ def build_tree(  # pylint: disable=too-many-branches,too-many-locals,too-many-st
 
     set_text(accumulator_target, accumulator_lines)
 
+    task_file.heading_levels = {
+        token.line_number: token.depth
+        for token in tokens
+        if isinstance(token, HeadingToken)
+    }
     task_file.total_lines = tokens[-1].line_number if tokens else 0
     task_file.warnings = config.collected_warnings()
 
@@ -310,25 +332,36 @@ STATUS_HEADING_RE = re.compile(
 )
 
 
-def matches_status(text: str, *, config: ParseConfig) -> bool:
-    if config.strict:
-        return bool(STATUS_HEADING_RE.match(text))
-    return bool(STATUS_HEADING_RE.match(text.upper()))
+def matches_status(text: str) -> bool:
+    # Case-sensitive in both modes (D-025), so that an update such as
+    # `## done for today` is not read as a DONE task in lenient mode.
+    return bool(STATUS_HEADING_RE.match(text))
 
 
 EVENT_HEADING_RE = re.compile(
     r"^EVENT\s+\[(?P<span>[^\]]*)\]\s*(?P<rest>.*)$",
 )
-EVENT_HEADING_RE_LENIENT = re.compile(EVENT_HEADING_RE.pattern, re.IGNORECASE)
-RECUR_SENTINEL_RE = re.compile(r"^(?P<title>.*?)\s+RECUR\s+(?P<rule>\S.*)$")
-RECUR_SENTINEL_RE_LENIENT = re.compile(
-    RECUR_SENTINEL_RE.pattern, re.IGNORECASE
+EVENT_RULE_RE = re.compile(
+    r"^(?P<span>.*?)\s+RECUR(?:\s+(?P<rule>.*?))?\s*$",
 )
 
 
-def matches_event(text: str, *, config: ParseConfig) -> bool:
-    regex = EVENT_HEADING_RE if config.strict else EVENT_HEADING_RE_LENIENT
-    return bool(regex.match(text))
+def matches_event(text: str) -> bool:
+    # Case-sensitive in both modes, like status keywords (D-025).
+    return bool(EVENT_HEADING_RE.match(text))
+
+
+def split_event_rule(brackets: str) -> Tuple[str, Union[None, str]]:
+    """Split an EVENT heading's bracket text into its span and rule text.
+
+    The rule follows the span inside the brackets after `RECUR`
+    (`SPEC.md` 7.1), so titles may contain the word.
+    A `RECUR` with nothing after it gives an empty rule,
+    which `parse_recur_rule` reports as malformed."""
+    match = EVENT_RULE_RE.match(brackets)
+    if not match:
+        return brackets, None
+    return match.group("span"), (match.group("rule") or "")
 
 
 def split_event_span(
@@ -354,21 +387,16 @@ def split_event_span(
 
 def parse_recur_rule(
     raw: str, *, config: ParseConfig, line_number: int
-) -> recur.RecurRule:
+) -> Union[None, recur.RecurRule]:
+    """Parse a RECUR rule, or in lenient mode warn and return None
+    for a malformed one, so its event does not recur (`SPEC.md` 7.3)."""
     try:
         return recur.parse_rule(raw, line_number=line_number)
     except errors.RecurParseError as error:
         if config.strict:
             raise
-        config.record_warning(errors.ParseWarning(str(error), line_number))
-        return recur.RecurRule(
-            raw=raw,
-            prefix="+",
-            interval=1,
-            unit="d",
-            weekdays=[],
-            until=None,
-        )
+        config.record_warning(errors.ParseWarning(error.message, line_number))
+        return None
 
 
 def parse_event_heading(
@@ -379,35 +407,71 @@ def parse_event_heading(
     str,
     List[str],
     Union[None, recur.RecurRule],
+    Union[None, str],
+    bool,
 ]:
-    regex = EVENT_HEADING_RE if config.strict else EVENT_HEADING_RE_LENIENT
-    match = regex.match(text)
+    """Parse an EVENT heading.
+
+    The rule text follows the rule, set only when lenient mode
+    could not parse it (`Event.malformed_recur`).
+    The last item is whether its times have no offset
+    and are in local time (`SPEC.md` 4.5);
+    see `event_times_are_local`."""
+    match = EVENT_HEADING_RE.match(text)
     assert match  # `matches_event` already confirmed this matches.
 
+    span, rule_raw = split_event_rule(match.group("span"))
     start_raw, end_raw = split_event_span(
-        match.group("span"), config=config, line_number=line_number
+        span, config=config, line_number=line_number
     )
-    start = parse_datetime(start_raw, config=config, line_number=line_number)
-    end = parse_datetime(end_raw, config=config, line_number=line_number)
+    start = parse_datetime(
+        start_raw, config=config, line_number=line_number, allow_local=True
+    )
+    end = parse_datetime(
+        end_raw, config=config, line_number=line_number, allow_local=True
+    )
+    local_time = event_times_are_local(
+        text, start_raw, end_raw, config=config, line_number=line_number
+    )
 
     body, tags = extract_tags(match.group("rest"))
 
-    recur_regex = (
-        RECUR_SENTINEL_RE if config.strict else RECUR_SENTINEL_RE_LENIENT
-    )
-    recur_match = recur_regex.match(body)
     recur_ = None
-    if recur_match:
-        title = recur_match.group("title").strip()
+    malformed_recur = None
+    if rule_raw is not None:
         recur_ = parse_recur_rule(
-            recur_match.group("rule").strip(),
-            config=config,
-            line_number=line_number,
+            rule_raw, config=config, line_number=line_number
         )
-    else:
-        title = body.strip()
+        if recur_ is None:
+            malformed_recur = rule_raw
 
-    return start, end, title, tags, recur_
+    return start, end, body.strip(), tags, recur_, malformed_recur, local_time
+
+
+def event_times_are_local(
+    text: str,
+    start_raw: str,
+    end_raw: str,
+    *,
+    config: ParseConfig,
+    line_number: int
+) -> bool:
+    """Whether both of an EVENT heading's times have no offset.
+
+    A strict parse rejects one with an offset and one without,
+    and a lenient one warns."""
+    start_local, end_local = (
+        split_timezone_suffix(raw.strip())[1] is None
+        for raw in (start_raw, end_raw)
+    )
+    if start_local != end_local:
+        message = "event {0!r} has an offset on only one of its times".format(
+            text
+        )
+        if config.strict:
+            raise errors.TimezoneError(message, line_number)
+        config.record_warning(errors.ParseWarning(message, line_number))
+    return start_local and end_local
 
 
 def parse_clock_heading(
@@ -468,16 +532,24 @@ def parse_clock_heading(
 
 
 _TZ_SUFFIX_RE = re.compile(r"(Z|[+-]\d{2}(?::?\d{2})?)$")
+# The only offset forms SPEC.md 4.5 allows; others are lenient-only.
+_SPEC_TZ_SUFFIX_RE = re.compile(r"(?:Z|[+-]\d{2}:\d{2})$")
+# SPEC.md 4.5's fixed widths; `strptime` also takes unpadded fields.
+_SPEC_NAIVE_DATETIME_RE = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$"
+)
 
 
 def split_timezone_suffix(
-    raw: str,
+    raw: str, *, line_number: Union[None, int] = None
 ) -> Tuple[str, Union[None, datetime.timezone]]:
     """Split a trailing timezone offset off `raw`.
 
     Returns `(naive_part, tzinfo_or_None)`. Recognizes a trailing `Z`
     (UTC) or a numeric offset (`+02:00`, `+0200`, or `+02`), with or
-    without a colon. Written by hand rather than relying on
+    without a colon. Raises `errors.TimezoneError`, at `line_number`,
+    if the offset's hours exceed 23 or its minutes exceed 59.
+    Written by hand rather than relying on
     `datetime.strptime`'s `%z` directive, since `%z` only gained
     support for colons and a literal `Z` suffix in Python 3.7; this
     needs to work on Python 3.5. The pattern is anchored to the end of
@@ -495,22 +567,39 @@ def split_timezone_suffix(
     digits = suffix[1:].replace(":", "")
     hours = int(digits[:2])
     minutes = int(digits[2:]) if len(digits) > 2 else 0
+    if hours > 23 or minutes > 59:
+        raise errors.TimezoneError(
+            "datetime {0!r} has an out-of-range timezone offset".format(raw),
+            line_number,
+        )
     offset = sign * datetime.timedelta(hours=hours, minutes=minutes)
     return naive_part, datetime.timezone(offset)
 
 
 def parse_datetime(
-    raw: str, *, config: "ParseConfig", line_number: int
+    raw: str,
+    *,
+    allow_local: bool = False,
+    config: "ParseConfig",
+    line_number: int
 ) -> datetime.datetime:
     """Parse a single datetime string per the active `ParseConfig`.
 
-    Raises `errors.TimezoneError` in strict mode if `raw` has no
-    timezone offset. In lenient mode, a missing timezone is recorded
-    as a warning on `config` (via `config.record_warning`, if set) and
-    `config.local_timezone` (or the system local zone) is applied.
+    Raises `errors.ClockFormatError` in strict mode
+    if a field lacks its fixed width (`2025-1-1T9:05Z`),
+    and `errors.TimezoneError` if `raw` has no
+    timezone offset, or one without a colon (`+0200`, `+02`). In
+    lenient mode, all three are recorded as warnings on `config` (via
+    `config.record_warning`, if set); a colonless offset is applied,
+    and for a missing one `config.local_timezone` (or the system local
+    zone) is.
+    With `allow_local`, a missing offset is neither an error
+    nor a warning, and `config.local_timezone` is applied.
     """
     raw = raw.strip()
-    naive_part, tzinfo_value = split_timezone_suffix(raw)
+    naive_part, tzinfo_value = split_timezone_suffix(
+        raw, line_number=line_number
+    )
 
     parsed = None
     for fmt in config.datetime_formats:
@@ -524,10 +613,28 @@ def parse_datetime(
             "could not parse datetime {0!r}".format(raw),
             line_number,
         )
+    if not _SPEC_NAIVE_DATETIME_RE.match(naive_part):
+        message = (
+            "datetime {0!r} has fields without their fixed widths".format(raw)
+        )
+        if config.strict:
+            raise errors.ClockFormatError(message, line_number)
+        config.record_warning(errors.ParseWarning(message, line_number))
     if tzinfo_value is not None:
         parsed = parsed.replace(tzinfo=tzinfo_value)
+        if not _SPEC_TZ_SUFFIX_RE.search(raw):
+            message = (
+                "datetime {0!r} has a timezone offset without a colon".format(
+                    raw
+                )
+            )
+            if config.strict:
+                raise errors.TimezoneError(message, line_number)
+            config.record_warning(errors.ParseWarning(message, line_number))
 
     if parsed.tzinfo is None:
+        if allow_local:
+            return parsed.replace(tzinfo=config.local_timezone)
         if config.strict:
             raise errors.TimezoneError(
                 "datetime {0!r} is missing a required timezone offset".format(
@@ -557,18 +664,16 @@ def parse_file(
 
 
 def parse_status_heading(
-    text: str, *, config: ParseConfig, line_number: int
+    text: str, *, line_number: int
 ) -> Tuple[model.Status, str, List[str]]:
     body, tags = extract_tags(text)
-    match = STATUS_HEADING_RE.match(body if config.strict else body.upper())
+    match = STATUS_HEADING_RE.match(body)
     if not match:
         raise errors.StatusError(
             "heading {0!r} does not start with a status keyword".format(text),
             line_number,
         )
     status = model.Status[match.group(1)]
-    # Recover the original-case title from `body`, not the upper-cased
-    # copy used only for matching in lenient mode.
     title = body[match.end(1) :].strip()
     return status, title, tags
 
@@ -593,8 +698,8 @@ def parse_update_heading(
     Tuple[datetime.datetime, str],
 ]:
     update_timestamp_re = re.compile(
-        r"^(?P<timestamp>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?"
-        r"(?:Z|[+-]\d{2}:?\d{2})?)"
+        r"^(?P<timestamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?"
+        r"(?:Z|[+-]\d{2}(?::?\d{2})?)?)"
         r"(?:\s+(?P<rest>.*))?$",
     )
 
@@ -608,11 +713,26 @@ def parse_update_heading(
     return timestamp, title
 
 
+_LINE_RE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+\Z")
+
+
+def split_lines(text: str, *, keepends: bool = False) -> List[str]:
+    """Split `text` into lines ending at LF, CRLF or a lone CR (SPEC.md 2.1).
+
+    Unlike `str.splitlines`, form feeds, U+2028 and other separators
+    stay inside a line, as editors such as Vim keep them.
+    """
+    lines = _LINE_RE.findall(text)  # type: List[str]
+    if keepends:
+        return lines
+    return [line.rstrip("\r\n") for line in lines]
+
+
 def scan_lines(text: str) -> List[Token]:
     heading_regex = re.compile(r"^(#+)\s+(.*?)\s*$")
 
     tokens = []  # type: List[Token]
-    for line_number, raw_line in enumerate(text.splitlines(), start=1):
+    for line_number, raw_line in enumerate(split_lines(text), start=1):
         match = heading_regex.match(raw_line)
         if match:
             depth = len(match.group(1))

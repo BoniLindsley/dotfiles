@@ -1,7 +1,14 @@
 # `taskmd` File Format Specification
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 **Status:** Draft
+
+**Incompatible change in 0.2.0:**
+an event's recurrence rule moves inside its brackets,
+from `[DATETIME--DATETIME] {TITLE} RECUR {RULE}`
+to `[DATETIME--DATETIME RECUR {RULE}] {TITLE}` (section 7.1).
+The old form is read as title text,
+so an event written in it no longer recurs.
 
 This document is the canonical, versioned reference
 for the `taskmd` file format.
@@ -64,12 +71,21 @@ Trailing whitespace is ignored.
 Closing `#` characters are part of the text,
 rather than optional Markdown heading decoration.
 Titles occupy one physical line.
+Lines end at LF, CRLF or a lone CR, which may be mixed in one file.
+Form feeds, U+2028 and other characters
+that some tools treat as line separators
+are ordinary characters within a line.
 
 Recognition is line based, including inside fenced code blocks.
 Escape or indent heading-like lines in code examples
 when they must remain ordinary body text.
 Ordinary text before the first heading is a preamble
 and does not belong to an entry.
+A heading outside every task and event
+must itself be a task or an event.
+Any other heading there is an error in strict mode (section 5),
+including a document title such as `# My tasks`;
+write a title as preamble text instead.
 
 ### 2.2 Example hierarchy
 
@@ -93,7 +109,7 @@ because it is one level deeper and immediately follows it.
 | Component | Rule |
 |---|---|
 | `{HASHES}` | One to six `#` characters. Depth determines nesting. |
-| `{STATUS}` | One of `TODO`, `DONE`, `DROP`, `WAIT`. Case-sensitive in strict mode; case-insensitive in lenient mode. |
+| `{STATUS}` | One of `TODO`, `DONE`, `DROP`, `WAIT`. Case-sensitive in both modes. |
 | `{TITLE}` | Free text. Must not itself end in something that parses as a tag block unless a tag block is intended. |
 | Tag block | Optional. Must be the last token on the line: `:tag1:tag2:...`. |
 
@@ -143,6 +159,12 @@ Work continued on the tokeniser.
 ```
 
 If no timestamp is present, the update simply has no recorded time.
+Heading text starting with a datetime in any other form,
+such as with a space in place of `T`,
+is the update's title, with no recorded time.
+Status and `EVENT` keywords are case-sensitive in both modes,
+so a heading such as `## done for today` inside a task
+is an update, not a task.
 
 ### 4.3 Clock entries
 
@@ -164,6 +186,10 @@ omits the second datetime but keeps the `--`:
 |---|---|
 | `DATETIME` | Datetime as defined in §4.5, e.g. `2025-06-10T14:30:00+02:00` or `2025-06-10T12:30:00Z`. Seconds are optional. |
 | `DESCRIPTION` | Optional free text after the second timestamp (or after the lone timestamp for an open session). |
+
+The second datetime must not be before the first.
+A file with such a clock does not conform,
+and how it is treated is implementation-defined.
 
 Body paragraphs beneath a `CLOCK:` heading are work notes
 describing what was done during that session.
@@ -198,6 +224,12 @@ A signed offset expresses the difference from UTC.
 Lenient mode also accepts the same datetime
 without an offset (section 5).
 
+An `EVENT` heading's datetimes may omit the offset in both modes,
+for both ends of its span together (section 7.1).
+They are then in the reader's local time,
+taken as the local UTC offset on the day the file is read,
+for every date.
+
 A date alone, such as a recurrence's UNTIL date, uses `YYYY-MM-DD`
 and has no timezone suffix.
 
@@ -212,9 +244,13 @@ Warnings are collected for the caller, rather than raised as errors.
 
 | Rule | Strict | Lenient |
 |---|---|---|
-| Task status and `EVENT` keywords | Case-sensitive | Case-insensitive |
+| Task status, `EVENT` and `RECUR` keywords | Case-sensitive | Case-sensitive |
 | `CLOCK:` keyword | Case-sensitive | Case-sensitive |
 | Timezone in datetime | Required; error if absent | Warning; assume local system timezone |
+| Timezone in both `EVENT` datetimes | Optional; local time if absent | Optional; local time if absent |
+| Timezone in only one `EVENT` datetime | Error | Warning; local time for the one without |
+| Offset without a colon (`+0200`, `+02`) | Error | Warning; offset applied |
+| Datetime fields without their fixed widths (`2025-1-1T9:05Z`) | Error | Warning; datetime applied |
 | Open `CLOCK:` | Valid, with a warning by default | Valid, without a warning by default |
 | Freeform heading inside a task or event | Update section | Update section |
 | Heading without an enclosing task or event, other than a task or event itself | Error | Warning; skip heading and its body |
@@ -265,22 +301,23 @@ of any existing task, update, or clock syntax.
 ### 7.1 EVENT heading syntax
 
 ```
-{HASHES} EVENT [DATETIME--DATETIME] {TITLE} [RECUR {RULE}] [:{TAG}:{TAG}:...]
+{HASHES} EVENT [DATETIME--DATETIME[ RECUR {RULE}]] {TITLE} [:{TAG}:{TAG}:...]
 ```
 
 | Component | Rule |
 |---|---|
-| `EVENT` | Literal keyword, case-sensitive in strict mode. |
-| `[DATETIME--DATETIME]` | Mandatory scheduled span. Both ends required. Same datetime rules as `CLOCK:` (§4.5). |
+| `EVENT` | Literal keyword, case-sensitive in both modes. |
+| `[DATETIME--DATETIME]` | Mandatory scheduled span. Both ends required. Same datetime rules as `CLOCK:` (§4.5), except that both ends may omit the offset together, for local time. The end must not be before the start; how a span ending before it starts is treated is implementation-defined. |
 | `{TITLE}` | Free text describing the event. |
-| `RECUR {RULE}` | Optional inline recurrence rule (§7.3), placed after the title and before the tag block. |
+| `RECUR {RULE}` | Optional recurrence rule (§7.3), inside the brackets after the span, separated from it and from the rule by whitespace. `RECUR` is case-sensitive in both modes. Outside the brackets it is ordinary title text. |
 | Tag block | Same `:tag1:tag2:` syntax as tasks. |
 
 Example:
 
 ```markdown
 ## EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] Sprint planning :meeting:
-## EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00] Focus: parser work RECUR +1w :block:
+## EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00 RECUR +1w] Focus: parser work :block:
+## EVENT [2025-09-04T08:30--2025-09-04T08:45 RECUR +1d] Standup :meeting:
 ```
 
 ### 7.2 EVENT body structure
@@ -291,9 +328,21 @@ followed by any combination of clocks, updates, and deeper events,
 using the same body ownership rules as tasks (section 4).
 Clocks record actual attendance or work.
 The event's heading records its scheduled span.
+Clocks are not tied to occurrences of a recurring event.
+Time summaries take scheduled time from the occurrences in their range
+and actual time from the clocks,
+counting only the part of each clock inside the range,
+and placing it by its own time.
+Schedule views show times, days and weeks in the reader's local time.
 Tasks cannot be nested inside events.
 Tags are inherited from enclosing tasks and events
 using the rules in section 3.1.
+
+Two event occurrences conflict when their scheduled spans overlap.
+An event never conflicts with an event it is nested inside, at any depth,
+including any occurrence of a recurring enclosing event:
+it is a planned part of that event.
+Events nested side by side, and unrelated events, can conflict.
 
 ### 7.3 Recurrence rules
 
@@ -324,7 +373,15 @@ A selector with no matching date produces no occurrence that month.
 Selectors are not valid for daily or yearly rules.
 
 For an anchored recurrence,
-the event's start supplies the initial date, time, and timezone.
+the event's start supplies the initial date, time, and UTC offset.
+Every occurrence keeps that offset,
+so across a daylight saving change
+an event written with an offset moves by an hour in local time.
+An event written without offsets (section 4.5)
+takes one local offset for all its occurrences,
+so schedule views show it at its written local time on every date;
+on dates across a daylight saving change from the day it is read,
+that stands for an instant an hour away.
 Occurrences do not precede the anchor.
 Calendar rules:
 
@@ -341,14 +398,61 @@ Calendar rules:
 - UNTIL is a valid calendar date and is inclusive,
 - compared with each occurrence's date in the anchor's timezone.
 
-**TODO:**
-Define the distinct rescheduling behaviors of `+`, `++`, and `.+`,
-including how completion or the current date affects the anchor.
-Prefix-specific behavior is not yet specified.
-See the README for the implementation's current behavior.
+All three prefixes give the same occurrences from a given anchor.
+They differ in how the anchor moves
+when occurrences are unrolled (section 7.4).
 
-In strict mode an unrecognised rule string is a parse error,.
-In lenient mode it is stored as a raw string with a warning.
+In strict mode an unrecognised rule string is a parse error,
+including an empty one after `RECUR`.
+In lenient mode it is kept as a raw string with a warning,
+and the event does not recur.
+
+### 7.4 Unrolling occurrences
+
+Unrolling turns occurrences of a recurring event
+into non-recurring events of their own,
+and moves the recurring event's anchor past them.
+Each unrolled event is a sibling written just before the recurring event,
+at the same heading level.
+It copies the title and tags,
+and its span is the occurrence's,
+written with offsets only if the anchor has them (section 4.5).
+It holds no `RECUR`, description or updates,
+and nothing links it to the recurring event.
+Events nested in the recurring event are copied into it,
+shifted by the occurrence's offset from the anchor.
+
+The new anchor keeps the length of the old span,
+and is always an occurrence of the rule,
+never a date its weekday selector skips.
+It moves even past the UNTIL date,
+leaving the recurring event with no further occurrences.
+Clocks already inside a recurring event stay there.
+
+Unrolling for a clock unrolls the occurrence
+whose start is nearest the clock's start,
+the earlier one on a tie;
+the clock is recorded inside it.
+The prefix then decides the rest:
+
+- `+` also unrolls every earlier occurrence from the anchor,
+  as events without clocks.
+  The new anchor is the first occurrence after the clocked one.
+- `++` unrolls only the clocked occurrence,
+  dropping earlier ones.
+  The new anchor is the first occurrence after it.
+- `.+` unrolls only the clocked occurrence
+  and restarts the cadence from the clock's start date.
+  The rule is counted from that date, at the anchor's time of day,
+  and the new anchor is its first occurrence
+  on or after that date plus one interval.
+  Where a month or year lacks that date,
+  counting starts at the first day of the month after it,
+  so a clock on January 31 with `.+1m` gives March 31.
+
+Unrolling up to a date unrolls every occurrence starting on or before it,
+whatever the prefix.
+The new anchor is the first occurrence after that date.
 
 ---
 
@@ -358,5 +462,6 @@ Changes to this spec that add new syntax (such as section 7) are additive
 and backward compatible.
 Existing `taskmd` files remain valid.
 Changes that alter the meaning of existing syntax
-will bump the major version
+will bump the major version,
+or the minor version while it is a 0.x draft,
 and be called out explicitly at the top of this document.

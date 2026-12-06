@@ -20,7 +20,7 @@ from bonipy35.syncpick.rc import RcError
 from bonipy35.syncpick.screen import Screen, Style
 from bonipy35.syncpick.transfer import Direction, Result
 from bonipy35.syncpick.tree import Model
-from bonipy35.syncpick.tui import App, attributes, draw, run
+from bonipy35.syncpick.tui import App, attributes, draw, run, start_view
 
 SIDE = Side(size=1, modified=datetime.datetime(2026, 1, 1))
 
@@ -162,11 +162,11 @@ class TestDraw:
         window.erase.assert_called_once_with()
         calls = window.addnstr.call_args_list
         assert calls[0] == call(0, 0, "a  <->  b", 40, curses.A_BOLD)
-        cursor = [c for c in calls if c[0][0] == 1]
+        cursor = [c for c in calls if c[0][0] == 2]
         assert all(c[0][4] == curses.A_REVERSE for c in cursor)
         # The cursor row is filled to the edge.
         assert cursor[-1][0][1] + cursor[-1][0][3] == 40
-        assert all(c[0][4] == 0 for c in calls if c[0][0] == 2)
+        assert all(c[0][4] == 0 for c in calls if c[0][0] == 3)
         window.noutrefresh.assert_called_once_with()
 
     def test_fills_cursor_row(self, window: Mock) -> None:
@@ -175,7 +175,7 @@ class TestDraw:
         nested = [entry._replace(path="d/" + entry.path) for entry in ENTRIES]
         view = Screen(Model(nested), left="a", right="b")
         draw(window, view, {style: 0 for style in Style})
-        cursor = [c[0] for c in window.addnstr.call_args_list if c[0][0] == 1]
+        cursor = [c[0] for c in window.addnstr.call_args_list if c[0][0] == 2]
         assert cursor[-1][2].strip() == ""
         assert cursor[-1][1] + cursor[-1][3] == 120
 
@@ -185,6 +185,12 @@ class TestDraw:
         draw(window, view, {style: 0 for style in Style})
         for args in (c[0] for c in window.addnstr.call_args_list):
             assert args[1] < 11 and args[1] + args[3] == 11
+
+    def test_help_without_cursor(self, window: Mock) -> None:
+        view = Screen(Model(ENTRIES), left="a", right="b")
+        view.help = True
+        draw(window, view, {style: 0 for style in Style})
+        assert all(c[0][4] == 0 for c in window.addnstr.call_args_list)
 
     def test_without_rows(self, window: Mock) -> None:
         draw(window, Screen(Model()), {style: 0 for style in Style})
@@ -237,15 +243,15 @@ class TestApp:
             assert app.view.busy
             await app.task
             assert not app.view.busy
+            assert app.view.message == (
+                "Copied 1 of 2, 1 failed. 3 files, 1 the same."
+            )
             await keys.press("q")
 
         app = play(window, fakes, scenario)
         assert fakes.copied == [(["new", "old"], Direction.LEFT_TO_RIGHT)]
         assert fakes.compared == 2
         assert app.view.results == {"new": None, "old": "denied"}
-        assert app.view.message == (
-            "Copied 1 of 2, 1 failed. 3 files, 1 the same."
-        )
         # Failed files stay picked.
         assert app.view.model.picked == {"old"}
 
@@ -263,11 +269,11 @@ class TestApp:
             await keys.press(" ")
             await keys.press("<")
             await app.task
+            assert app.view.message.startswith("Copied 1 of 1. ")
             await keys.press("q")
 
-        app = play(window, fakes, scenario)
+        play(window, fakes, scenario)
         assert fakes.copied == [(["theirs"], Direction.RIGHT_TO_LEFT)]
-        assert app.view.message.startswith("Copied 1 of 1. ")
 
     def test_stops_between_files(self, window: Mock) -> None:
         fakes = Fakes()
@@ -281,11 +287,11 @@ class TestApp:
             for key in (" ", " ", ">"):
                 await keys.press(key)
             await app.task
+            assert app.view.message.startswith("Stopped after 1 of 2. ")
             await keys.press("q")
 
         app = play(window, fakes, scenario)
         assert app.view.results == {"new": None}
-        assert app.view.message.startswith("Stopped after 1 of 2. ")
 
     def test_escape_sets_stopping(self, window: Mock) -> None:
         fakes = Fakes()
@@ -349,3 +355,12 @@ class TestRun:
             loop_factory=lambda: EventLoop(InputSelector(window=window)),
         )
         assert window.addnstr.call_args_list[0][0][2] == "a  <->  b"
+
+
+class TestStartView:
+    def test_hides_identical(self) -> None:
+        screen = start_view(left="a", right="b")
+        screen.refresh(ENTRIES)
+        assert [row.name for row in screen.rows] == ["new", "old"]
+        screen.key(ord("="))
+        assert [row.name for row in screen.rows] == ["new", "old", "same"]

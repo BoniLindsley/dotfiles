@@ -17,6 +17,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
             "alarm",
             "bapt",
             "curses_ext",
+            "fsmonitor",
             "logging_ext",
             "syncpick",
             "taskmd",

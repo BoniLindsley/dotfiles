@@ -5,7 +5,7 @@ import datetime
 import pathlib
 import time
 
-from typing import List
+from typing import List, Union
 
 # External dependencies.
 import pytest
@@ -77,6 +77,37 @@ class TestScanLines:
     def test_trailing_whitespace_is_stripped_from_heading_text(self) -> None:
         tokens = parser.scan_lines("# TODO trailing space   \n")
         assert tokens[0].text == "TODO trailing space"
+
+    @pytest.mark.parametrize(
+        "separator",
+        ["\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "],
+    )
+    def test_line_numbers_ignore_other_separators(
+        self, separator: str
+    ) -> None:
+        tokens = parser.scan_lines("intro" + separator + "more\n# TODO A\n")
+        assert [t.line_number for t in tokens] == [1, 2]
+        assert tokens[0].text == "intro" + separator + "more"
+
+
+class TestSplitLines:
+    @pytest.mark.parametrize(
+        "text, expected",
+        [
+            ("", []),
+            ("a", ["a"]),
+            ("a\n", ["a\n"]),
+            ("a\nb", ["a\n", "b"]),
+            ("a\r\nb\rc\n", ["a\r\n", "b\r", "c\n"]),
+            ("\n\r\n\r", ["\n", "\r\n", "\r"]),
+            ("a\x0cb c\n", ["a\x0cb c\n"]),
+        ],
+    )
+    def test_keepends(self, text: str, expected: List[str]) -> None:
+        assert parser.split_lines(text, keepends=True) == expected
+
+    def test_strips_line_endings(self) -> None:
+        assert parser.split_lines("a\r\nb\rc\nd") == ["a", "b", "c", "d"]
 
 
 class TestExtractTags:
@@ -182,6 +213,20 @@ class TestBuildTreeStrict:
         assert update.title == "Just a note"
         assert update.body == "Some body text."
 
+    @pytest.mark.parametrize(
+        "strict", [True, False], ids=["strict", "lenient"]
+    )
+    def test_update_with_space_separated_datetime_is_freeform(
+        self, strict: bool
+    ) -> None:
+        text = "# TODO title\n## 2025-06-10 14:30+02:00 progress\n"
+        tf = parser.parse_string(
+            text, config=parser.ParseConfig(strict=strict)
+        )
+        update = tf.tasks[0].updates[0]
+        assert update.timestamp is None
+        assert update.title == "2025-06-10 14:30+02:00 progress"
+
     def test_closed_clock_entry(self) -> None:
         text = (
             "# TODO title\n"
@@ -237,6 +282,10 @@ class TestBuildTreeStrictErrors:
         with pytest.raises(errors.UnknownHeadingError):
             parser.parse_string("### Some update\n")
 
+    def test_document_title_heading_is_error(self) -> None:
+        with pytest.raises(errors.UnknownHeadingError):
+            parser.parse_string("# My tasks\n\n## TODO A\n")
+
     def test_missing_timezone_on_clock_is_error(self) -> None:
         text = (
             "# TODO title\n"
@@ -274,12 +323,23 @@ class TestBuildTreeLenient:
         assert tf.tasks[0].clocks == []
         assert len(tf.warnings) == 1
 
-    def test_lowercase_status_accepted(
+    def test_lowercase_status_top_level_is_skipped_with_warning(
         self, lenient: parser.ParseConfig
     ) -> None:
         tf = parser.parse_string("# todo lowercase\n", config=lenient)
-        assert tf.tasks[0].status.name == "TODO"
-        assert tf.tasks[0].title == "lowercase"
+        assert tf.tasks == []
+        assert len(tf.warnings) == 1
+
+    def test_lowercase_status_word_nested_is_update(
+        self, lenient: parser.ParseConfig
+    ) -> None:
+        tf = parser.parse_string(
+            "# TODO A\n## done for today\nnotes\n", config=lenient
+        )
+        task = tf.tasks[0]
+        assert task.tasks == []
+        assert [update.title for update in task.updates] == ["done for today"]
+        assert tf.warnings == []
 
     def test_missing_double_dash_is_best_effort_parsed(
         self, lenient: parser.ParseConfig
@@ -315,11 +375,12 @@ class TestBuildTreeLenient:
         assert clock.end is not None
         assert clock.end.tzinfo is not None
 
-    def test_mixed_case_status_accepted(
+    def test_mixed_case_status_top_level_is_skipped_with_warning(
         self, lenient: parser.ParseConfig
     ) -> None:
         tf = parser.parse_string("# ToDo mixed case\n", config=lenient)
-        assert tf.tasks[0].status.name == "TODO"
+        assert tf.tasks == []
+        assert len(tf.warnings) == 1
 
     def test_unclosed_clock_is_silently_accepted_no_warning(
         self, lenient: parser.ParseConfig
@@ -339,6 +400,13 @@ class TestBuildTreeLenient:
         tf = parser.parse_string("### Some update\n", config=lenient)
         assert tf.tasks == []
         assert len(tf.warnings) == 1
+
+    def test_heading_levels_include_skipped_headings(
+        self, lenient: parser.ParseConfig
+    ) -> None:
+        text = "# TODO a\nbody\n## CLOCK: [2025-07-06T09:00:00Z]--\n# Notes\n"
+        tf = parser.parse_string(text, config=lenient)
+        assert tf.heading_levels == {1: 1, 3: 2, 4: 1}
 
     def test_unparseable_datetime_in_clock_is_error(
         self, lenient: parser.ParseConfig
@@ -909,7 +977,6 @@ class TestParseStatusHeadingDefensiveGuard:
         with pytest.raises(errors.StatusError):
             parser.parse_status_heading(
                 "not a status keyword",
-                config=parser.ParseConfig(),
                 line_number=1,
             )
 
@@ -983,6 +1050,122 @@ class TestSplitTimezoneSuffix:
             line_number=1,
         )
         assert parsed.utcoffset() == -datetime.timedelta(hours=5)
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            "2025-01-01T09:00+25:00",
+            "2025-01-01T09:00-24:00",
+            "2025-01-01T09:00+02:75",
+            "2025-01-01T09:00+0260",
+        ],
+    )
+    def test_out_of_range_offset_is_timezone_error(self, raw: str) -> None:
+        with pytest.raises(errors.TimezoneError) as excinfo:
+            parser.split_timezone_suffix(raw, line_number=7)
+        assert excinfo.value.line_number == 7
+
+    def test_largest_offset_is_accepted(self) -> None:
+        naive_part, tzinfo_value = parser.split_timezone_suffix(
+            "2025-01-01T09:00-23:59",
+        )
+        assert naive_part == "2025-01-01T09:00"
+        assert tzinfo_value == datetime.timezone(
+            -datetime.timedelta(hours=23, minutes=59)
+        )
+
+
+class TestParseStringOutOfRangeOffset:
+    @pytest.mark.parametrize("strict", [True, False])
+    @pytest.mark.parametrize(
+        "heading",
+        [
+            "## CLOCK: [2025-01-01T09:00+25:00]--",
+            "## CLOCK: [2025-01-01T09:00+02:75]--",
+            "## 2025-01-01T09:00+02:75 progress",
+        ],
+    )
+    def test_is_parse_error_on_its_line(
+        self, strict: bool, heading: str
+    ) -> None:
+        with pytest.raises(errors.TimezoneError) as excinfo:
+            parser.parse_string(
+                "# TODO A\n{0}\n".format(heading),
+                config=parser.ParseConfig(strict=strict),
+            )
+        assert excinfo.value.line_number == 2
+
+
+_COLONLESS_OFFSET_HEADINGS = [
+    "## CLOCK: [2025-01-01T09:00+0200]--",
+    "## CLOCK: [2025-01-01T09:00+02]--",
+    "## 2025-01-01T09:00+0200 progress",
+    "## 2025-01-01T09:00+02 progress",
+]
+
+
+class TestParseStringColonlessOffset:
+    @pytest.mark.parametrize("heading", _COLONLESS_OFFSET_HEADINGS)
+    def test_strict_is_timezone_error_on_its_line(self, heading: str) -> None:
+        with pytest.raises(errors.TimezoneError) as excinfo:
+            parser.parse_string("# TODO A\n{0}\n".format(heading))
+        assert excinfo.value.line_number == 2
+
+    @pytest.mark.parametrize("heading", _COLONLESS_OFFSET_HEADINGS)
+    def test_lenient_applies_offset_with_warning(self, heading: str) -> None:
+        task_file = parser.parse_string(
+            "# TODO A\n{0}\n".format(heading),
+            config=parser.ParseConfig(strict=False),
+        )
+        task = task_file.tasks[0]
+        parsed = (
+            task.clocks[0].start if task.clocks else task.updates[0].timestamp
+        )  # type: Union[None, datetime.datetime]
+        assert parsed == datetime.datetime(
+            2025, 1, 1, 7, 0, tzinfo=datetime.timezone.utc
+        )
+        assert [
+            (warning.line_number, "without a colon" in str(warning))
+            for warning in task_file.warnings
+        ] == [(2, True)]
+
+    def test_colon_offset_has_no_warning(self) -> None:
+        task_file = parser.parse_string(
+            "# TODO A\n## CLOCK: [2025-01-01T09:00+02:00]--\n",
+            config=parser.ParseConfig(strict=False),
+        )
+        assert task_file.warnings == []
+
+
+_UNPADDED_DATETIME_HEADINGS = [
+    "## CLOCK: [2025-1-1T09:00Z]--",
+    "## CLOCK: [2025-01-01T9:5Z]--",
+    "## EVENT [2025-01-01T09:00Z--2025-01-01T10:0Z] E",
+]
+
+
+class TestParseStringUnpaddedDatetime:
+    @pytest.mark.parametrize("heading", _UNPADDED_DATETIME_HEADINGS)
+    def test_strict_is_clock_format_error_on_its_line(
+        self, heading: str
+    ) -> None:
+        with pytest.raises(errors.ClockFormatError) as excinfo:
+            parser.parse_string("# TODO A\n{0}\n".format(heading))
+        assert excinfo.value.line_number == 2
+        assert "fixed widths" in str(excinfo.value)
+
+    @pytest.mark.parametrize("heading", _UNPADDED_DATETIME_HEADINGS)
+    def test_lenient_applies_datetime_with_warning(
+        self, heading: str
+    ) -> None:
+        task_file = parser.parse_string(
+            "# TODO A\n{0}\n".format(heading),
+            config=parser.ParseConfig(strict=False),
+        )
+        assert [
+            (warning.line_number, "fixed widths" in str(warning))
+            for warning in task_file.warnings
+        ] == [(2, True)]
 
 
 class TestGetLocalTimezone:
@@ -1061,10 +1244,51 @@ class TestEventParsing:
             hours=1, minutes=40
         )
 
+    def test_offset_times_are_not_local(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00Z--2025-09-01T11:00Z] E\n"
+        )
+        assert not task_file.events[0].local_time
+
+    @pytest.mark.parametrize("strict", [True, False])
+    def test_times_without_offsets_are_local(self, strict: bool) -> None:
+        plus_two = datetime.timezone(datetime.timedelta(hours=2))
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00--2025-09-01T11:00] E\n",
+            config=parser.ParseConfig(local_timezone=plus_two, strict=strict),
+        )
+        event = task_file.events[0]
+        assert (
+            event.local_time,
+            event.scheduled_start,
+            task_file.warnings,
+        ) == (
+            True,
+            datetime.datetime(2025, 9, 1, 10, tzinfo=plus_two),
+            [],
+        )
+
+    def test_strict_rejects_one_offset(self) -> None:
+        with pytest.raises(errors.TimezoneError, match="only one"):
+            parser.parse_string(
+                "# EVENT [2025-09-01T10:00--2025-09-01T11:00Z] E\n"
+            )
+
+    def test_lenient_warns_about_one_offset(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00Z--2025-09-01T11:00] E\n",
+            config=parser.ParseConfig(strict=False),
+        )
+        assert not task_file.events[0].local_time
+        assert [
+            ("only one" in str(warning), warning.line_number)
+            for warning in task_file.warnings
+        ] == [(True, 1)]
+
     def test_event_with_recur_and_tags(self) -> None:
         task_file = parser.parse_string(
-            "# EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00] "
-            "Focus: parser work RECUR +1w :block:\n"
+            "# EVENT [2025-09-03T09:00+01:00--2025-09-03T11:00+01:00 RECUR +1w] "
+            "Focus: parser work :block:\n"
         )
         event = task_file.events[0]
         assert event.title == "Focus: parser work"
@@ -1117,21 +1341,95 @@ class TestEventParsing:
     def test_invalid_recur_strict_raises(self) -> None:
         with pytest.raises(errors.RecurParseError):
             parser.parse_string(
-                "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
-                "Sprint planning RECUR bogus\n"
+                "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+                " RECUR bogus] Sprint planning\n"
             )
 
     def test_invalid_recur_lenient_warns(self) -> None:
         config = parser.ParseConfig(strict=False)
         task_file = parser.parse_string(
-            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
-            "Sprint planning RECUR bogus\n",
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR bogus] Sprint planning\n",
             config=config,
         )
         event = task_file.events[0]
+        assert event.recur is None
+        assert event.malformed_recur == "bogus"
+        assert event.title == "Sprint planning"
+        assert [str(warning) for warning in task_file.warnings] == [
+            "line 1: malformed RECUR rule: 'bogus'"
+        ]
+
+    def test_invalid_recur_lenient_does_not_recur(self) -> None:
+        config = parser.ParseConfig(strict=False)
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR +1W] Sprint planning\n",
+            config=config,
+        )
+        event = task_file.events[0]
+        assert event.occurrences(
+            datetime.datetime(2025, 9, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2025, 9, 30, tzinfo=datetime.timezone.utc),
+        ) == [event.scheduled_start]
+
+    def test_valid_recur_has_no_malformed_text(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR +1w] Sprint planning\n"
+        )
+        assert task_file.events[0].malformed_recur is None
+
+    def test_title_may_contain_recur(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
+            "Discuss RECUR syntax :meeting:\n"
+        )
+        event = task_file.events[0]
+        assert event.title == "Discuss RECUR syntax"
+        assert event.tags == ["meeting"]
+        assert event.recur is None
+        assert event.malformed_recur is None
+
+    def test_rule_after_title_is_title_text(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
+            "Standup RECUR +1d\n"
+        )
+        event = task_file.events[0]
+        assert event.title == "Standup RECUR +1d"
+        assert event.recur is None
+
+    def test_recur_with_rule_inside_brackets(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR +2w MON,WED @2025-12-31] Planning RECUR :meeting:\n"
+        )
+        event = task_file.events[0]
+        assert event.title == "Planning RECUR"
+        assert event.tags == ["meeting"]
         assert event.recur is not None
-        assert event.recur.raw == "bogus"
-        assert task_file.warnings
+        assert event.recur.raw == "+2w MON,WED @2025-12-31"
+
+    def test_recur_without_rule_strict_raises(self) -> None:
+        with pytest.raises(errors.RecurParseError, match="''"):
+            parser.parse_string(
+                "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+                " RECUR] E\n"
+            )
+
+    def test_malformed_rule_lenient_keeps_span(self) -> None:
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00"
+            " RECUR +1x] E\n",
+            config=parser.ParseConfig(strict=False),
+        )
+        event = task_file.events[0]
+        assert event.scheduled_end - event.scheduled_start == (
+            datetime.timedelta(hours=1)
+        )
+        assert event.malformed_recur == "+1x"
+        assert event.title == "E"
 
     def test_task_cannot_nest_inside_event_strict_raises(self) -> None:
         with pytest.raises(errors.UnknownHeadingError):
@@ -1152,16 +1450,26 @@ class TestEventParsing:
         assert task_file.warnings
         assert not task_file.events[0].sub_events
 
-    def test_lenient_case_insensitive_event_and_recur(self) -> None:
+    def test_lenient_lowercase_event_is_skipped_with_warning(self) -> None:
         config = parser.ParseConfig(strict=False)
         task_file = parser.parse_string(
             "# event [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
+            "Sprint planning\n",
+            config=config,
+        )
+        assert task_file.events == []
+        assert len(task_file.warnings) == 1
+
+    def test_lenient_lowercase_recur_is_part_of_title(self) -> None:
+        config = parser.ParseConfig(strict=False)
+        task_file = parser.parse_string(
+            "# EVENT [2025-09-01T10:00+01:00--2025-09-01T11:00+01:00] "
             "Sprint planning recur +1w\n",
             config=config,
         )
         event = task_file.events[0]
-        assert event.title == "Sprint planning"
-        assert event.recur is not None
+        assert event.title == "Sprint planning recur +1w"
+        assert event.recur is None
 
     def test_open_clock_under_event_warns(self) -> None:
         config = parser.ParseConfig(strict=True)

@@ -98,6 +98,54 @@ def build_nodes(tasks: List[model.Task]) -> List[ReportNode]:
     return nodes
 
 
+def clip_clock(
+    clock: model.ClockEntry, filter_: Filter
+) -> Union[None, model.ClockEntry]:
+    """`clock` cut to the filter's dates, each end in its own timezone,
+    or `None` when nothing of it is in range.
+    Returns `clock` itself when it is not cut; open clocks are not cut."""
+    if not clock_in_range(clock, filter_):
+        return None
+    if clock.end is None:
+        return clock
+    start = clock.start
+    end = clock.end
+    if filter_.from_date is not None:
+        start = max(
+            start,
+            datetime.datetime.combine(
+                filter_.from_date, datetime.time.min
+            ).replace(tzinfo=start.tzinfo),
+        )
+    if filter_.to_date is not None:
+        end = min(
+            end,
+            datetime.datetime.combine(
+                filter_.to_date + datetime.timedelta(days=1),
+                datetime.time.min,
+            ).replace(tzinfo=end.tzinfo),
+        )
+    if (start, end) == (clock.start, clock.end):
+        return clock
+    if end <= start:
+        return None
+    clipped = copy.copy(clock)
+    clipped.start = start
+    clipped.end = end
+    return clipped
+
+
+def clip_clocks(
+    clocks: List[model.ClockEntry], filter_: Filter
+) -> List[model.ClockEntry]:
+    kept = []
+    for clock in clocks:
+        clipped = clip_clock(clock, filter_)
+        if clipped is not None:
+            kept.append(clipped)
+    return kept
+
+
 def clock_in_range(clock: model.ClockEntry, filter_: Filter) -> bool:
     if filter_.from_date is not None and clock.end is not None:
         if clock.end.date() < filter_.from_date:
@@ -173,13 +221,10 @@ def filter_tasks(
         if not (self_matches or filtered_subtasks):
             continue
 
-        filtered_clocks = [
-            c
-            for c in task.clocks
-            if self_matches and clock_in_range(c, filter_)
-        ]
         task = copy.copy(task)
-        task.clocks = filtered_clocks
+        task.clocks = (
+            clip_clocks(task.clocks, filter_) if self_matches else []
+        )
         task.events = (
             filter_events(task.events, filter_) if self_matches else []
         )
@@ -194,7 +239,7 @@ def filter_events(
     filtered = []
     for event in events:
         clone = copy.copy(event)
-        clone.clocks = [c for c in event.clocks if clock_in_range(c, filter_)]
+        clone.clocks = clip_clocks(event.clocks, filter_)
         clone.sub_events = filter_events(event.sub_events, filter_)
         filtered.append(clone)
     return filtered
@@ -365,44 +410,77 @@ def render_json(
 
 
 RULE_WIDTH = 16
+"""Minimum width of the text report; longer lines widen all of it."""
 
 
 def render_multi_text(
     sections: List[typing.Tuple[str, List[ReportNode]]],
     show_sessions: bool = False,
 ) -> str:
-    blocks = []
+    total_label = "Grand total (all files)"
     overall = datetime.timedelta(0)
-    for file_label, nodes in sections:
-        blocks.append(render_text(nodes, file_label, show_sessions))
+    for _, nodes in sections:
         overall += grand_total(nodes)
+    total_text = format_duration(overall)
 
+    # One width for every file, so that durations align across them.
+    width = max(
+        [text_width(nodes, 1) for _, nodes in sections]
+        + [measure_row(total_label, total_text)]
+    )
+    blocks = [
+        render_text(nodes, file_label, show_sessions, width=width)
+        for file_label, nodes in sections
+    ]
     if len(sections) > 1:
-        total_label = "Grand total (all files)"
-        total_text = format_duration(overall)
-        pad = RULE_WIDTH - len(total_label) - len(total_text)
-        pad = max(pad, 1)
         blocks.append(
-            "{0}\n{1}{2}{3}".format(
-                "=" * RULE_WIDTH,
-                total_label,
-                " " * pad,
-                total_text,
+            "{0}\n{1}".format(
+                "=" * width, format_row(total_label, total_text, width)
             ),
         )
     return "\n\n".join(blocks)
 
 
+def measure_row(label: str, value: str) -> int:
+    """Width of a row holding a label and a value one space apart."""
+    return len(label) + 1 + len(value)
+
+
+def format_row(label: str, value: str, width: int) -> str:
+    """Pad between label and value to right-align the value at `width`."""
+    pad = max(width - len(label) - len(value), 1)
+    return "{0}{1}{2}".format(label, " " * pad, value)
+
+
+def text_width(nodes: List[ReportNode], indent: int) -> int:
+    """Width that fits every task line and the total of a file's report."""
+    widths = [
+        RULE_WIDTH,
+        measure_row("Grand total", format_duration(grand_total(nodes))),
+    ]
+    pending = [(node, indent) for node in nodes]
+    while pending:
+        node, node_indent = pending.pop()
+        widths.append(
+            measure_row(
+                task_label(node, node_indent),
+                format_duration(node.total_duration),
+            )
+        )
+        pending.extend((child, node_indent + 1) for child in node.children)
+    return max(widths)
+
+
 def render_nodes_text(
-    nodes: List[ReportNode], indent: int, show_sessions: bool
+    nodes: List[ReportNode], indent: int, show_sessions: bool, width: int
 ) -> List[str]:
     lines = []
     for node in nodes:
-        lines.append(render_task_line(node, indent))
+        lines.append(render_task_line(node, indent, width))
         if show_sessions:
             lines.extend(render_session_lines(node, indent))
         lines.extend(
-            render_nodes_text(node.children, indent + 1, show_sessions)
+            render_nodes_text(node.children, indent + 1, show_sessions, width)
         )
     return lines
 
@@ -425,33 +503,36 @@ def render_session_lines(node: ReportNode, indent: int) -> List[str]:
     return lines
 
 
-def render_task_line(node: ReportNode, indent: int) -> str:
-    label = "{0}[{1}] {2}".format(
+def task_label(node: ReportNode, indent: int) -> str:
+    return "{0}[{1}] {2}".format(
         "  " * indent, node.task.status.name, node.task.title
     )
-    duration_text = format_duration(node.total_duration)
-    pad = RULE_WIDTH - len(label) - len(duration_text)
-    pad = max(pad, 1)
-    return "{0}{1}{2}".format(label, " " * pad, duration_text)
+
+
+def render_task_line(node: ReportNode, indent: int, width: int) -> str:
+    return format_row(
+        task_label(node, indent), format_duration(node.total_duration), width
+    )
 
 
 def render_text(
     nodes: List[ReportNode],
     file_label: Union[None, str] = None,
     show_sessions: bool = False,
+    width: Union[None, int] = None,
 ) -> str:
+    """Render one file's report; `width` defaults to what fits its lines."""
+    indent = 1 if file_label else 0
+    if width is None:
+        width = text_width(nodes, indent)
     lines = []  # type: List[str]
     if file_label is not None:
         lines.append(file_label)
-    lines.extend(
-        render_nodes_text(nodes, 1 if file_label else 0, show_sessions)
+    lines.extend(render_nodes_text(nodes, indent, show_sessions, width))
+    lines.append("=" * width)
+    lines.append(
+        format_row("Grand total", format_duration(grand_total(nodes)), width)
     )
-    lines.append("=" * RULE_WIDTH)
-    total_label = "Grand total"
-    total_text = format_duration(grand_total(nodes))
-    pad = RULE_WIDTH - len(total_label) - len(total_text)
-    pad = max(pad, 1)
-    lines.append("{0}{1}{2}".format(total_label, " " * pad, total_text))
     return "\n".join(lines)
 
 
