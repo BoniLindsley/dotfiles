@@ -1,0 +1,86 @@
+# tmuxtray
+
+Show icons in tmux's status line
+from the names of files in a tray directory.
+
+## Start the tray
+
+Inside tmux, run:
+
+```sh
+python3 -m bonipy35.tmuxtray run &
+```
+
+To start it with tmux, add to `tmux.conf`:
+
+```tmux
+run-shell -b 'python3 -m bonipy35.tmuxtray run'
+```
+
+The tray shows at the start of `status-right`.
+With no icons, the status line looks as before.
+Starting it again for the same server does nothing.
+It adds a session named `_tray`; leave it running.
+The tray stops by itself when the last other session closes.
+
+## Add an icon
+
+Create a file, directory or symlink in `~/.local/state/tmuxtray`
+(`$XDG_STATE_HOME/tmuxtray`)
+named `<order>_<icon>.bonipy.tray`.
+The tray shows `<icon>`:
+
+```sh
+cd ~/.local/state/tmuxtray
+touch 50-mail_M.bonipy.tray
+```
+
+Icons are sorted by their full names,
+so the order part places them:
+with `10-backup_B.bonipy.tray` added, the tray shows `B M`.
+
+To change an icon, rename it.
+To remove it, delete it.
+To write a file before it shows, give it another name,
+then rename it into place.
+
+An icon's name cannot contain `;`, `"`, `\` or `$`,
+or start with `.`.
+Such files do not show.
+
+## Colour an icon
+
+Put tmux styles in the name,
+and end with `#[default]`
+so that the colour does not carry on to what follows:
+
+```sh
+touch '10-alert_#[fg=red,bold]!#[default].bonipy.tray'
+```
+
+For tmux 2.3, use colour names such as `red`,
+or numbers such as `colour208`.
+
+## Place the tray elsewhere
+
+The tray stays where `tmux.conf` puts `@tray` in `status-right`,
+such as at the end:
+
+```tmux
+set-option -g status-right '"#{=21:pane_title}" %H:%M %d-%b-%y#{?@tray, #{@tray},}'
+```
+
+Do the same if the tray does not show
+because `status-right` contains `;`.
+After reloading a `tmux.conf` that sets `status-right` without `@tray`,
+restart the tray to show it again.
+If icons are cut off, raise `status-right-length`.
+
+## Other options
+
+- `--directory PATH`: use another tray directory.
+- `--socket PATH`: show the tray on another tmux server.
+- `-v`: log more.
+
+To stop the tray, interrupt it with Ctrl+C, or `kill` it;
+it clears the tray from the status line as it exits.
