@@ -48,6 +48,28 @@ An icon's name cannot contain `;`, `"`, `\` or `$`,
 or start with `.`.
 Such files do not show.
 
+## Open the tray
+
+To print the tray directory, run:
+
+```sh
+python3 -m bonipy35.tmuxtray directory
+```
+
+To open it in nvim in a new window with `prefix T`,
+add to `tmux.conf`:
+
+```tmux
+bind-key T new-window -n tray 'cd "$(python3 -m bonipy35.tmuxtray directory)" && exec nvim .'
+```
+
+In netrw, `D` deletes an icon, `R` renames it,
+and `%` or `d` adds a file or directory.
+Any other program can take its place, such as `lf`.
+
+If the tray runs with `--directory PATH`,
+give `directory` the same option.
+
 ## Colour an icon
 
 Put tmux styles in the name,
