@@ -46,7 +46,10 @@ A project's own `AGENTS.md` adds to these.
 
 - Keep agent state for a project under `.meta/` at its root,
   excluded through `.git/info/exclude`, not `.gitignore`:
-  objectives records, the instruction backlog, and drafts for review.
+  objectives records, the instruction backlog, drafts for review,
+  and mail in `.meta/maildir`.
+  Mail is kept until handled, then only as long as convenient:
+  nothing backs it up, so what matters goes into a record.
   Tools I run may keep their own configuration there too,
   such as `.meta/dockered-claude/config`.
   Do not add other state files or directories to the project tree.
