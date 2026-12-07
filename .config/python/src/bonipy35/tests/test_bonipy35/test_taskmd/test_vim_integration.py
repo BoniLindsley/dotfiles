@@ -87,8 +87,24 @@ def fixture_nvim_path() -> pathlib.Path:
     return pathlib.Path(nvim_path)
 
 
+@pytest.fixture(name="nvim_state_home", autouse=True)
+def fixture_nvim_state_home(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> pathlib.Path:
+    """Keep `nvim`'s log, shada and swap files in a temporary directory.
+
+    Where its state directory is not writable,
+    `nvim` writes `.nvimlog` into its working directory instead.
+    """
+    state_home = tmp_path / "nvim-state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
+    return state_home
+
+
 @pytest.fixture(name="nvim_python3", scope="session")
-def fixture_nvim_python3(nvim_path: pathlib.Path) -> None:
+def fixture_nvim_python3(
+    nvim_path: pathlib.Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
     """Skip tests of the plugin's commands when `nvim` has no python3 provider.
 
     `nvim` exits with 0 after a failing `python3` command,
@@ -107,6 +123,11 @@ def fixture_nvim_python3(nvim_path: pathlib.Path) -> None:
             "+qa",
         ],
         check=False,
+        # Session scoped, so set up before `nvim_state_home`.
+        env=dict(
+            os.environ,
+            XDG_STATE_HOME=str(tmp_path_factory.mktemp("nvim-state")),
+        ),
         stderr=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         timeout=10,
@@ -279,10 +300,12 @@ def _remote_send(
     sock: pathlib.Path,
     keys: str,
     timeout: float = 10,
+    *,
+    check: bool = True,
 ) -> None:
     subprocess.run(
         [str(nvim_path), "--server", str(sock), "--remote-send", keys],
-        check=True,
+        check=check,
         capture_output=True,
         timeout=timeout,
         env=_nvim_env(),
@@ -354,7 +377,10 @@ def _run_ambiguous_stop(
         time.sleep(0.6)
         _remote_send(nvim_path, sock, "{0}<CR>".format(choice))
         time.sleep(0.6)
-        _remote_send(nvim_path, sock, ":qa!<CR>")
+        # The server can exit before replying,
+        # failing the client with "Invalid channel";
+        # waiting for the server checks that it quit.
+        _remote_send(nvim_path, sock, ":qa!<CR>", check=False)
         proc.wait(timeout=10)
     finally:
         if proc.poll() is None:

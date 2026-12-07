@@ -2,6 +2,7 @@
 
 # Standard libraries.
 import asyncio
+import os
 import pathlib
 import subprocess
 
@@ -15,6 +16,7 @@ import pytest
 # Internal modules.
 from bonipy35 import fsmonitor, tmux_control
 from bonipy35.tmuxtray.daemon import STATUS_PREFIX, Tray, async_run
+from bonipy35.tmuxtray.notifier import DEFAULT_ICON
 
 from ..conftest import TmuxServer
 
@@ -90,6 +92,13 @@ def fixture_client(event_loop: asyncio.AbstractEventLoop) -> FakeClient:
 @pytest.fixture(name="directory")
 def fixture_directory(tmp_path: pathlib.Path) -> pathlib.Path:
     path = tmp_path / "tray"
+    path.mkdir()
+    return path
+
+
+@pytest.fixture(name="notifications")
+def fixture_notifications(tmp_path: pathlib.Path) -> pathlib.Path:
+    path = tmp_path / "notifications"
     path.mkdir()
     return path
 
@@ -387,6 +396,7 @@ class TestAsyncRun:
         self,
         event_loop: asyncio.AbstractEventLoop,
         directory: pathlib.Path,
+        notifications: pathlib.Path,
         stop: asyncio.Event,
         tmux_server: TmuxServer,
     ) -> None:
@@ -404,6 +414,8 @@ class TestAsyncRun:
                 async_run(
                     directory=directory,
                     environ=tmux_server.environ,
+                    notification_link=directory / DEFAULT_ICON,
+                    notifications=notifications,
                     stop=stop,
                     tmux=tmux_server.argv(),
                 )
@@ -434,6 +446,7 @@ class TestAsyncRun:
         self,
         event_loop: asyncio.AbstractEventLoop,
         directory: pathlib.Path,
+        notifications: pathlib.Path,
         stop: asyncio.Event,
         tmux_server: TmuxServer,
     ) -> None:
@@ -449,6 +462,8 @@ class TestAsyncRun:
                 async_run(
                     directory=directory,
                     environ=tmux_server.environ,
+                    notification_link=directory / DEFAULT_ICON,
+                    notifications=notifications,
                     stop=stop,
                     tmux=tmux_server.argv(),
                 )
@@ -466,6 +481,7 @@ class TestAsyncRun:
         self,
         event_loop: asyncio.AbstractEventLoop,
         directory: pathlib.Path,
+        notifications: pathlib.Path,
         stop: asyncio.Event,
         tmux_server: TmuxServer,
     ) -> None:
@@ -481,6 +497,8 @@ class TestAsyncRun:
                 async_run(
                     directory=directory,
                     environ=tmux_server.environ,
+                    notification_link=directory / DEFAULT_ICON,
+                    notifications=notifications,
                     stop=stop,
                     tmux=tmux_server.argv(),
                 )
@@ -498,6 +516,7 @@ class TestAsyncRun:
         self,
         event_loop: asyncio.AbstractEventLoop,
         directory: pathlib.Path,
+        notifications: pathlib.Path,
         stop: asyncio.Event,
         tmux_server: TmuxServer,
     ) -> None:
@@ -513,6 +532,8 @@ class TestAsyncRun:
                 async_run(
                     directory=directory,
                     environ=tmux_server.environ,
+                    notification_link=directory / DEFAULT_ICON,
+                    notifications=notifications,
                     stop=stop,
                     tmux=tmux_server.argv(),
                 )
@@ -525,3 +546,86 @@ class TestAsyncRun:
         # Clearing without a server does not start one.
         with pytest.raises(subprocess.CalledProcessError):
             tmux_server.run("list-sessions")
+
+    def test_shows_notifications_until_stopped(
+        self,
+        event_loop: asyncio.AbstractEventLoop,
+        directory: pathlib.Path,
+        notifications: pathlib.Path,
+        stop: asyncio.Event,
+        tmux_server: TmuxServer,
+    ) -> None:
+        tmux_server.run("new-session", "-d", "-s", "main", "exec cat")
+        (directory / "1_A.bonipy.tray").touch()
+        link = directory / DEFAULT_ICON
+
+        def shows(text: str) -> Callable[[], bool]:
+            return lambda: (
+                tmux_server.run("show-options", "-gqv", "@tray").stdout
+                == text + "\n"
+            )
+
+        async def check() -> None:
+            running = asyncio.ensure_future(
+                async_run(
+                    directory=directory,
+                    environ=tmux_server.environ,
+                    notification_link=link,
+                    notifications=notifications,
+                    stop=stop,
+                    tmux=tmux_server.argv(),
+                )
+            )
+            await _until(shows("A"))
+            (notifications / "message").touch()
+            await _until(shows("A N"))
+            assert (link / "message").exists()
+            (notifications / "message").unlink()
+            await _until(shows("A"))
+            (notifications / "message").touch()
+            await _until(shows("A N"))
+            stop.set()
+            await running
+
+        _wait(event_loop, check())
+        assert not os.path.lexists(str(link))
+        assert (notifications / "message").exists()
+
+    def test_keeps_tray_when_notifications_fail(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        caplog: pytest.LogCaptureFixture,
+        event_loop: asyncio.AbstractEventLoop,
+        directory: pathlib.Path,
+        stop: asyncio.Event,
+        tmp_path: pathlib.Path,
+        tmux_server: TmuxServer,
+    ) -> None:
+        tmux_server.run("new-session", "-d", "-s", "main", "exec cat")
+        notifications = tmp_path / "not-a-directory"
+        notifications.touch()
+
+        def shows(text: str) -> Callable[[], bool]:
+            return lambda: (
+                tmux_server.run("show-options", "-gqv", "@tray").stdout
+                == text + "\n"
+            )
+
+        async def check() -> None:
+            running = asyncio.ensure_future(
+                async_run(
+                    directory=directory,
+                    environ=tmux_server.environ,
+                    notification_link=directory / DEFAULT_ICON,
+                    notifications=notifications,
+                    stop=stop,
+                    tmux=tmux_server.argv(),
+                )
+            )
+            await _until(lambda: "Notifications stopped" in caplog.text)
+            (directory / "1_A.bonipy.tray").touch()
+            await _until(shows("A"))
+            stop.set()
+            await running
+
+        with caplog.at_level(logging.ERROR):
+            _wait(event_loop, check())

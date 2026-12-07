@@ -14,6 +14,11 @@ from .. import logging_ext, xdg
 APP_NAME = "tmuxtray"
 
 
+def state_home() -> pathlib.Path:
+    """Return the state directory of the app, created if missing."""
+    return xdg.AppDirectories(app_name=APP_NAME).state_home
+
+
 def create_argument_parser(description: str) -> argparse.ArgumentParser:
     """Return a parser with the verbosity and tray directory options."""
     argument_parser = argparse.ArgumentParser(description=description)
@@ -43,6 +48,5 @@ def parse_arguments(
         logger=logger, verbosity=arguments.verbosity
     )
     if arguments.directory is None:
-        state_home = xdg.AppDirectories(app_name=APP_NAME).state_home
-        arguments.directory = state_home / "icons"
+        arguments.directory = state_home() / "icons"
     return arguments

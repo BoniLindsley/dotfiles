@@ -5,6 +5,7 @@ The daemon sets the user option `@tray` through a control mode client,
 and puts `STATUS_PREFIX` before the global `status-right` on start
 unless it already mentions `@tray`.
 It wakes only for changes of the directory and for output from tmux.
+A notifier in the same loop shows an icon while there are notifications.
 """
 
 # Standard libraries.
@@ -17,7 +18,7 @@ import typing
 from typing import List, Mapping, Sequence, Union
 
 # Internal modules.
-from . import icons
+from . import icons, notifier
 from .. import fsmonitor, tmux_control
 
 _logger = logging.getLogger(__name__)
@@ -195,24 +196,47 @@ class Tray:
             pass
 
 
-async def async_run(
+def _log_failure(notifying: "asyncio.Future[None]") -> None:
+    """Log why the notifier failed, leaving the tray running."""
+    if not notifying.cancelled() and notifying.exception() is not None:
+        _logger.error("Notifications stopped", exc_info=notifying.exception())
+
+
+async def async_run(  # pylint: disable=too-many-arguments
     *,
     directory: pathlib.Path,
     environ: Mapping[str, str],
+    notification_link: pathlib.Path,
+    notifications: pathlib.Path,
     stop: asyncio.Event,
     tmux: Sequence[str]
 ) -> None:
-    """Run the tray with `tmux`, the start of a tmux command line."""
+    """Run the tray with `tmux`, the start of a tmux command line.
+
+    The notifier keeps `notification_link` to `notifications`
+    while the tray runs.
+    """
     argv = list(tmux) + ["-C", "new-session", "-A", "-s", SESSION]
     # Not a shell, which may print or exit.
     argv.append("exec cat")
-    with fsmonitor.Observer() as observer:
+    # One watch each, neither recursive.
+    with fsmonitor.Observer() as observer, fsmonitor.Observer() as notices:
         async with await tmux_control.ControlClient.start(
             argv, env=environ
         ) as client:
             tray = Tray(client=client, directory=directory, observer=observer)
+            notifying = asyncio.ensure_future(
+                notifier.Notifier(
+                    directory=notifications,
+                    link=notification_link,
+                    observer=notices,
+                ).run()
+            )
+            notifying.add_done_callback(_log_failure)
             try:
                 await tray.run(stop)
             finally:
+                notifying.cancel()
+                await asyncio.gather(notifying, return_exceptions=True)
                 if not tray.is_cleared:
                     await _clear_without_client(environ=environ, tmux=tmux)

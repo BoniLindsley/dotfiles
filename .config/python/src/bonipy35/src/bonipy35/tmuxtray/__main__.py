@@ -11,7 +11,7 @@ from .. import runpy_ext
 
 def main(argv: Union[None, List[str]] = None) -> int:
     return runpy_ext.subcommand_main(
-        argv, package=__package__, choices=("directory", "run")
+        argv, package=__package__, choices=("directory", "notify", "run")
     )
 
 
