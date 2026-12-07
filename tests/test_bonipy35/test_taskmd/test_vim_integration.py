@@ -300,10 +300,12 @@ def _remote_send(
     sock: pathlib.Path,
     keys: str,
     timeout: float = 10,
+    *,
+    check: bool = True,
 ) -> None:
     subprocess.run(
         [str(nvim_path), "--server", str(sock), "--remote-send", keys],
-        check=True,
+        check=check,
         capture_output=True,
         timeout=timeout,
         env=_nvim_env(),
@@ -375,7 +377,10 @@ def _run_ambiguous_stop(
         time.sleep(0.6)
         _remote_send(nvim_path, sock, "{0}<CR>".format(choice))
         time.sleep(0.6)
-        _remote_send(nvim_path, sock, ":qa!<CR>")
+        # The server can exit before replying,
+        # failing the client with "Invalid channel";
+        # waiting for the server checks that it quit.
+        _remote_send(nvim_path, sock, ":qa!<CR>", check=False)
         proc.wait(timeout=10)
     finally:
         if proc.poll() is None:
