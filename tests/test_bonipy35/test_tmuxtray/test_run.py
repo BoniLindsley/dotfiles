@@ -10,6 +10,7 @@ import threading
 import pytest
 
 # Internal modules.
+from bonipy35.tmuxtray.notifier import DEFAULT_ICON
 from bonipy35.tmuxtray.run import find_socket, lock, lock_path, run
 
 from ..conftest import TmuxServer
@@ -88,7 +89,15 @@ class TestRun:
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
         socket = tmp_path / "socket"
         with lock(lock_path(socket)):
-            assert run(directory=directory, socket=socket) == 0
+            assert (
+                run(
+                    directory=directory,
+                    notification_icon=DEFAULT_ICON,
+                    notifications=tmp_path / "notifications",
+                    socket=socket,
+                )
+                == 0
+            )
         assert not socket.exists()
 
     @pytest.mark.integration
@@ -118,7 +127,13 @@ class TestRun:
         thread.start()
         try:
             assert (
-                run(directory=directory, socket=tmux_server.socket_path) == 0
+                run(
+                    directory=directory,
+                    notification_icon=DEFAULT_ICON,
+                    notifications=tmp_path / "notifications",
+                    socket=tmux_server.socket_path,
+                )
+                == 0
             )
         finally:
             thread.join()

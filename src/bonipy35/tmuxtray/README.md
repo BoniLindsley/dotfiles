@@ -48,6 +48,24 @@ An icon's name cannot contain `;`, `"`, `\` or `$`,
 or start with `.`.
 Such files do not show.
 
+## Show notifications
+
+Put notifications as files in
+`~/.local/state/tmuxtray/notifications`
+(`$XDG_STATE_HOME/tmuxtray/notifications`).
+While it has any entries, the tray shows `N`:
+
+```sh
+echo 'Backup done.' > ~/.local/state/tmuxtray/notifications/backup
+```
+
+`N` is a symlink named `200-notifications_N.bonipy.tray`
+in the tray directory,
+so opening the tray lets you enter it to read them.
+Delete them to remove `N`.
+When the tray stops, `N` goes,
+but the notifications stay.
+
 ## Open the tray
 
 To print the tray directory, run:
@@ -101,6 +119,9 @@ If icons are cut off, raise `status-right-length`.
 ## Other options
 
 - `--directory PATH`: use another tray directory.
+- `--notifications PATH`: use another notifications directory.
+- `--notification-icon NAME`: name the notifications icon `NAME`,
+  such as `90-notes_#[fg=yellow]N#[default].bonipy.tray`.
 - `--socket PATH`: show the tray on another tmux server.
 - `-v`: log more.
 

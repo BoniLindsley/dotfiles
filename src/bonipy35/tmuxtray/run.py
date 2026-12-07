@@ -15,7 +15,7 @@ import sys
 from typing import Iterator, List, Mapping, Sequence, Union
 
 # Internal modules.
-from . import cli, daemon
+from . import cli, daemon, notifier
 from .. import asyncio_ext, os_ext, xdg
 
 _logger = logging.getLogger(__name__)
@@ -70,6 +70,8 @@ async def _run_until_signal(
     *,
     directory: pathlib.Path,
     environ: Mapping[str, str],
+    notification_icon: str,
+    notifications: pathlib.Path,
     tmux: Sequence[str]
 ) -> None:
     stop = asyncio.Event()
@@ -77,12 +79,27 @@ async def _run_until_signal(
     for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(number, stop.set)
     await daemon.async_run(
-        directory=directory, environ=environ, stop=stop, tmux=tmux
+        directory=directory,
+        environ=environ,
+        notification_link=directory / notification_icon,
+        notifications=notifications,
+        stop=stop,
+        tmux=tmux,
     )
 
 
-def run(*, directory: pathlib.Path, socket: pathlib.Path) -> int:
-    """Run the daemon, unless the server of a socket already has one."""
+def run(
+    *,
+    directory: pathlib.Path,
+    notification_icon: str,
+    notifications: pathlib.Path,
+    socket: pathlib.Path
+) -> int:
+    """Run the daemon, unless the server of a socket already has one.
+
+    It shows `notification_icon`, a name in `directory`,
+    while `notifications` has entries.
+    """
     tmux = ["tmux", "-S", str(socket)]
     # The socket is given, and tmux refuses to nest clients.
     environ = {
@@ -95,8 +112,15 @@ def run(*, directory: pathlib.Path, socket: pathlib.Path) -> int:
             _logger.info("Already running for %s", socket)
             return 0
         xdg.ensure_directory_exists(directory)
+        xdg.ensure_directory_exists(notifications)
         asyncio_ext.run(
-            _run_until_signal(directory=directory, environ=environ, tmux=tmux)
+            _run_until_signal(
+                directory=directory,
+                environ=environ,
+                notification_icon=notification_icon,
+                notifications=notifications,
+                tmux=tmux,
+            )
         )
     return 0
 
@@ -115,12 +139,38 @@ def main(argv: Union[None, List[str]] = None) -> int:
         help="Socket of the tmux server. Defaults to the current server's.",
         type=pathlib.Path,
     )
+    argument_parser.add_argument(
+        "--notifications",
+        help=(
+            "Directory whose entries are notifications."
+            " Defaults to $XDG_STATE_HOME/tmuxtray/notifications."
+        ),
+        type=pathlib.Path,
+    )
+    argument_parser.add_argument(
+        "--notification-icon",
+        default=notifier.DEFAULT_ICON,
+        help=(
+            "Name of the icon linking to the notifications"
+            " while there are any. Defaults to %(default)s."
+        ),
+    )
     arguments = cli.parse_arguments(argument_parser, argv)
+    if os.sep in arguments.notification_icon:
+        argument_parser.error("--notification-icon must be a name")
 
+    notifications = arguments.notifications
+    if notifications is None:
+        notifications = cli.state_home() / "notifications"
     socket = arguments.socket
     if socket is None:
         socket = find_socket(os.environ)
-    return run(directory=arguments.directory, socket=socket)
+    return run(
+        directory=arguments.directory,
+        notification_icon=arguments.notification_icon,
+        notifications=notifications,
+        socket=socket,
+    )
 
 
 if __name__ == "__main__":
