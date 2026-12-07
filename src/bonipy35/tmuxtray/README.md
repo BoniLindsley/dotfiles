@@ -66,6 +66,48 @@ Delete them to remove `N`.
 When the tray stops, `N` goes,
 but the notifications stay.
 
+### Add notifications with a command
+
+To add a notification
+the way `notify-send` would show one, run:
+
+```sh
+python3 -m bonipy35.tmuxtray notify 'Backup done.' 'Copied 3 files.'
+```
+
+The file holds the summary,
+then a blank line and the body if given.
+It is named `YYYYmmddTHHMMSS_APP_ID`,
+such as `20261207T004512_notify-send_1`,
+so notifications sort oldest first.
+It shows only once complete.
+
+Options shared with `notify-send`:
+
+- `-a APP`, `--app-name APP`: put `APP` in the name
+  instead of `notify-send`.
+- `-p`, `--print-id`: print the notification's ID.
+- `-r ID`, `--replace-id ID`: replace the notification with that ID,
+  keeping its name.
+  Without one, a new notification is added with a new ID.
+
+To show progress in one notification:
+
+```sh
+id=$(python3 -m bonipy35.tmuxtray notify -p 'Backup at 0%')
+python3 -m bonipy35.tmuxtray notify -r "$id" 'Backup at 50%'
+```
+
+Other `notify-send` options, such as `-u` and `-t`, are refused,
+and so is `-h`: use `--help` for help.
+Notifications stay until deleted.
+Give `--notifications PATH` as given to `run`.
+
+IDs are counted in `~/.local/state/tmuxtray/notification-id`.
+Files are written in `~/.local/state/tmuxtray/tmp` first,
+then moved into the notifications directory,
+which must be on the same filesystem.
+
 ## Open the tray
 
 To print the tray directory, run:
