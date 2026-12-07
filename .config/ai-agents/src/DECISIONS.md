@@ -153,3 +153,16 @@ Records start on 2026-10-27; earlier reasons were not kept.
   - Lost: a tool reading `AGENTS.md` without skills
     is no longer told to load the record;
     it could not work on a 7.0.0 record without the skill anyway.
+- **D-11** `[accepted]` Mail in `.meta/maildir` is listed as agent state,
+  kept only until handled.
+  - Change: "Project state" lists mail in `.meta/maildir`
+    among what is kept under `.meta/`,
+    and says that nothing backs it up,
+    so what matters goes into a record.
+  - Reason: mail between the planner and projects
+    lives in `.meta/maildir`, which the list did not name.
+    User, 2026-12-03: "Mail is a communication mechanism,
+    not a durable storage."
+    An earlier wording, "which is not durable",
+    could be read as mail not surviving until read;
+    User, 2026-12-07: "Add", on the reworded line.

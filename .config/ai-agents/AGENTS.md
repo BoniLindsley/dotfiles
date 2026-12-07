@@ -18,3 +18,7 @@ They add to the user's `AGENTS.md`.
   as objectives or tasks to change the file,
   not in an instruction backlog.
   A correction to follow until the file changes is a constraint.
+- Changes to a skill or an `AGENTS.md` file here
+  are made in place under `src/`,
+  for the user to review in the working tree,
+  not drafted in `.meta/drafts/`.

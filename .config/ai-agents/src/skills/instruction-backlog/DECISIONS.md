@@ -113,3 +113,25 @@ Records start at 2.0.0; earlier reasons were not kept.
   - Cost: a full copy of the instructions per release, including patches;
     a fix reaches an older backlog only when it is upgraded.
     Releases before 2.1.0 were not kept.
+- **D-5** `[accepted]` 3.1.0: Offer to mail the planner a reminder at resolve.
+  - Change: "Resolve" step 5: where the project has a mailbox
+    and the planner skill is installed,
+    offer to send the planner a note for each draft,
+    one line per entry describing its change in brief,
+    and send it only when the user agrees;
+    each entry notes "mailed: <key>".
+    Entry files and drafts stay in the project.
+  - Reason: lessons found in one project were reached
+    only by copying them, or by `find ~`, which fails in containers.
+    User, 2026-12-05: "Use the mail as request to remind user
+    to integrate once the changes have been determined to be appropriate."
+    "The mail should briefly descibe the changes,
+    so that the user can remember what it is. Ask to send for now."
+  - Rejected for now: mailing the entries to the repository
+    that maintains the skill, to draft them there,
+    since mail is not storage and that route does not exist yet;
+    mailing each finding as recorded,
+    which floods the planner with proposals the user has not approved;
+    replacing the backlog with mail,
+    since overrides must load locally in every session;
+    sending without asking.

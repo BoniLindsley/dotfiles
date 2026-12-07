@@ -10,7 +10,7 @@ description: >
   or in conflict with another,
   and when the user asks to review or apply pending instruction changes.
 metadata:
-  version: 3.0.0
+  version: 3.1.0
 ---
 
 # Instruction backlog
