@@ -145,7 +145,8 @@ It keeps the ID as a note in `refs/notes/stable-id`,
 and adds that ref to `notes.rewriteRef`,
 so that `git rebase` and `git commit --amend`
 copy the note to the rewritten commit.
-Nothing is noted or configured until a commit is cited.
+Nothing is noted or configured until a commit is cited,
+which a new record does when it starts ([lifecycle.md](lifecycle.md)).
 
 `record commit <ID>` lists the commits on code branches
 whose note holds the ID,

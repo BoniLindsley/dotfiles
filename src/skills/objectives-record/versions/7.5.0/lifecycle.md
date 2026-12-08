@@ -20,7 +20,14 @@ When no record exists:
 5. Write `objectives/OBJECTIVES.md` with the layout in [index.md](index.md):
    the version line and `Status` with an exact next action;
    run `record list` and `record check`.
-6. Log the start, and commit, for example `Add O-001: <outcome>.`,
+6. In git, where the trunk has commits,
+   cite its newest with `record cite <trunk>`,
+   naming the trunk rather than `HEAD`, which may be a task branch,
+   so that `record unrecorded` lists only work after the start.
+   Skip this without git or without code beside the record.
+7. Log the start, with the stable ID if cited,
+   for example `- O-001 started; trunk at commit_… (<subject>).`,
+   and commit, for example `Add O-001: <outcome>.`,
    before doing substantial project work.
 
 ## Finishing
