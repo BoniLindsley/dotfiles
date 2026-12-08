@@ -64,8 +64,7 @@ whose `applies` names that path or a directory above it.
   three digits, never reused.
   `record next T` gives the next one:
   the highest of the prefix in `entries/` and `log/`, plus one.
-  Create the file only if none exists,
-  for example with `set -o noclobber` in the shell,
+  `record new` creates the file with it only if none exists,
   so that a collision fails instead of overwriting.
 - Acceptance criteria have no files,
   so nothing on disk keeps their IDs unique.

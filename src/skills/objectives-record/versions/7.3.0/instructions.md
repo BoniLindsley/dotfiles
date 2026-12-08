@@ -133,7 +133,20 @@ adds one log line per event,
 and, when a task changes status,
 updates `Current task`, `Position` and `Next action` together,
 then runs `record check`.
-New IDs come from `record next <prefix>`.
+Make the mechanical part with the helper,
+which writes header keys in order with their dates,
+logs the event and runs `check`:
+
+- `record set <ID> <status> "<log text>"` changes a status,
+  with `--summary` where a decision's summary becomes its answer;
+- `record new <prefix> "<summary>" --body -`, with the body on stdin,
+  adds an entry with the next free ID,
+  and a task to its objective's `## Tasks`;
+  `record --help` lists its options for header keys;
+- `record log "<text>"` logs any other event.
+
+It never edits `OBJECTIVES.md` or commits;
+write the index, and the body text that needs judgement, yourself.
 Put each piece of content where [entries.md](entries.md) says.
 
 If someone else may edit the record,

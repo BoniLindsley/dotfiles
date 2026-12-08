@@ -15,6 +15,7 @@ from typing import List, Union
 # Internal modules.
 from . import checks
 from . import commits
+from . import edits
 from . import layout
 
 USAGE = """\
@@ -27,6 +28,23 @@ Helper for an objectives record (objectives-record skill).
   record cite COMMIT    stable ID of a code commit, created if needed
   record commit ID      code commits a stable ID names
   record unrecorded     code commits newer than any the record cites
+
+Routine events, each logged in today's log, then checked:
+
+  record set ID STATUS TEXT [--summary SUMMARY]
+      set an entry's status, with its completed:, cancelled: or asked: date,
+      and log "ID STATUS: TEXT"; --summary rewrites the summary,
+      as a decided decision's states the answer
+  record new PREFIX SUMMARY [--status S] [--objective O-n] [--depends D]
+             [--size XS|S|M|L] [--applies A] [--source S]
+             [--body -] [--log TEXT]
+      add an entry with the next free ID, by default the type's first status;
+      a task joins its objective's ## Tasks;
+      --body - reads the body from stdin, else the type's headings are written
+  record log TEXT
+      log one line, naming the full IDs it concerns
+
+They never edit OBJECTIVES.md, and never commit.
 
 `record` stands for `python3 <skill>/versions/<version>/bin/record`.
 Run from the code checkout or inside the record.
@@ -84,6 +102,11 @@ def _check(record: str) -> int:
     return 1
 
 
+def _edited(record: str, paths: List[str]) -> int:
+    print("Wrote %s." % ", ".join(paths))
+    return _check(record)
+
+
 def run(command: str, arguments: argparse.Namespace, cwd: str) -> int:
     # Resolve before using the record, from where HEAD is the code.
     target = ""
@@ -109,6 +132,37 @@ def run(command: str, arguments: argparse.Namespace, cwd: str) -> int:
         for line in commits.unrecorded(record):
             print(line)
         return 0
+    if command == "log":
+        return _edited(record, [edits.log(record, arguments.text)])
+    if command == "set":
+        path = edits.set_status(
+            record,
+            arguments.id,
+            arguments.status,
+            arguments.text,
+            summary=arguments.summary,
+        )
+        return _edited(record, [path, edits.log_path()])
+    if command == "new":
+        body = sys.stdin.read() if arguments.body == "-" else None
+        entry_id = edits.new_entry(
+            record,
+            arguments.prefix,
+            arguments.summary,
+            status=arguments.status,
+            objective=arguments.objective,
+            applies=arguments.applies,
+            body=body,
+            text=arguments.log,
+            depends=arguments.depends,
+            size=arguments.size,
+            source=arguments.source,
+        )
+        print(entry_id)
+        paths = [os.path.join("entries", entry_id + ".md")]
+        if arguments.objective:
+            paths.append(os.path.join("entries", arguments.objective + ".md"))
+        return _edited(record, paths + [edits.log_path()])
     raise AssertionError(command)
 
 
@@ -128,6 +182,23 @@ def main(argv: Union[None, List[str]] = None) -> int:
     subparsers.add_parser("cite").add_argument("commit")
     subparsers.add_parser("commit").add_argument("stable_id")
     subparsers.add_parser("unrecorded")
+    subparsers.add_parser("log").add_argument("text")
+    set_parser = subparsers.add_parser("set")
+    set_parser.add_argument("id")
+    set_parser.add_argument("status")
+    set_parser.add_argument("text")
+    set_parser.add_argument("--summary")
+    new_parser = subparsers.add_parser("new")
+    new_parser.add_argument("prefix")
+    new_parser.add_argument("summary")
+    new_parser.add_argument("--objective")
+    new_parser.add_argument("--status")
+    new_parser.add_argument("--applies")
+    new_parser.add_argument("--body", choices=("-",))
+    new_parser.add_argument("--log")
+    new_parser.add_argument("--depends")
+    new_parser.add_argument("--size")
+    new_parser.add_argument("--source")
     if len(argv) < 2:
         sys.stderr.write(USAGE)
         return 2
