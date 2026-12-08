@@ -30,7 +30,7 @@ objectives/
 - A log line names the full IDs it concerns,
   so `grep -H T-053 log/*.md` gives an entry's history.
 - `record <command>` stands for
-  `python3 <skill directory>/versions/7.4.0/bin/record <command>`,
+  `python3 <skill directory>/versions/7.5.0/bin/record <command>`,
   run from the code checkout or inside the record.
   The record holds no copy of the skill.
 - In git, the record is `objectives/` on branch `meta/<trunk>/objectives`,

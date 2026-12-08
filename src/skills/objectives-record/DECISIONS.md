@@ -283,7 +283,8 @@ Records start at 5.1.0; earlier reasons were not kept.
     the commit's first hash as its ID,
     since a dead hash can still resolve to the commit before a rebase;
     `git patch-id`, which changes when a conflict is resolved;
-    setting the configuration when a record starts.
+    setting the configuration when a record starts,
+    adopted by D-31 in 7.5.0.
 - **D-18** `[accepted]` 6.4.0: The objectives branch no longer merges code.
   - Change: every record update is an ordinary commit;
     the update that marks a task or objective done
@@ -691,3 +692,72 @@ Records start at 5.1.0; earlier reasons were not kept.
     and a second form is a second path to test;
     stdin matches `new --body -`.
   - Cost: a one-line answer still needs a heredoc or a pipe.
+- **D-28** `[accepted]` 7.5.0: The helper reads `commit_` stable IDs only as whole words.
+  - Change: the commit ID pattern is bounded by `\b` at both ends,
+    in `check`, `unrecorded` and the log's ID check,
+    and `check` reports `commit_` words of the wrong length.
+  - Reason: unbounded, as `record.sh`'s `grep -oE` was before it,
+    a mistyped ID one letter too long read as its 16-letter prefix,
+    so `check` could accept it as a real commit,
+    and `unrecorded` could stop at that commit.
+    Reporting the wrong length keeps `check` flagging such a typo,
+    which bounding alone would have silenced.
+  - Rejected: fixing 7.4.0 in place, which would spare records converting;
+    user, 2026-12-08: "New patch release 7.4.1",
+    later merged with D-29 into 7.5.0 before 7.4.1 was pushed.
+- **D-29** `[accepted]` 7.5.0: A log line marks a cited commit dropped.
+  - Change: `- <ID> dropped: <why>` in the log
+    accounts for a cited ID no code branch has,
+    so `check` does not report it;
+    `check` reports such a mark if a code branch still has the ID.
+    The lines citing it stay as they are.
+  - Reason: a commit dropped by a rebase, or with its branch,
+    left `check` failing on every line citing it,
+    and the only fix was rewriting them, logs included.
+    The log says what became of the ID, in the record, in every clone.
+    User, 2026-12-08: "Yes."
+  - Rejected: ignoring unknown IDs, which hides typos and lost notes;
+    a check failing for good, which teaches agents to skip it;
+    accepting any ID in `refs/notes/stable-id`, silent about the drop,
+    lost when the commit is pruned, and local to one clone;
+    a ref keeping the dropped commit, more unpushed git state;
+    rewriting the citing lines, which loses the history;
+    a `record drop` command, since `record log` writes the line already.
+- **D-30** `[accepted]` 7.5.0: `unrecorded` says why it finds no cited commit.
+  - Change: with no cited commit on the trunk,
+    `record unrecorded` says why on stderr
+    (no commits cited yet, `refs/notes/stable-id` missing,
+    or none of the cited commits on the trunk),
+    lists only the newest 10 commits on stdout,
+    and exits with status 1.
+    Otherwise its output is as before, one commit per line.
+  - Reason: in those cases it listed the trunk's whole history,
+    as in a fresh clone without the notes,
+    which an agent reconciling the record at the start of a session
+    reads as unrecorded work, though it says nothing about the record.
+    The reason goes to stderr so that stdout stays one commit per line;
+    agents see both. User, 2026-12-08: "Yes."
+  - Rejected: only telling agents to distrust a list
+    reaching the first commit, which relies on noticing it;
+    listing commits newer than the record's last commit,
+    which misses older uncited ones and moves with rebases;
+    fetching the notes, which by default no remote has;
+    the reason on stdout, which breaks the line format for scripts.
+  - Cost: "shows more, never less" no longer holds in that case:
+    older genuinely unrecorded commits, such as ones merged
+    by a hosting service without their notes, are counted, not listed.
+- **D-31** `[accepted]` 7.5.0: A new record cites the trunk when it starts.
+  - Change: starting a record in git, where the trunk has commits,
+    runs `record cite <trunk>` and names the ID in the start's log line;
+    skipped without git or without code beside the record.
+  - Reason: until its first task cited a commit,
+    `record unrecorded` had nothing to stop at
+    and listed the trunk's whole history (D-30).
+    User, 2026-12-08: "Consider also always noting a stable ID
+    when a new record is created." then "Add."
+  - Reverses part of D-17, which configured notes
+    only when a commit is first cited:
+    a record now sets `notes.rewriteRef` and adds a note when it starts,
+    even in a project that never cites another commit.
+  - Cost: the anchor is a cite with no task, kept only in the log;
+    commits from before the start are never listed as unrecorded.
