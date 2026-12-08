@@ -56,3 +56,15 @@ class TestCommits(base.RecordTest):
         )
         status, stdout, _ = self.main("check")
         self.assertEqual((status, stdout), (0, "No problems found.\n"))
+
+    def test_unrecorded_ignores_a_longer_word(self) -> None:
+        stable_id = self.cite("HEAD")
+        self.write(
+            "log/2026-12-02.md",
+            "# Log: 2026-12-02\n\n- T-001 done: %sk.\n" % stable_id,
+        )
+        _, stdout, _ = self.main("unrecorded")
+        self.assertEqual(
+            [re.sub(r"^\S+ ", "", line) for line in self.lines(stdout)],
+            ["add: first"],
+        )

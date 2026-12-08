@@ -25,6 +25,9 @@ _VERSION_LINE = re.compile(
     r"^Follows the objectives-record skill, version ([0-9.]*)\.$"
 )
 _HANDOFF_ID = re.compile(r"(^|[^A-Z])([OTDCA]-[0-9]+)")
+# Words that look like stable IDs, to report those of the wrong length,
+# which layout.COMMIT_ID, bounded, does not match.
+_COMMIT_WORD = re.compile(r"\bcommit_[a-z]+\b")
 
 
 def _fixed_lines(entries: List[layout.Entry]) -> List[str]:
@@ -176,10 +179,15 @@ def _finished_handoff_items(
 
 
 def _cited_commits(record: str) -> List[str]:
+    found = [
+        "%s:%d:%s  (not a stable ID: commit_ and 16 letters k to z)"
+        % (path, number, word)
+        for path, number, word in layout.search(record, _COMMIT_WORD)
+        if not layout.COMMIT_ID.fullmatch(word)
+    ]
     cited = layout.search(record, layout.COMMIT_ID)
     if not cited and not commits.has_notes(record):
-        return []
-    found = []
+        return found
     if not commits.has_rewrite_ref(record):
         found.append(
             "git: notes.rewriteRef lacks %s (record cite sets it)"

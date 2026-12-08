@@ -329,3 +329,9 @@ class TestLog(EditTest):
             "names the full IDs", self.refused("log", "Pan is hot.")
         )
         self.assertIn("one line", self.refused("log", "T-001\nhot"))
+
+    def test_refuses_a_commit_id_of_the_wrong_length(self) -> None:
+        self.assertIn(
+            "names the full IDs",
+            self.refused("log", "commit_kkkkkkkkkkkkkkkkz cited."),
+        )

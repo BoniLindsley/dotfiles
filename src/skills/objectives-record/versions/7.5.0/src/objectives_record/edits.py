@@ -21,7 +21,7 @@ from . import layout
 _CLOSING = {"completed": "completed", "done": "completed"}
 _CLOSING_DATE_KEYS = ("completed", "cancelled")
 
-_NAMES_ID = re.compile(r"\b(?:[OTDCA]|AC)-[0-9]+\b|commit_[k-z]{16}")
+_NAMES_ID = re.compile(r"\b(?:[OTDCA]|AC)-[0-9]+\b|\bcommit_[k-z]{16}\b")
 
 # Headings of a new entry's body, when none is given.
 _HEADINGS = {

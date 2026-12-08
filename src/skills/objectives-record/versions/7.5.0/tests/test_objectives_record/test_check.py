@@ -121,3 +121,16 @@ class TestCheck(base.RecordTest):
                 "  (no commit on a code branch has this ID)",
             ],
         )
+
+    def test_commit_id_of_the_wrong_length(self) -> None:
+        self.write(
+            "log/2026-12-02.md",
+            "# Log: 2026-12-02\n\n- T-001: commit_kkkkkkkkkkkkkkkkz.\n",
+        )
+        self.assertEqual(
+            self.check(),
+            [
+                "log/2026-12-02.md:3:commit_kkkkkkkkkkkkkkkkz"
+                "  (not a stable ID: commit_ and 16 letters k to z)"
+            ],
+        )

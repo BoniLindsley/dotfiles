@@ -72,7 +72,7 @@ FINISHED = frozenset(
     )
 )
 
-COMMIT_ID = re.compile(r"commit_[k-z]{16}")
+COMMIT_ID = re.compile(r"\bcommit_[k-z]{16}\b")
 
 
 class RecordError(Exception):
