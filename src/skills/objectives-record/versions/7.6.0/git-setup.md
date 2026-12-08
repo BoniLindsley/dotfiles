@@ -138,6 +138,11 @@ followed by its subject for readers:
 record cite <commit>
 ```
 
+`<commit>` resolves where `record` runs:
+inside the record, `HEAD` is the record's own commit,
+so run it from the code checkout or give the commit's hash.
+`cite` refuses a commit that no code branch has.
+
 `cite` prints the commit's stable ID, creating it if needed:
 `commit_` and 16 random letters from `k` to `z`,
 which are never hex digits, so it cannot be taken for a hash.

@@ -68,8 +68,38 @@ def _new_stable_id() -> str:
     )
 
 
+def on_code_branch(record: str, commit: str) -> bool:
+    """Whether a branch other than meta/* contains the commit."""
+    branches = output(
+        [
+            "for-each-ref",
+            "--contains",
+            commit,
+            "--format=%(refname:short)",
+            "refs/heads/",
+        ],
+        record,
+    )
+    return any(
+        branch and not branch.startswith("meta/")
+        for branch in branches.split("\n")
+    )
+
+
 def cite(record: str, commit: str) -> str:
-    """The stable ID of a commit, given one if it has none."""
+    """The stable ID of a commit, given one if it has none.
+
+    Only code commits are cited:
+    inside the record, HEAD is the record's own commit,
+    which no code branch has, so `check` would report its ID.
+    """
+    if not on_code_branch(record, commit):
+        raise layout.RecordError(
+            "%s is on no code branch: cite a code commit,"
+            " from the code checkout or by its hash;"
+            " inside the record, HEAD is the record's own commit"
+            % commit[:12]
+        )
     if not has_rewrite_ref(record):
         output(["config", "--add", "notes.rewriteRef", NOTES_REF], record)
     notes = git(["notes", "--ref=stable-id", "show", commit], record)

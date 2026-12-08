@@ -2,6 +2,7 @@
 # pylint: disable=consider-using-f-string
 
 # Standard libraries.
+import os
 import re
 
 from typing import List
@@ -36,6 +37,13 @@ class TestCommits(base.RecordTest):
         self.assertNotEqual(stable_id, self.cite(first))
         _, stdout, _ = self.main("commit", stable_id)
         self.assertRegex(stdout, r"^[0-9a-f]+ add: second\n$")
+
+    def test_cite_refuses_the_records_own_commit(self) -> None:
+        os.chdir(self.record)
+        status, stdout, stderr = self.main("cite", "HEAD")
+        self.assertEqual((status, stdout), (1, ""))
+        self.assertIn("is on no code branch", stderr)
+        self.assertNotIn("stable-id", self.git("show-ref"))
 
     def subjects(self, stdout: str) -> List[str]:
         return [re.sub(r"^\S+ ", "", line) for line in self.lines(stdout)]
