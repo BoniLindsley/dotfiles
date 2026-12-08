@@ -637,3 +637,36 @@ Records start at 5.1.0; earlier reasons were not kept.
   - Lost: `--allow-unrelated-histories` or files added by hand
     still get `objectives/` into code;
     `git log --graph --all` shows a second root.
+- **D-26** `[accepted]` 7.3.0: A Python helper with commands for routine events.
+  - Change: `record.sh` becomes `bin/record`,
+    running the package in `src/objectives_record/`,
+    with `unittest` tests in `tests/`, inside the version's directory;
+    the commands and their output stay, `check` included.
+    New: `set <ID> <status> "<text>"`
+    (with `completed:`, `cancelled:` or `asked:`,
+    and `--summary` for a decided decision),
+    `new <prefix> "<summary>"`
+    (next free ID, header keys, body from stdin,
+    the task listed in its objective)
+    and `log "<text>"`;
+    each logs the event and runs `check`,
+    and none edits `OBJECTIVES.md` or commits.
+  - Reason: about a third of a session's tool calls kept the record,
+    and hand edits failed `check`
+    on where `completed:` goes in a header, twice in one session,
+    or missed the log's heading and a `cancelled:` date.
+    User, 2026-12-08: "Consider using `bin` or `src` with `tests`
+    as in `planner`", then "Yes." to the code inside each version
+    and to a Python port.
+    Replaying the events of 2026-12-05 took 17 helper calls
+    and gave the headers the record has.
+  - Rejected: `bin/`, `src/` and `tests/` at the skill's root,
+    as in `planner`: installing a release would change
+    the tool that older records use;
+    adding the commands to the POSIX shell script,
+    where moving header lines with `sed` and `awk` is fragile
+    and untested (D-12 found `record.sh` complicated already).
+  - Cost: each release copies the code and its tests;
+    records need `python3`, best effort for Python 3.5,
+    as the planner's `mailroom`.
+    `decide` and `note` wait: body text stays with the agent.
