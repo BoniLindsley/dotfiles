@@ -29,8 +29,8 @@ objectives/
   so the record's history does not depend on git.
 - A log line names the full IDs it concerns,
   so `grep -H T-053 log/*.md` gives an entry's history.
-- `record.sh <command>` stands for
-  `sh <skill directory>/versions/7.2.0/record.sh <command>`,
+- `record <command>` stands for
+  `python3 <skill directory>/versions/7.3.0/bin/record <command>`,
   run from the code checkout or inside the record.
   The record holds no copy of the skill.
 - In git, the record is `objectives/` on branch `meta/<trunk>/objectives`,
@@ -47,12 +47,12 @@ objectives/
 2. Read the whole of `OBJECTIVES.md` before planning or acting,
    and again after compaction,
    since a summary can drop the position and the decisions.
-3. Run `record.sh list` for the open entries,
-   and `record.sh check`.
+3. Run `record list` for the open entries,
+   and `record check`.
    Where the index and the entries differ, the entries are right.
 4. Compare the record with the project:
    unrecorded code commits
-   (`record.sh unrecorded`),
+   (`record unrecorded`),
    the working tree, and current user instructions.
    Rerun tests only when something changed since `Last verified`,
    or the next action depends on them.
@@ -77,7 +77,7 @@ Read an entry when the work at hand needs it:
 - `Next action` or the current task names it;
 - it is the current task's objective, or a task it depends on;
 - its `applies:` covers what the work changes:
-  `record.sh applies <path>`, for each file or directory,
+  `record applies <path>`, for each file or directory,
   including finished objectives that delivered that code;
 - its summary is not enough to apply it,
   or the work may contradict it;
@@ -85,9 +85,9 @@ Read an entry when the work at hand needs it:
 - reconciling needs its evidence.
 
 Read only the entries that apply.
-A summary from `record.sh list` is enough to know that something exists.
+A summary from `record list` is enough to know that something exists.
 Entries not listed there are finished;
-find them with `record.sh applies` or `grep`
+find them with `record applies` or `grep`
 when the work touches what they cover.
 
 ### 3. Choose work
@@ -132,8 +132,8 @@ An update changes the entries it concerns,
 adds one log line per event,
 and, when a task changes status,
 updates `Current task`, `Position` and `Next action` together,
-then runs `record.sh check`.
-New IDs come from `record.sh next <prefix>`.
+then runs `record check`.
+New IDs come from `record next <prefix>`.
 Put each piece of content where [entries.md](entries.md) says.
 
 If someone else may edit the record,
@@ -177,7 +177,7 @@ Rewrite `Status`, `Next action` and `Handoff` to say what holds now,
 rather than adding to them; history belongs in the log.
 Notes that outlast the next task go to the entry they concern,
 and conventions go to constraints or `AGENTS.md`.
-Run `record.sh check`.
+Run `record check`.
 The index's layout and the rules for each field
 are in [index.md](index.md): read it before writing the index.
 
@@ -186,13 +186,13 @@ are in [index.md](index.md): read it before writing the index.
 Read these only when the work needs them:
 
 - [index.md](index.md): the layout of `OBJECTIVES.md`,
-  what each field holds, and what `record.sh list` shows.
+  what each field holds, and what `record list` shows.
 - [entries.md](entries.md): header keys, statuses and body headings
   of each entry type, IDs, what goes where, data files, invariants.
 - [git-setup.md](git-setup.md): where the record lives in git and why,
   the worktree commands, commits, citing code commits
-  (`record.sh cite`, `commit`, `unrecorded`),
+  (`record cite`, `commit`, `unrecorded`),
   the record without git.
-- [record.sh](record.sh): the helper, run from the skill's directory.
+- [bin/record](bin/record): the helper; `record --help` lists its commands.
 - [lifecycle.md](lifecycle.md): starting a record, finishing an objective.
 - [converting.md](converting.md): converting an older record.

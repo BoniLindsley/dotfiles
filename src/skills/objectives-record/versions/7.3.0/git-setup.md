@@ -106,7 +106,7 @@ cite each one's own completing commit.
 ### Find what has not been recorded
 
 ```sh
-record.sh unrecorded
+record unrecorded
 ```
 
 This lists the code commits on the trunk
@@ -129,7 +129,7 @@ such as `commit_qurnxwovwwourvty`,
 followed by its subject for readers:
 
 ```sh
-record.sh cite <commit>
+record cite <commit>
 ```
 
 `cite` prints the commit's stable ID, creating it if needed:
@@ -141,9 +141,9 @@ so that `git rebase` and `git commit --amend`
 copy the note to the rewritten commit.
 Nothing is noted or configured until a commit is cited.
 
-`record.sh commit <ID>` lists the commits on code branches
+`record commit <ID>` lists the commits on code branches
 whose note holds the ID,
-and `record.sh check` reports IDs that no such commit holds.
+and `record check` reports IDs that no such commit holds.
 
 - **Squashing** keeps the notes of all the commits squashed,
   so every ID still names the result.

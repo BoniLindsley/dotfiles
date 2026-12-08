@@ -19,7 +19,7 @@ When no record exists:
    and known decisions, constraints and assumptions.
 5. Write `objectives/OBJECTIVES.md` with the layout in [index.md](index.md):
    the version line and `Status` with an exact next action;
-   run `record.sh list` and `record.sh check`.
+   run `record list` and `record check`.
 6. Log the start, and commit, for example `Add O-001: <outcome>.`,
    before doing substantial project work.
 
@@ -41,11 +41,11 @@ Before marking an objective complete:
    keep or delete it, and log which.
 5. Set `Current task: none`,
    replace `Next action` with follow-up or maintenance guidance,
-   if any, and run `record.sh check`.
+   if any, and run `record check`.
 6. Cite the final commit by stable ID in `## Delivered`,
    commit the update, and log it.
 
 Nothing moves: the entry stays where it is,
-and leaves `record.sh list` because of its status.
+and leaves `record list` because of its status.
 The record keeps finished objectives
 as the audit trail and the starting point for later maintenance.

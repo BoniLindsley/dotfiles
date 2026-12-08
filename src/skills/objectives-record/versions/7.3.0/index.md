@@ -54,12 +54,12 @@ naming the entries to read first.>
   that no entry's `applies` names,
   such as a service, a dashboard, or a script to check the environment.
 
-`record.sh check` reports the index's hand-written part
+`record check` reports the index's hand-written part
 past 4000 characters.
 An objective with too many open tasks to read at a glance
 is usually several objectives.
 
-## What `record.sh list` shows
+## What `record list` shows
 
 One line each, the entries not finished:
 objectives `proposed`, `active`, `paused` or `long-term`;

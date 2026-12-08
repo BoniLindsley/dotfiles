@@ -34,9 +34,16 @@ so that an interrupted upgrade leaves a record that still works.
 A new release of this skill is a new `versions/<version>/` directory,
 with its full instructions in `instructions.md`,
 its description in `description.md`,
-the files they link to, its `record.sh`,
+the files they link to, its helper,
 and a `converting.md` from earlier versions,
 which may say that nothing changes.
+From 7.3.0, the helper is `bin/record`,
+running the Python package in `src/`,
+with its tests in `tests/`,
+run from the version's directory with
+`python3 -B -m unittest discover -s tests`,
+which leaves no `__pycache__` for an install to copy.
+Before 7.3.0, it is `record.sh`.
 Never edit an existing version's directory, except at the user's request,
 and remove one only at the user's request:
 records on other machines and branches may still follow it.

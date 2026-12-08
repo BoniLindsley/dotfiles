@@ -5,7 +5,7 @@ is one file, `entries/<ID>.md`.
 It starts with a header that says what it holds without reading further.
 The first lines are fixed, in this order:
 `---`, `id:`, `status:`, `summary:`, and for tasks `objective:`;
-`record.sh` reads them by position.
+`record` reads them by position.
 Other keys follow in any order:
 
 ```markdown
@@ -24,7 +24,7 @@ applies: src/flipbot/flip/
 
 - `id`, `status`, `summary`: always.
   `id` matches the file name.
-  `summary` is one sentence; `record.sh list` shows it.
+  `summary` is one sentence; `record list` shows it.
 - `objective`: the parent of a task. Exactly one ID.
 - `depends`: for a task, the IDs or external items it waits for.
 - `size`: for a task, `XS`, `S`, `M` or `L` (split before starting).
@@ -53,7 +53,7 @@ Rules, so that line-based searches find every entry:
 - Leave out keys that do not apply.
 
 `grep -l '^objective: O-008$' entries/T-*.md` lists the tasks of O-008.
-`record.sh applies src/flipbot/flip/watch.py` lists the entries
+`record applies src/flipbot/flip/watch.py` lists the entries
 whose `applies` names that path or a directory above it.
 
 ## IDs
@@ -62,7 +62,7 @@ whose `applies` names that path or a directory above it.
   `O-`, `T-`, `D-`, `C-`, `A-` for entries,
   and `AC-` for acceptance criteria,
   three digits, never reused.
-  `record.sh next T` gives the next one:
+  `record next T` gives the next one:
   the highest of the prefix in `entries/` and `log/`, plus one.
   Create the file only if none exists,
   for example with `set -o noclobber` in the shell,
@@ -86,7 +86,7 @@ whose `applies` names that path or a directory above it.
   give each its own range of numbers.
 - Write IDs in full, never as ranges such as `T-028 to T-031`,
   so that a search for any of them finds every mention.
-  `record.sh check` reads any `<ID> to <ID>` as a range,
+  `record check` reads any `<ID> to <ID>` as a range,
   so write a change from one ID to another
   as "now T-007; it was T-003".
 
@@ -255,7 +255,7 @@ so that `grep -H T-053 log/*.md` shows whole events,
 with the date in the file name.
 Each file starts with `# Log: <YYYY-MM-DD>`,
 and each event after it is a list item starting with `- `,
-which `record.sh check` requires:
+which `record check` requires:
 
 ```markdown
 - T-053 done: AC-020 passes; the parser handles empty files.
@@ -281,7 +281,7 @@ the record's summary is the authority, the data only a backup.
 ## Invariants
 
 After every substantial update.
-`record.sh check` checks those marked (c);
+`record check` checks those marked (c);
 check the rest by reading.
 
 1. (c) Every entry starts with the fixed lines, its `id` is its file name,
@@ -301,7 +301,7 @@ check the rest by reading.
    and `Next action` belongs to it or to the task that comes next.
 9. `Next action` is one concrete, executable step
    that has not been done yet.
-10. (c) The index names the version of the `record.sh` that checks it.
+10. (c) The index names the version of the `record` helper that checks it.
 11. Every objective, decision, constraint and assumption
     has `applies`, naming paths when it concerns files.
 12. IDs are written in full everywhere, never as ranges (c),
