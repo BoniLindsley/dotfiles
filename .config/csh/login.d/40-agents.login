@@ -1,6 +1,6 @@
 #!/usr/bin/env csh
 
-if ( ! "${?HOME}" ) then
+if ( "${?HOME}" ) then
   if ( "${?path}" ) then
     set path = ( "${HOME}/.config/ai-agents/src/skills/planner/bin" ${path:q} )
   else
