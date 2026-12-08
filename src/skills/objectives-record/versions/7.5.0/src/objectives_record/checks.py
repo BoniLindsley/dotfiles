@@ -9,7 +9,7 @@ import glob
 import os
 import re
 
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 # Internal modules.
 from . import commits
@@ -28,6 +28,8 @@ _HANDOFF_ID = re.compile(r"(^|[^A-Z])([OTDCA]-[0-9]+)")
 # Words that look like stable IDs, to report those of the wrong length,
 # which layout.COMMIT_ID, bounded, does not match.
 _COMMIT_WORD = re.compile(r"\bcommit_[a-z]+\b")
+# A log line marking a cited commit as dropped from the code branches.
+_DROPPED = re.compile(r"^- (commit_[k-z]{16}) dropped: ")
 
 
 def _fixed_lines(entries: List[layout.Entry]) -> List[str]:
@@ -178,6 +180,18 @@ def _finished_handoff_items(
     return found
 
 
+def _dropped(record: str) -> Dict[str, Tuple[str, int]]:
+    """Stable IDs the log marks dropped, with their first such line."""
+    found = {}  # type: Dict[str, Tuple[str, int]]
+    for full_path in sorted(glob.glob(os.path.join(record, "log", "*.md"))):
+        path = os.path.relpath(full_path, record)
+        for number, line in enumerate(layout.read_lines(full_path), 1):
+            match = _DROPPED.match(line)
+            if match is not None:
+                found.setdefault(match.group(1), (path, number))
+    return found
+
+
 def _cited_commits(record: str) -> List[str]:
     found = [
         "%s:%d:%s  (not a stable ID: commit_ and 16 letters k to z)"
@@ -194,8 +208,15 @@ def _cited_commits(record: str) -> List[str]:
             % commits.NOTES_REF
         )
     known = commits.known_ids(record)
+    dropped = _dropped(record)
+    for stable_id, (path, number) in sorted(dropped.items()):
+        if stable_id in known:
+            found.append(
+                "%s:%d:%s  (marked dropped, but a code branch has it)"
+                % (path, number, stable_id)
+            )
     for path, number, stable_id in cited:
-        if stable_id not in known:
+        if stable_id not in known and stable_id not in dropped:
             found.append(
                 "%s:%d:%s  (no commit on a code branch has this ID)"
                 % (path, number, stable_id)

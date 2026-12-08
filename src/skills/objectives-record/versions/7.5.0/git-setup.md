@@ -143,7 +143,8 @@ Nothing is noted or configured until a commit is cited.
 
 `record commit <ID>` lists the commits on code branches
 whose note holds the ID,
-and `record check` reports IDs that no such commit holds.
+and `record check` reports IDs that no such commit holds,
+unless the log marks them dropped.
 
 - **Squashing** keeps the notes of all the commits squashed,
   so every ID still names the result.
@@ -153,6 +154,14 @@ and `record check` reports IDs that no such commit holds.
   copy no notes.
   Find the commit by the subject cited with it,
   and cite it again.
+- **Dropped commits:** when a cited commit leaves every code branch,
+  dropped by a rebase or with its branch,
+  leave the lines citing it as they are,
+  and log, starting the line with its ID,
+  `record log "<ID> dropped: <why, and where its work went>"`,
+  citing any commit that took its work.
+  `record check` then accepts the ID,
+  and reports it again if a code branch still has it.
 - **Not shared by default:** `git push` does not send notes.
   Push `refs/notes/stable-id` with the objectives branch,
   only when the user asks,

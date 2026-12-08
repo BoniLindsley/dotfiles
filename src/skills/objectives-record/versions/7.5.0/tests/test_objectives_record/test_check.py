@@ -134,3 +134,30 @@ class TestCheck(base.RecordTest):
                 "  (not a stable ID: commit_ and 16 letters k to z)"
             ],
         )
+
+    def test_cited_commit_marked_dropped(self) -> None:
+        self.init_meta_branch()
+        self.git("config", "--add", "notes.rewriteRef", "refs/notes/stable-id")
+        self.write(
+            "log/2026-12-02.md",
+            "# Log: 2026-12-02\n\n"
+            "- T-001 done: commit_kkkkkkkkkkkkkkkk.\n"
+            "- commit_kkkkkkkkkkkkkkkk dropped: rebased away.\n",
+        )
+        self.assertEqual(self.check(), [])
+
+    def test_commit_marked_dropped_still_on_a_branch(self) -> None:
+        self.init_meta_branch()
+        _, stdout, _ = self.main("cite", "HEAD")
+        stable_id = stdout.strip()
+        self.write(
+            "log/2026-12-02.md",
+            "# Log: 2026-12-02\n\n- %s dropped: by mistake.\n" % stable_id,
+        )
+        self.assertEqual(
+            self.check(),
+            [
+                "log/2026-12-02.md:3:%s" % stable_id
+                + "  (marked dropped, but a code branch has it)"
+            ],
+        )
