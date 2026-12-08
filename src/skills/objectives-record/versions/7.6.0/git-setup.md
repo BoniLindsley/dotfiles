@@ -174,6 +174,15 @@ unless the log marks them dropped.
   citing any commit that took its work.
   `record check` then accepts the ID,
   and reports it again if a code branch still has it.
+- **Stops in `git rebase`,** such as `edit`,
+  misplace notes: rebase copies them only when it finishes,
+  so a commit amended at a stop keeps no note,
+  and a commit added at a stop receives the note
+  of the commit stopped at.
+  After such a rebase, check each cited ID with `record commit <ID>`,
+  and move a misplaced note with
+  `git notes --ref=stable-id copy <from> <to>`,
+  then `git notes --ref=stable-id remove <from>`.
 - **Not shared by default:** `git push` does not send notes.
   Push `refs/notes/stable-id` with the objectives branch,
   only when the user asks,

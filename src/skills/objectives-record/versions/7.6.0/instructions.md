@@ -145,6 +145,8 @@ logs the event and runs `check`:
 - `record new <prefix> "<summary>" --body -`, with the body on stdin,
   adds an entry with the next free ID,
   and a task to its objective's `## Tasks`;
+  objectives, decisions, constraints and assumptions need `--applies`,
+  and a task `--objective`;
   `record --help` lists its options for header keys;
 - `record log "<text>"` logs any other event.
 
