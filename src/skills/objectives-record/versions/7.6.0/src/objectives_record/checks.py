@@ -28,6 +28,9 @@ _HANDOFF_ID = re.compile(r"(^|[^A-Z])([OTDCA]-[0-9]+)")
 # Words that look like stable IDs, to report those of the wrong length,
 # which layout.COMMIT_ID, bounded, does not match.
 _COMMIT_WORD = re.compile(r"\bcommit_[a-z]+\b")
+# An entry ID in the log, not another record's such as `flipbot:D-040`,
+# and of three digits or more, not a skill's decision such as "D-27".
+_LOG_ENTRY_ID = re.compile(r"(?<![\w:-])[OTDCA]-[0-9]{3,}\b")
 # A log line marking a cited commit as dropped from the code branches.
 _DROPPED = re.compile(r"^- (commit_[k-z]{16}) dropped: ")
 
@@ -98,6 +101,25 @@ def _log_lines(record: str) -> List[str]:
                 found.append(
                     "%s:%d:%s  (log line format)" % (path, number, line)
                 )
+    return found
+
+
+def _log_ids_without_entries(
+    record: str, entries: List[layout.Entry]
+) -> List[str]:
+    """Log lines naming an entry ID that has no file and was not renamed."""
+    known = {entry.name for entry in entries}
+    known.update(layout.renamed_ids(record))
+    found = []
+    for full_path in sorted(glob.glob(os.path.join(record, "log", "*.md"))):
+        path = os.path.relpath(full_path, record)
+        for number, line in enumerate(layout.read_lines(full_path), 1):
+            for match in _LOG_ENTRY_ID.finditer(line):
+                if match.group(0) not in known:
+                    found.append(
+                        "%s:%d:%s  (no entry has this ID)"
+                        % (path, number, match.group(0))
+                    )
     return found
 
 
@@ -232,6 +254,7 @@ def problems(record: str, version: str = layout.VERSION) -> List[str]:
         + _objectives_without_files(record, entries)
         + _id_ranges(record)
         + _log_lines(record)
+        + _log_ids_without_entries(record, entries)
         + _version(index, version)
         + _index_size(index)
         + _finished_handoff_items(index, entries)

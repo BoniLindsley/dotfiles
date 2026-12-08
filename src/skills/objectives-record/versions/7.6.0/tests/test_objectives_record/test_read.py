@@ -38,19 +38,31 @@ class TestApplies(base.RecordTest):
 
 
 class TestNext(base.RecordTest):
-    def test_highest_in_entries_and_logs(self) -> None:
+    def append_log(self, line: str) -> None:
         with open(
             os.path.join(self.record, "log", "2026-12-01.md"), "a"
         ) as file:
-            file.write("- T-007 renamed: now T-003.\n")
+            file.write(line + "\n")
+
+    def test_highest_entry_file_or_rename(self) -> None:
+        self.append_log("- T-007 renamed: now T-003.")
         _, stdout, _ = self.main("next", "T")
         self.assertEqual(stdout, "T-008\n")
 
-    def test_not_inside_other_prefixes(self) -> None:
+    def test_not_from_other_text(self) -> None:
+        self.append_log("- T-001: as D-27, and flipbot:T-090.")
+        _, stdout, _ = self.main("next", "T")
+        self.assertEqual(stdout, "T-003\n")
+        _, stdout, _ = self.main("next", "D")
+        self.assertEqual(stdout, "D-001\n")
+
+    def test_criteria_only_where_defined(self) -> None:
         self.write(
             "entries/O-001.md",
             self.read("entries/O-001.md")
-            + "\n## Acceptance criteria\n- AC-004: Flips once.\n",
+            + "\n## Acceptance criteria\n- AC-004: Flips once.\n"
+            "\n## Delivered\n- AC-009: evidence, not a definition.\n"
+            "AC-012 by T-001.\n",
         )
         _, stdout, _ = self.main("next", "C")
         self.assertEqual(stdout, "C-001\n")

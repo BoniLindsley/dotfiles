@@ -63,7 +63,11 @@ whose `applies` names that path or a directory above it.
   and `AC-` for acceptance criteria,
   three digits, never reused.
   `record next T` gives the next one:
-  the highest of the prefix in `entries/` and `log/`, plus one.
+  the highest of the prefix among the files in `entries/`,
+  or for `AC`, the criteria defined in objectives,
+  and among renamed IDs, plus one.
+  Other text does not count,
+  so name an ID only once its entry or criterion exists.
   `record new` creates the file with it only if none exists,
   so that a collision fails instead of overwriting.
 - Acceptance criteria have no files,
@@ -73,6 +77,13 @@ whose `applies` names that path or a directory above it.
   `grep -l '^- AC-020:' entries/O-*.md` finds its objective,
   and is never defined twice.
   Elsewhere, such as in evidence, do not start a line with `AC-020:`.
+- To rename an ID, such as one two sessions gave out at once,
+  rename its file and its mentions in entries,
+  leave the log as it is,
+  and log `record log "<old> renamed: now <new>"`,
+  starting the line with the old ID,
+  so that `next` never gives it out again
+  and `check` accepts the log lines naming it.
 - IDs do not name their parent.
   Tasks and criteria keep their IDs if they move to another objective:
   code comments, commit messages and logs refer to them.
@@ -306,7 +317,8 @@ check the rest by reading.
 11. Every objective, decision, constraint and assumption
     has `applies`, naming paths when it concerns files.
 12. IDs are written in full everywhere, never as ranges (c),
-    and every ID mentioned has a file.
+    and every ID mentioned has a file,
+    or was renamed (c in the log, for entry IDs of three digits or more).
 13. (c) Log lines are only in `log/`, one physical line each.
 14. Every directory under `data/` belongs to an existing ID,
     and every file in it is named by that entry.

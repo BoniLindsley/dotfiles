@@ -33,6 +33,19 @@ class TestCheck(base.RecordTest):
             ],
         )
 
+    def test_log_id_without_entry(self) -> None:
+        self.write(
+            "log/2026-12-02.md",
+            "# Log: 2026-12-02\n\n"
+            "- T-009 done: no such entry.\n"
+            "- T-008 renamed: now T-002.\n"
+            "- T-008 named again, as renamed; flipbot:D-040; D-27.\n",
+        )
+        self.assertEqual(
+            self.check(),
+            ["log/2026-12-02.md:3:T-009  (no entry has this ID)"],
+        )
+
     def test_objective_without_file(self) -> None:
         self.write(
             "entries/T-003.md",
