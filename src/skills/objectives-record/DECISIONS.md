@@ -761,3 +761,36 @@ Records start at 5.1.0; earlier reasons were not kept.
     even in a project that never cites another commit.
   - Cost: the anchor is a cite with no task, kept only in the log;
     commits from before the start are never listed as unrecorded.
+- **D-32** `[accepted]` 7.6.0: `cite` refuses a commit on no code branch.
+  - Change: `record cite` resolves the commit, then refuses it
+    unless a branch other than `meta/*` contains it;
+    `git-setup.md` says that inside the record `HEAD` is the record's commit.
+  - Reason: run inside the record, `record cite HEAD`
+    noted the record's own commit, which `check` then reported
+    on every line citing the ID; the note had to be moved by hand.
+- **D-33** `[accepted]` 7.6.0: A log line may name no ID.
+  - Change: `record log` no longer refuses a line naming no ID;
+    a line about the whole record, such as a conversion, names none.
+  - Reason: `converting.md` says to log a conversion,
+    which concerns no entry, so the line had to name an unrelated one.
+    User, 2026-12-08: "Allow no IDs."
+  - Cost: a wrong-length `commit_` word in a log line
+    is reported by `check` after it is written, not refused.
+- **D-34** `[accepted]` 7.6.0: `next` reads IDs only where they are defined.
+  - Change: `record next` takes the highest ID among entry file names,
+    or for `AC` among `- AC-nnn:` lines under `## Acceptance criteria`,
+    and IDs a log line `- <old> renamed: now <new>` names;
+    `check` reports a log line naming an entry ID of three digits or more
+    that has no file and was not renamed.
+  - Reason: `next` counted any ID-like text in entries and logs,
+    so a log line naming this skill's decision as "D-27"
+    made it give D-028 where D-014 was free.
+    User, 2026-12-08: "Can we limit search scope instead?",
+    then, on keeping renamed IDs taken: "Agreed with the recommendation."
+  - Rejected: reading only IDs of three digits or more,
+    which still counted decisions from 100 on;
+    forbidding renames, which leaves colliding IDs with no fix;
+    stub entry files for renamed IDs, which fit no status.
+  - Cost: an ID named before its entry exists can be given out again;
+    `check` reports it once a log line names it.
+    IDs reserved per objective (D-24) stay preferred for later.
