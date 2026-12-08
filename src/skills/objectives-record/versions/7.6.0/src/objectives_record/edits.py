@@ -10,7 +10,6 @@
 # Standard libraries.
 import datetime
 import os
-import re
 
 from typing import List, Union
 
@@ -20,8 +19,6 @@ from . import layout
 # Statuses that finish an objective or a task, and the date key they set.
 _CLOSING = {"completed": "completed", "done": "completed"}
 _CLOSING_DATE_KEYS = ("completed", "cancelled")
-
-_NAMES_ID = re.compile(r"\b(?:[OTDCA]|AC)-[0-9]+\b|\bcommit_[k-z]{16}\b")
 
 # Headings of a new entry's body, when none is given.
 _HEADINGS = {
@@ -56,11 +53,9 @@ def log_path() -> str:
 
 def log(record: str, text: str) -> str:
     """Append an event to today's log, and return the log's path."""
+    # A line may name no ID: an event can concern the whole record,
+    # such as a conversion.
     text = _one_line(text, "a log line")
-    if not _NAMES_ID.search(text):
-        raise layout.RecordError(
-            "a log line names the full IDs it concerns: %s" % text
-        )
     path = log_path()
     full_path = os.path.join(record, path)
     if os.path.exists(full_path):

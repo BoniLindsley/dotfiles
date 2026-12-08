@@ -28,7 +28,8 @@ objectives/
   Only data no longer needed may be deleted,
   so the record's history does not depend on git.
 - A log line names the full IDs it concerns,
-  so `grep -H T-053 log/*.md` gives an entry's history.
+  so `grep -H T-053 log/*.md` gives an entry's history;
+  one about the whole record, such as a conversion, names none.
 - `record <command>` stands for
   `python3 <skill directory>/versions/7.5.0/bin/record <command>`,
   run from the code checkout or inside the record.

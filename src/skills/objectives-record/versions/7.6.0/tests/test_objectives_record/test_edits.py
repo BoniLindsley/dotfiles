@@ -324,14 +324,15 @@ class TestLog(EditTest):
             "- commit_kkkkkkkkkkkkkkkk cited for AC-001.\n",
         )
 
-    def test_refuses_a_line_naming_no_id(self) -> None:
-        self.assertIn(
-            "names the full IDs", self.refused("log", "Pan is hot.")
+    def test_accepts_a_line_naming_no_id(self) -> None:
+        self.edit("log", "Converted to the new release.")
+        self.assertEqual(
+            self.log(),
+            "# Log: 2026-12-02\n\n- Converted to the new release.\n",
         )
         self.assertIn("one line", self.refused("log", "T-001\nhot"))
 
-    def test_refuses_a_commit_id_of_the_wrong_length(self) -> None:
-        self.assertIn(
-            "names the full IDs",
-            self.refused("log", "commit_kkkkkkkkkkkkkkkkz cited."),
-        )
+    def test_check_reports_a_commit_id_of_the_wrong_length(self) -> None:
+        status, stdout, _ = self.main("log", "commit_kkkkkkkkkkkkkkkkz cited.")
+        self.assertEqual(status, 1)
+        self.assertIn("not a stable ID", stdout)
