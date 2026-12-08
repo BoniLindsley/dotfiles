@@ -1,0 +1,210 @@
+# responsibility: Report entries, logs and index not in the record's format.
+# |- Only what a script can check; the rest is read by the agent.
+
+# Need Python 3.5 support.
+# pylint: disable=consider-using-f-string
+
+# Standard libraries.
+import glob
+import os
+import re
+
+from typing import Dict, List
+
+# Internal modules.
+from . import commits
+from . import layout
+
+INDEX_LIMIT = 4000
+
+_ID_RANGE = re.compile(
+    r"\b([A-Z]{1,2})-[0-9]{3} to [A-Z]{1,2}-[0-9]{3}\b"
+)
+_LOG_LINE = re.compile(r"^(- |# Log: |$)")
+_VERSION_LINE = re.compile(
+    r"^Follows the objectives-record skill, version ([0-9.]*)\.$"
+)
+_HANDOFF_ID = re.compile(r"(^|[^A-Z])([OTDCA]-[0-9]+)")
+
+
+def _fixed_lines(entries: List[layout.Entry]) -> List[str]:
+    statuses = layout.OPEN | layout.FINISHED
+    found = []
+    for entry in entries:
+        for number, line in enumerate(entry.lines[:5], 1):
+            if number == 1:
+                good = line == "---"
+            elif number == 2:
+                good = line == "id: " + entry.name
+            elif number == 3:
+                good = (
+                    line.startswith("status: ")
+                    and line[len("status: ") :] in statuses
+                )
+            elif number == 4:
+                good = re.match(r"^summary: .", line) is not None
+            else:
+                good = not entry.name.startswith("T-") or (
+                    re.match(r"^objective: O-[0-9]+$", line) is not None
+                )
+            if not good:
+                found.append(
+                    "entries/%s.md:%d: %s" % (entry.name, number, line)
+                )
+    return found
+
+
+def _objectives_without_files(
+    record: str, entries: List[layout.Entry]
+) -> List[str]:
+    objectives = set()
+    for entry in entries:
+        if entry.name.startswith("T-"):
+            for line in entry.lines:
+                if line.startswith("objective: "):
+                    objectives.add(line[len("objective: ") :].strip())
+    return [
+        "entries: objective %s has no file" % objective
+        for objective in sorted(objectives)
+        if not os.path.isfile(
+            os.path.join(record, "entries", objective + ".md")
+        )
+    ]
+
+
+def _id_ranges(record: str) -> List[str]:
+    found = []
+    for path in layout.text_files(record):
+        full_path = os.path.join(record, path)
+        if not os.path.isfile(full_path):
+            continue
+        for number, line in enumerate(layout.read_lines(full_path), 1):
+            if _ID_RANGE.search(line):
+                found.append("%s:%d:%s  (ID range)" % (path, number, line))
+    return found
+
+
+def _log_lines(record: str) -> List[str]:
+    found = []
+    for full_path in sorted(glob.glob(os.path.join(record, "log", "*.md"))):
+        path = os.path.relpath(full_path, record)
+        for number, line in enumerate(layout.read_lines(full_path), 1):
+            if not _LOG_LINE.match(line):
+                found.append(
+                    "%s:%d:%s  (log line format)" % (path, number, line)
+                )
+    return found
+
+
+def _version(index: List[str], version: str) -> List[str]:
+    named = "\n".join(
+        match.group(1)
+        for match in map(_VERSION_LINE.match, index)
+        if match is not None
+    )
+    if named and named == version:
+        return []
+    return [
+        "OBJECTIVES.md: version %s, record %s  (versions differ)"
+        % (named or "line missing", version)
+    ]
+
+
+def _index_size(index: List[str]) -> List[str]:
+    counting = False
+    size = 0
+    for line in index:
+        if line.startswith("## Status"):
+            counting = True
+        if line.startswith("## Artifacts"):
+            counting = False
+        if counting:
+            size += len(line) + 1
+    if size <= INDEX_LIMIT:
+        return []
+    return [
+        "OBJECTIVES.md: Status to Handoff has %d characters, over %d"
+        % (size, INDEX_LIMIT)
+    ]
+
+
+def _finished_handoff_items(
+    index: List[str], entries: List[layout.Entry]
+) -> List[str]:
+    statuses = {
+        entry.id: entry.status for entry in entries
+    }  # type: Dict[str, str]
+    found = []
+
+    def flush(item: str, start: int) -> None:
+        named = live = 0
+        rest = item
+        while True:
+            match = _HANDOFF_ID.search(rest)
+            if match is None:
+                break
+            named += 1
+            if statuses.get(match.group(2)) in layout.OPEN:
+                live += 1
+            rest = rest[match.end() :]
+        if named and not live:
+            found.append(
+                "OBJECTIVES.md:%d: %s...  "
+                "(Handoff item names only finished entries)"
+                % (start, item[:60])
+            )
+
+    in_handoff = False
+    item = ""
+    start = 0
+    for number, line in enumerate(index, 1):
+        if line.startswith("#"):
+            if item:
+                flush(item, start)
+                item = ""
+            in_handoff = line.startswith("### Handoff")
+        elif in_handoff and line.startswith("- "):
+            if item:
+                flush(item, start)
+            item = line
+            start = number
+        elif in_handoff and line.startswith("  "):
+            item += " " + line
+    if item:
+        flush(item, start)
+    return found
+
+
+def _cited_commits(record: str) -> List[str]:
+    cited = layout.search(record, layout.COMMIT_ID)
+    if not cited and not commits.has_notes(record):
+        return []
+    found = []
+    if not commits.has_rewrite_ref(record):
+        found.append(
+            "git: notes.rewriteRef lacks %s (record cite sets it)"
+            % commits.NOTES_REF
+        )
+    known = commits.known_ids(record)
+    for path, number, stable_id in cited:
+        if stable_id not in known:
+            found.append(
+                "%s:%d:%s  (no commit on a code branch has this ID)"
+                % (path, number, stable_id)
+            )
+    return found
+
+
+def problems(record: str, version: str = layout.VERSION) -> List[str]:
+    entries = layout.read_entries(record)
+    index = layout.read_lines(os.path.join(record, "OBJECTIVES.md"))
+    return (
+        _fixed_lines(entries)
+        + _objectives_without_files(record, entries)
+        + _id_ranges(record)
+        + _log_lines(record)
+        + _version(index, version)
+        + _index_size(index)
+        + _finished_handoff_items(index, entries)
+        + _cited_commits(record)
+    )

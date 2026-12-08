@@ -670,3 +670,24 @@ Records start at 5.1.0; earlier reasons were not kept.
     records need `python3`, best effort for Python 3.5,
     as the planner's `mailroom`.
     `decide` and `note` wait: body text stays with the agent.
+- **D-27** `[accepted]` 7.4.0: `record set --decision -` answers a decision in one call.
+  - Change: `set` takes `--decision -`,
+    reading from stdin the text from `## Decision` on,
+    usually with `## Consequences`,
+    and putting it first in the body, above `## Question`.
+    It refuses an entry that is not a decision,
+    a status of `proposed` or `awaiting_user`,
+    text not starting with `## Decision`,
+    and an entry that already has one.
+  - Reason: answering a decision took `set` and a hand edit.
+    The alternative, writing a decision asked and answered
+    in one session only once, would have lost the question and options
+    of a session ending before the answer.
+    User, 2026-12-08: "Agreed with recommendation.",
+    then, on how it takes its text, "stdin only".
+  - Rejected: the text as an argument, or both forms:
+    Markdown over several lines, quoting the user
+    with quotes and backticks, needs shell escaping as an argument,
+    and a second form is a second path to test;
+    stdin matches `new --body -`.
+  - Cost: a one-line answer still needs a heredoc or a pipe.
