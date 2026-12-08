@@ -94,7 +94,7 @@ If there is no record, propose starting one, and wait for agreement.
   since every record has its own D-001.
 - An area that never ends needs no acceptance criteria.
 - `Current task` is what the user chose to work on, or `none`.
-- For a record with no code beside it, skip `record.sh unrecorded`
+- For a record with no code beside it, skip `record unrecorded`
   and everything about citing commits.
   Messages from `check` about no task files or no git are harmless.
 

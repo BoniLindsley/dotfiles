@@ -67,7 +67,7 @@ Partly: it needs a check outside the model.
 | Planner | to keep what it was told, recommend with reasons, invent nothing | partly | the list is plain text; old items are asked about | a text file |
 | Planner | to be told what changed | no | the end-of-session note | tell it yourself |
 | Planner | valid launch requests | partly | the launcher validates | run the launcher, or start it yourself |
-| Orchestrator | a true record, evidence for `done` | partly | `record.sh check` covers form only; the user's merge | a session in the project |
+| Orchestrator | a true record, evidence for `done` | partly | `record check` covers form only; the user's merge | a session in the project |
 | Orchestrator | clear tasks and answers for workers | yes | | write the task |
 | Worker | work in scope, an honest report | partly | tests rerun by another; the diff | a session on a branch |
 | Subagent | an accurate, complete result | partly | citations, spot checks | read it yourself |

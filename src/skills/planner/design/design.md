@@ -240,7 +240,7 @@ much like I would need to do the same in my mind."
 - The planner recommends and stops.
   The skill's session loop picks a task and does it,
   so the planner needs instructions to differ there.
-- It skips `record.sh unrecorded`, which needs code.
+- It skips `record unrecorded`, which needs code.
   Tried with 7.1.0 in a directory without code:
   `version.sh`, `list`, `next`, `applies` and `check` work,
   `check` printing harmless errors without tasks or git.
@@ -320,7 +320,7 @@ with an objectives-record release and the pilot in its D-24.
 - How a project session's note reaches the planner before there is an inbox.
 - Whether the launcher on the host stays small enough to review in full.
 - Who accepts worker branches before the user: the orchestrator, or a reviewer.
-- Whether `commits.tsv` is worth two more `record.sh` commands,
+- Whether `commits.tsv` is worth two more `record` commands,
   against D-20's wish to keep it small.
 - Existing mail and agent managers, not surveyed.
 - Where instruction backlogs go.
