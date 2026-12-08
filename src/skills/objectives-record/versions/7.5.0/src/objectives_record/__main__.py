@@ -18,6 +18,9 @@ from . import commits
 from . import edits
 from . import layout
 
+# Commits unrecorded lists when no cited commit is on the trunk.
+UNANCHORED_LIMIT = 10
+
 USAGE = """\
 Helper for an objectives record (objectives-record skill).
 
@@ -27,7 +30,8 @@ Helper for an objectives record (objectives-record skill).
   record check          entries, logs or index not in the record's format
   record cite COMMIT    stable ID of a code commit, created if needed
   record commit ID      code commits a stable ID names
-  record unrecorded     code commits newer than any the record cites
+  record unrecorded     code commits newer than any the record cites;
+                        with none on the trunk, why, and the newest 10
 
 Routine events, each logged in today's log, then checked:
 
@@ -104,6 +108,29 @@ def _check(record: str) -> int:
     return 1
 
 
+def _unrecorded(record: str) -> int:
+    branch, found, reason = commits.unrecorded(record)
+    if reason and found:
+        # The whole history says nothing about the record:
+        # say why, on stderr, and keep stdout to commit lines.
+        sys.stderr.write(
+            "No cited commit on %s: %s.\n%s on %s; %s.\n"
+            % (
+                branch,
+                reason,
+                commits.count(len(found)),
+                branch,
+                "the newest %d follow" % UNANCHORED_LIMIT
+                if len(found) > UNANCHORED_LIMIT
+                else "all follow",
+            )
+        )
+        found = found[:UNANCHORED_LIMIT]
+    for line in found:
+        print(line)
+    return 1 if reason and found else 0
+
+
 def _edited(record: str, paths: List[str]) -> int:
     print("Wrote %s." % ", ".join(paths))
     return _check(record)
@@ -131,9 +158,7 @@ def run(command: str, arguments: argparse.Namespace, cwd: str) -> int:
         sys.stdout.write(commits.named_by(record, arguments.stable_id))
         return 0
     if command == "unrecorded":
-        for line in commits.unrecorded(record):
-            print(line)
-        return 0
+        return _unrecorded(record)
     if command == "log":
         return _edited(record, [edits.log(record, arguments.text)])
     if command == "set":

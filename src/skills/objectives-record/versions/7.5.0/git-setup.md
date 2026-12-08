@@ -119,6 +119,12 @@ stay listed until a later commit is cited.
 If the newest cited commit loses its stable ID,
 the list starts from an older one:
 it shows more, never less.
+If no cited commit is on the trunk,
+the list would be its whole history, which says nothing about the record:
+it says why on stderr, lists only the newest 10 commits,
+and exits with status 1.
+Treat that as unknown, not as unrecorded work:
+fix what it names, such as a missing notes ref, then run it again.
 
 ### Cite commits by stable ID
 

@@ -10,7 +10,7 @@ import os
 import re
 import subprocess
 
-from typing import List
+from typing import List, Tuple
 
 # Internal modules.
 from . import layout
@@ -114,8 +114,17 @@ def known_ids(record: str) -> str:
     ).stdout
 
 
-def unrecorded(record: str) -> List[str]:
-    """Commits on the trunk newer than the newest the record cites."""
+def count(number: int) -> str:
+    return "1 commit" if number == 1 else "%d commits" % number
+
+
+def unrecorded(record: str) -> Tuple[str, List[str], str]:
+    """Commits on the trunk newer than the newest the record cites.
+
+    Returns the trunk, its commits newest first, and, where no cited commit
+    is on the trunk, so that the list is the whole history,
+    why none was found; else an empty reason.
+    """
     branch = output(["symbolic-ref", "--short", "HEAD"], record).strip()
     if branch.startswith("meta/"):
         branch = branch[len("meta/") :]
@@ -130,5 +139,18 @@ def unrecorded(record: str) -> List[str]:
             commits.append(line[len("C ") :])
         elif line in cited:
             # Only the newest commits, above the cited one, are listed.
-            return commits[:-1]
-    return commits
+            return branch, commits[:-1], ""
+    if not cited:
+        reason = "the record cites no commits yet"
+    elif not has_notes(record):
+        reason = "%s is missing; the record cites %s" % (
+            NOTES_REF,
+            count(len(cited)),
+        )
+    else:
+        reason = (
+            "the record cites %s, and none is on it;"
+            " record check lists those no code branch has"
+            % count(len(cited))
+        )
+    return branch, commits, reason
