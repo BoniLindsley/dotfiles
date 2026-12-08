@@ -196,7 +196,9 @@ and the `summary` states the question;
 once decided, `## Decision` and `## Consequences` go above
 `## Question`, which stays as asked,
 the `summary` states the answer,
-and the log says the summary was rewritten.
+and the log says the summary was rewritten:
+`record set <ID> accepted "<text>" --summary "<answer>" --decision -`
+does all of it, with the text from `## Decision` on, on stdin.
 When a discussion runs long, keep `## Decision` current
 as the settled result, with each exchange quoted below it,
 or move the exchanges to `data/<ID>/discussion.md`.

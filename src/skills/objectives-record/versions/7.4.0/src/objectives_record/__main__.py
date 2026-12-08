@@ -31,10 +31,12 @@ Helper for an objectives record (objectives-record skill).
 
 Routine events, each logged in today's log, then checked:
 
-  record set ID STATUS TEXT [--summary SUMMARY]
+  record set ID STATUS TEXT [--summary SUMMARY] [--decision -]
       set an entry's status, with its completed:, cancelled: or asked: date,
       and log "ID STATUS: TEXT"; --summary rewrites the summary,
-      as a decided decision's states the answer
+      as a decided decision's states the answer;
+      --decision - reads from stdin a decision's text from ## Decision on,
+      such as its ## Consequences, put first in the body, above ## Question
   record new PREFIX SUMMARY [--status S] [--objective O-n] [--depends D]
              [--size XS|S|M|L] [--applies A] [--source S]
              [--body -] [--log TEXT]
@@ -141,6 +143,9 @@ def run(command: str, arguments: argparse.Namespace, cwd: str) -> int:
             arguments.status,
             arguments.text,
             summary=arguments.summary,
+            decision=(
+                sys.stdin.read() if arguments.decision == "-" else None
+            ),
         )
         return _edited(record, [path, edits.log_path()])
     if command == "new":
@@ -188,6 +193,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
     set_parser.add_argument("status")
     set_parser.add_argument("text")
     set_parser.add_argument("--summary")
+    set_parser.add_argument("--decision", choices=("-",))
     new_parser = subparsers.add_parser("new")
     new_parser.add_argument("prefix")
     new_parser.add_argument("summary")

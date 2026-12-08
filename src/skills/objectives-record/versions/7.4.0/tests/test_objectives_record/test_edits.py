@@ -3,6 +3,7 @@
 
 # Standard libraries.
 import io
+import os
 import unittest.mock
 
 # Internal modules.
@@ -35,6 +36,10 @@ class EditTest(base.RecordTest):
 
     def log(self) -> str:
         return self.read("log/2026-12-02.md")
+
+    def read_log_or_empty(self) -> str:
+        path = os.path.join(self.record, "log/2026-12-02.md")
+        return self.log() if os.path.exists(path) else ""
 
 
 class TestSet(EditTest):
@@ -80,6 +85,78 @@ class TestSet(EditTest):
         self.assertIn(
             "- D-001 accepted: summary rewritten; user agreed.\n", self.log()
         )
+
+    def test_decided_with_its_decision_above_the_question(self) -> None:
+        self.write(
+            "entries/D-001.md",
+            "---\nid: D-001\nstatus: awaiting_user\n"
+            "summary: Trust the bubbles?\nasked: 2026-12-01\n"
+            "applies: src/flip/\n---\n\n## Question\nBubbles?\n",
+        )
+        with unittest.mock.patch(
+            "sys.stdin",
+            io.StringIO(
+                "\n## Decision\nUser: \"`bubbles`.\"\n\n"
+                "## Consequences\nNeeds the camera.\n\n"
+            ),
+        ):
+            self.edit(
+                "set", "D-001", "accepted", "user agreed.",
+                "--summary", "Trust the bubbles.", "--decision", "-",
+            )
+        self.assertEqual(
+            self.read("entries/D-001.md"),
+            "---\nid: D-001\nstatus: accepted\n"
+            "summary: Trust the bubbles.\nasked: 2026-12-01\n"
+            "applies: src/flip/\n---\n\n## Decision\nUser: \"`bubbles`.\"\n"
+            "\n## Consequences\nNeeds the camera.\n\n## Question\n"
+            "Bubbles?\n",
+        )
+
+    def test_decision_into_a_body_without_question(self) -> None:
+        self.write(
+            "entries/D-001.md",
+            "---\nid: D-001\nstatus: proposed\nsummary: Bubbles.\n"
+            "applies: src/flip/\n---\n",
+        )
+        with unittest.mock.patch(
+            "sys.stdin", io.StringIO("## Decision\nYes.\n")
+        ):
+            self.edit(
+                "set", "D-001", "accepted", "agreed.", "--decision", "-"
+            )
+        self.assertTrue(
+            self.read("entries/D-001.md").endswith(
+                "---\n\n## Decision\nYes.\n"
+            )
+        )
+
+    def test_decision_refusals_write_nothing(self) -> None:
+        self.write(
+            "entries/D-001.md",
+            "---\nid: D-001\nstatus: proposed\nsummary: Bubbles.\n"
+            "applies: src/flip/\n---\n\n## Decision\nYes.\n",
+        )
+        self.write(
+            "entries/D-002.md",
+            "---\nid: D-002\nstatus: proposed\nsummary: Pan.\n"
+            "applies: src/flip/\n---\n",
+        )
+        before = self.read("entries/D-002.md")
+        for argv, stdin, message in (
+            (("T-002", "done"), "## Decision\nx\n", "only a decision"),
+            (("D-002", "awaiting_user"), "## Decision\nx\n", "no ## Decision"),
+            (("D-002", "accepted"), "Yes.\n", "starts with ## Decision"),
+            (("D-001", "accepted"), "## Decision\nx\n", "already has"),
+        ):
+            with self.subTest(argv=argv):
+                with unittest.mock.patch("sys.stdin", io.StringIO(stdin)):
+                    stderr = self.refused(
+                        "set", *(argv + ("x.", "--decision", "-"))
+                    )
+                self.assertIn(message, stderr)
+        self.assertEqual(self.read("entries/D-002.md"), before)
+        self.assertNotIn("x.", self.read_log_or_empty())
 
     def test_reopening_drops_the_date(self) -> None:
         self.edit("set", "T-001", "in_progress", "the pan cooled.")

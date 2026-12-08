@@ -111,16 +111,20 @@ def set_status(
     status: str,
     text: str,
     summary: Union[None, str] = None,
+    decision: Union[None, str] = None,
 ) -> str:
     """Set an entry's status, and log it with `text`.
 
     A decided decision's summary states the answer, not the question:
     `summary` rewrites it, and the log says so.
+    `decision`, Markdown from `## Decision` on,
+    goes first in a decision's body, above `## Question`.
     """
     _check_status(entry_id, status)
     text = _one_line(text, "the log text")
     if summary is not None:
         summary = _one_line(summary, "the summary")
+    block = _decision_lines(entry_id, status, decision)
     path = _entry_path(record, entry_id)
     if not os.path.isfile(path):
         raise layout.RecordError("no entry %s" % entry_id)
@@ -140,10 +144,37 @@ def set_status(
         if line.split(":", 1)[0] not in _CLOSING_DATE_KEYS
     ]
     keys = [line.split(":", 1)[0] for line in header]
+    if block:
+        if "## Decision" in lines[end + 1 :]:
+            raise layout.RecordError(
+                "%s already has ## Decision; edit it instead" % entry_id
+            )
+        body = lines[end + 1 :]
+        while body and body[0] == "":
+            body.pop(0)
+        lines[end + 1 :] = [""] + block + ([""] + body if body else [])
     lines[fixed:end] = _date_keys(entry_id, status, keys) + header
     layout.write_lines(path, lines)
     log(record, "%s %s: %s" % (entry_id, status, text))
     return os.path.join("entries", entry_id + ".md")
+
+
+def _decision_lines(
+    entry_id: str, status: str, decision: Union[None, str]
+) -> List[str]:
+    """The lines of `decision`, checked; none without one."""
+    if decision is None:
+        return []
+    if not entry_id.startswith("D-"):
+        raise layout.RecordError("only a decision takes --decision")
+    if status in ("proposed", "awaiting_user"):
+        raise layout.RecordError(
+            "a decision %s has no ## Decision yet" % status
+        )
+    block = decision.strip("\n").split("\n")
+    if block[0] != "## Decision":
+        raise layout.RecordError("--decision text starts with ## Decision")
+    return block
 
 
 def _add_task(record: str, objective: str, line: str) -> None:

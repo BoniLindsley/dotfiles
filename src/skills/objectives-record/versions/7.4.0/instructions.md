@@ -30,7 +30,7 @@ objectives/
 - A log line names the full IDs it concerns,
   so `grep -H T-053 log/*.md` gives an entry's history.
 - `record <command>` stands for
-  `python3 <skill directory>/versions/7.3.0/bin/record <command>`,
+  `python3 <skill directory>/versions/7.4.0/bin/record <command>`,
   run from the code checkout or inside the record.
   The record holds no copy of the skill.
 - In git, the record is `objectives/` on branch `meta/<trunk>/objectives`,
@@ -138,7 +138,9 @@ which writes header keys in order with their dates,
 logs the event and runs `check`:
 
 - `record set <ID> <status> "<log text>"` changes a status,
-  with `--summary` where a decision's summary becomes its answer;
+  with `--summary` where a decision's summary becomes its answer,
+  and `--decision -` reading from stdin its `## Decision`
+  and `## Consequences`, put above `## Question`;
 - `record new <prefix> "<summary>" --body -`, with the body on stdin,
   adds an entry with the next free ID,
   and a task to its objective's `## Tasks`;
