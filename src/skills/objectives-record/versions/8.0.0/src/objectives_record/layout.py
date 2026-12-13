@@ -74,6 +74,20 @@ FINISHED = frozenset(
 
 COMMIT_ID = re.compile(r"\bcommit_[k-z]{16}\b")
 
+# Every record ID is in this namespace, then its type's letters,
+# so that it is never mistaken for a project's or a skill's own IDs.
+NAMESPACE = "OR-"
+# The prefixes `next` takes: entry types, and acceptance criteria.
+PREFIXES = tuple(NAMESPACE + kind for kind in STATUSES) + (NAMESPACE + "AC",)
+# An entry's ID: the namespace, its type's letter, three digits or more.
+ENTRY_ID = re.compile(r"^%s([OTDCA])[0-9]{3,}$" % re.escape(NAMESPACE))
+
+
+def entry_type(entry_id: str) -> str:
+    """The type letter of an entry ID, such as T; empty if not one."""
+    match = ENTRY_ID.match(entry_id)
+    return match.group(1) if match is not None else ""
+
 
 class RecordError(Exception):
     """A problem to report to the user, without a traceback."""
@@ -108,6 +122,11 @@ class Entry:
     @property
     def id(self) -> str:  # pylint: disable=invalid-name
         return self.line(2)[len("id: ") :]
+
+    @property
+    def type(self) -> str:
+        """The type letter of the ID in the file's name, if it is one."""
+        return entry_type(self.name)
 
     @property
     def status(self) -> str:
@@ -164,7 +183,7 @@ def search(
 
 
 # A log line keeping a renamed ID taken.
-RENAMED = re.compile(r"^- ((?:[OTDCA]|AC)-[0-9]+) renamed: now ")
+RENAMED = re.compile(r"^- (OR-(?:[OTDCA]|AC)[0-9]+) renamed: now ")
 
 
 def renamed_ids(record: str) -> List[str]:
@@ -179,11 +198,11 @@ def renamed_ids(record: str) -> List[str]:
 
 
 def _defined_criteria(record: str) -> List[str]:
-    """IDs defined as `- AC-nnn:` in objectives' acceptance criteria."""
+    """IDs defined as `- OR-ACnnn:` in objectives' acceptance criteria."""
     found = []
-    pattern = re.compile(r"^- (AC-[0-9]+):")
+    pattern = re.compile(r"^- (OR-AC[0-9]+):")
     for full_path in sorted(
-        glob.glob(os.path.join(record, "entries", "O-*.md"))
+        glob.glob(os.path.join(record, "entries", "OR-O*.md"))
     ):
         section = ""
         for line in read_lines(full_path):
@@ -199,20 +218,21 @@ def next_id(record: str, prefix: str) -> str:
     """The highest ID of the prefix where IDs are defined, plus one.
 
     Only entry file names, acceptance criteria and renames count,
-    so that text naming something else, such as a skill's "D-27",
-    cannot move the numbering.
+    so that text naming something else cannot move the numbering.
     """
-    if prefix == "AC":
+    if prefix not in PREFIXES:
+        raise RecordError("a prefix is one of: %s" % ", ".join(PREFIXES))
+    if prefix == NAMESPACE + "AC":
         taken = _defined_criteria(record)
     else:
         taken = [entry.name for entry in read_entries(record)]
-    pattern = re.compile(r"^%s-([0-9]+)$" % re.escape(prefix))
+    pattern = re.compile(r"^%s([0-9]+)$" % re.escape(prefix))
     highest = 0
     for name in taken + renamed_ids(record):
         match = pattern.match(name)
         if match is not None:
             highest = max(highest, int(match.group(1)))
-    return "%s-%03d" % (prefix, highest + 1)
+    return "%s%03d" % (prefix, highest + 1)
 
 
 def _is_record(directory: str) -> bool:

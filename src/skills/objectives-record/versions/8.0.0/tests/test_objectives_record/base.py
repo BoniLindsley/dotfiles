@@ -29,7 +29,7 @@ Updated: 2026-12-01. Recheck assumptions after: 30 days.
 
 ## Status
 
-- Current task: T-002
+- Current task: OR-T002
 - Position: flipping.
 - Last verified: 2026-12-01.
 - Blockers: none
@@ -41,7 +41,7 @@ Flip the pancake.
 
 ### Handoff
 
-- T-002 needs the pan hot.
+- OR-T002 needs the pan hot.
 
 ## Artifacts
 """
@@ -74,10 +74,10 @@ class RecordTest(unittest.TestCase):
         os.makedirs(os.path.join(self.record, "log"))
         self.write("OBJECTIVES.md", INDEX)
         self.write(
-            "entries/O-001.md",
+            "entries/OR-O001.md",
             """\
             ---
-            id: O-001
+            id: OR-O001
             status: active
             summary: Pancakes without touching the pan.
             applies: src/flip/
@@ -85,25 +85,25 @@ class RecordTest(unittest.TestCase):
             """,
         )
         self.write(
-            "entries/T-001.md",
+            "entries/OR-T001.md",
             """\
             ---
-            id: T-001
+            id: OR-T001
             status: done
             summary: Heat the pan.
-            objective: O-001
+            objective: OR-O001
             completed: 2026-12-01
             ---
             """,
         )
         self.write(
-            "entries/T-002.md",
+            "entries/OR-T002.md",
             """\
             ---
-            id: T-002
+            id: OR-T002
             status: in_progress
             summary: Flip when the bubbles stop.
-            objective: O-001
+            objective: OR-O001
             applies: src/flip/watch.py
             ---
             """,
@@ -113,7 +113,7 @@ class RecordTest(unittest.TestCase):
             """\
             # Log: 2026-12-01
 
-            - T-001 done: the pan heats in two minutes.
+            - OR-T001 done: the pan heats in two minutes.
             """,
         )
         os.chdir(self.code)

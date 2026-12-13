@@ -26,7 +26,7 @@ Helper for an objectives record (objectives-record skill).
 
   record list           open entries, one line each
   record applies PATH   entries whose applies: covers PATH
-  record next PREFIX    next free ID, such as T or AC
+  record next PREFIX    next free ID, such as OR-T or OR-AC
   record check          entries, logs or index not in the record's format
   record cite COMMIT    stable ID of a code commit, created if needed
   record commit ID      code commits a stable ID names
@@ -41,7 +41,7 @@ Routine events, each logged in today's log, then checked:
       as a decided decision's states the answer;
       --decision - reads from stdin a decision's text from ## Decision on,
       such as its ## Consequences, put first in the body, above ## Question
-  record new PREFIX SUMMARY [--status S] [--objective O-n] [--depends D]
+  record new PREFIX SUMMARY [--status S] [--objective OR-On] [--depends D]
              [--size XS|S|M|L] [--applies A] [--source S]
              [--body -] [--log TEXT]
       add an entry with the next free ID, by default the type's first status;
@@ -68,7 +68,7 @@ def _list(record: str) -> int:
         parent = entry.objective
         rows.append(
             (
-                "OTDCA".find(entry.id[:1]) + 1,
+                "OTDCA".find(entry.type) + 1 if entry.type else 0,
                 parent,
                 entry.id,
                 "- %s `[%s]`%s %s"

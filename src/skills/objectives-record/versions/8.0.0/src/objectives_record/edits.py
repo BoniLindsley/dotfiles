@@ -72,7 +72,7 @@ def _entry_path(record: str, entry_id: str) -> str:
 
 
 def _check_status(entry_id: str, status: str) -> None:
-    statuses = layout.STATUSES.get(entry_id[:1])
+    statuses = layout.STATUSES.get(layout.entry_type(entry_id))
     if statuses is None:
         raise layout.RecordError("not an entry ID: %s" % entry_id)
     if status not in statuses:
@@ -83,7 +83,7 @@ def _check_status(entry_id: str, status: str) -> None:
 
 def _date_keys(entry_id: str, status: str, keys: List[str]) -> List[str]:
     """The header lines a status adds, given the keys already there."""
-    if entry_id[:1] in "OT":
+    if layout.entry_type(entry_id) in ("O", "T"):
         key = _CLOSING.get(status, status)
         if key in _CLOSING_DATE_KEYS:
             return ["%s: %s" % (key, today())]
@@ -128,7 +128,7 @@ def set_status(
         raise layout.RecordError("%s is already %s" % (entry_id, status))
     lines = entry.lines
     end = _header_end(lines, path)
-    fixed = 5 if entry_id.startswith("T-") else 4
+    fixed = 5 if layout.entry_type(entry_id) == "T" else 4
     lines[2] = "status: " + status
     if summary is not None:
         lines[3] = "summary: " + summary
@@ -160,7 +160,7 @@ def _decision_lines(
     """The lines of `decision`, checked; none without one."""
     if decision is None:
         return []
-    if not entry_id.startswith("D-"):
+    if layout.entry_type(entry_id) != "D":
         raise layout.RecordError("only a decision takes --decision")
     if status in ("proposed", "awaiting_user"):
         raise layout.RecordError(
@@ -202,14 +202,20 @@ def new_entry(
     source: Union[None, str] = None,
 ) -> str:
     """Add an entry with the next free ID, log it, and return its ID."""
-    if prefix not in layout.STATUSES:
+    kind = prefix[len(layout.NAMESPACE) :]
+    if not prefix.startswith(layout.NAMESPACE) or kind not in layout.STATUSES:
+        prefixes = [layout.NAMESPACE + letter for letter in layout.STATUSES]
         raise layout.RecordError(
-            "an entry's prefix is one of: %s" % ", ".join(layout.STATUSES)
+            "an entry's prefix is one of: %s" % ", ".join(prefixes)
         )
     summary = _one_line(summary, "the summary")
-    status = status or layout.STATUSES[prefix][0]
-    _check_status(prefix + "-", status)
-    if prefix == "T":
+    status = status or layout.STATUSES[kind][0]
+    if status not in layout.STATUSES[kind]:
+        raise layout.RecordError(
+            "%s takes a status of: %s"
+            % (prefix, ", ".join(layout.STATUSES[kind]))
+        )
+    if kind == "T":
         if not objective or not os.path.isfile(
             _entry_path(record, objective)
         ):
@@ -218,16 +224,16 @@ def new_entry(
             )
     elif objective:
         raise layout.RecordError("only a task has an objective")
-    if prefix in _NEED_APPLIES and not applies:
+    if kind in _NEED_APPLIES and not applies:
         raise layout.RecordError(
-            "a new %s- entry needs --applies, the paths or topics it covers"
+            "a new %s entry needs --applies, the paths or topics it covers"
             % prefix
         )
-    if (depends or size) and prefix != "T":
+    if (depends or size) and kind != "T":
         raise layout.RecordError("only a task has --depends and --size")
     if size and size not in _SIZES:
         raise layout.RecordError("a size is one of: " + ", ".join(_SIZES))
-    if source and prefix != "C":
+    if source and kind != "C":
         raise layout.RecordError("only a constraint has --source")
     entry_id = layout.next_id(record, prefix)
     header = ["---", "id: " + entry_id, "status: " + status]
@@ -245,7 +251,7 @@ def new_entry(
             header.append("%s: %s" % (key, _one_line(value, "--" + key)))
     header.append("---")
     if body is None:
-        headings = _HEADINGS[prefix]
+        headings = _HEADINGS[kind]
         if status == "awaiting_user":
             headings = _QUESTION_HEADINGS
         body_lines = []  # type: List[str]

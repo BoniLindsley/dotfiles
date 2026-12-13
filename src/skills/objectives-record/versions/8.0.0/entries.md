@@ -66,7 +66,8 @@ whose `applies` names that path or a directory above it.
   from a project's own IDs and a skill's decisions.
 - IDs are unique within the record,
   three digits, never reused.
-  `record next T` gives the next one:
+  `record next OR-T` gives the next one,
+  taking the whole prefix, never the type letters alone:
   the highest of the prefix among the files in `entries/`,
   or for `AC`, the criteria defined in objectives,
   and among renamed IDs, plus one.
@@ -88,6 +89,12 @@ whose `applies` names that path or a directory above it.
   starting the line with the old ID,
   so that `next` never gives it out again
   and `check` accepts the log lines naming it.
+- Another record's ID is written with its project's name,
+  as `flipbot:OR-D040`.
+  One in the form before 8.0.0, such as `flipbot:D-040`,
+  is clear by that name, so `record check` does not report it;
+  write it in the new form when convenient,
+  whether or not that project's record is converted.
 - IDs do not name their parent.
   Tasks and criteria keep their IDs if they move to another objective:
   entries and logs refer to them.
@@ -334,7 +341,9 @@ check the rest by reading.
     has `applies`, naming paths when it concerns files.
 12. IDs are written in full everywhere, never as ranges (c),
     and every ID mentioned has a file,
-    or was renamed (c in the log, for entry IDs of three digits or more).
+    or was renamed (c in the log, for entry IDs).
+    (c) Every ID has the form above: one of the form before 8.0.0,
+    without `OR-`, or one such as `OR-T53`, is reported.
 13. (c) Log lines are only in `log/`, one physical line each.
 14. Every directory under `data/` belongs to an existing ID,
     and every file in it is named by that entry.

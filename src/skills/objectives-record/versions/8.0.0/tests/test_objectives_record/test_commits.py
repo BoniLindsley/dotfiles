@@ -59,7 +59,7 @@ class TestCommits(base.RecordTest):
         stable_id = self.cite("HEAD")
         self.write(
             "log/2026-12-02.md",
-            "# Log: 2026-12-02\n\n- T-001 done: %s.\n" % stable_id,
+            "# Log: 2026-12-02\n\n- OR-T001 done: %s.\n" % stable_id,
         )
         self.assertEqual(self.main("unrecorded"), (0, "", ""))
         self.commit_code("second")
@@ -76,7 +76,7 @@ class TestCommits(base.RecordTest):
         stable_id = self.cite("HEAD")
         self.write(
             "log/2026-12-02.md",
-            "# Log: 2026-12-02\n\n- T-001 done: %sk.\n" % stable_id,
+            "# Log: 2026-12-02\n\n- OR-T001 done: %sk.\n" % stable_id,
         )
         status, stdout, _ = self.main("unrecorded")
         self.assertEqual((status, self.subjects(stdout)), (1, ["add: first"]))
@@ -86,7 +86,7 @@ class TestCommits(base.RecordTest):
             self.commit_code("c%02d" % number)
         self.write(
             "log/2026-12-02.md",
-            "# Log: 2026-12-02\n\n- T-001 done: commit_kkkkkkkkkkkkkkkk.\n",
+            "# Log: 2026-12-02\n\n- OR-T001 done: commit_kkkkkkkkkkkkkkkk.\n",
         )
         status, stdout, stderr = self.main("unrecorded")
         self.assertEqual(status, 1)
@@ -107,7 +107,7 @@ class TestCommits(base.RecordTest):
         self.git("switch", "-q", "main")
         self.write(
             "log/2026-12-02.md",
-            "# Log: 2026-12-02\n\n- T-001 done: %s.\n" % stable_id,
+            "# Log: 2026-12-02\n\n- OR-T001 done: %s.\n" % stable_id,
         )
         status, stdout, stderr = self.main("unrecorded")
         self.assertEqual((status, self.subjects(stdout)), (1, ["add: first"]))

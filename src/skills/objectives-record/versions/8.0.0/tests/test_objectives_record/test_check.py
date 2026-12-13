@@ -19,16 +19,17 @@ class TestCheck(base.RecordTest):
 
     def test_fixed_lines(self) -> None:
         self.write(
-            "entries/T-003.md",
-            "---\nid: T-004\nstatus: bogus\nsummary: \nobjective: none\n---\n",
+            "entries/OR-T003.md",
+            "---\nid: OR-T004\nstatus: bogus\nsummary: \n"
+            "objective: none\n---\n",
         )
         self.assertEqual(
             self.check(),
             [
-                "entries/T-003.md:2: id: T-004",
-                "entries/T-003.md:3: status: bogus",
-                "entries/T-003.md:4: summary: ",
-                "entries/T-003.md:5: objective: none",
+                "entries/OR-T003.md:2: id: OR-T004",
+                "entries/OR-T003.md:3: status: bogus",
+                "entries/OR-T003.md:4: summary: ",
+                "entries/OR-T003.md:5: objective: none",
                 "entries: objective none has no file",
             ],
         )
@@ -37,40 +38,68 @@ class TestCheck(base.RecordTest):
         self.write(
             "log/2026-12-02.md",
             "# Log: 2026-12-02\n\n"
-            "- T-009 done: no such entry.\n"
-            "- T-008 renamed: now T-002.\n"
-            "- T-008 named again, as renamed; flipbot:D-040; D-27.\n",
+            "- OR-T009 done: no such entry.\n"
+            "- OR-T008 renamed: now OR-T002.\n"
+            "- OR-T008 named again, as renamed; flipbot:OR-D040; D-27.\n",
         )
         self.assertEqual(
             self.check(),
-            ["log/2026-12-02.md:3:T-009  (no entry has this ID)"],
+            ["log/2026-12-02.md:3:OR-T009  (no entry has this ID)"],
+        )
+
+    def test_other_forms(self) -> None:
+        self.write(
+            "entries/T-003.md",
+            "---\nid: T-003\nstatus: todo\nsummary: Serve.\n"
+            "objective: OR-O001\n---\n",
+        )
+        self.write(
+            "log/2026-12-02.md",
+            "# Log: 2026-12-02\n\n"
+            "- OR-T001 as AC-001 and OR-T53, OR-X012, flipbot:OR-T5;"
+            " not flipbot:T-090, flipbot:OR-T090, D-27 or OR-T alone.\n",
+        )
+        self.assertEqual(
+            self.check(),
+            [
+                "entries/T-003.md  (not an entry ID such as OR-T053)",
+                "entries/T-003.md:2:T-003  (old form: now OR-T003)",
+                "log/2026-12-02.md:3:AC-001  (old form: now OR-AC001)",
+                "log/2026-12-02.md:3:OR-T53"
+                "  (not an ID such as OR-T053 or OR-AC020)",
+                "log/2026-12-02.md:3:OR-X012"
+                "  (not an ID such as OR-T053 or OR-AC020)",
+                "log/2026-12-02.md:3:OR-T5"
+                "  (not an ID such as OR-T053 or OR-AC020)",
+                "log/2026-12-02.md:3:OR-T53  (no entry has this ID)",
+            ],
         )
 
     def test_objective_without_file(self) -> None:
         self.write(
-            "entries/T-003.md",
-            "---\nid: T-003\nstatus: todo\nsummary: Serve.\n"
-            "objective: O-009\n---\n",
+            "entries/OR-T003.md",
+            "---\nid: OR-T003\nstatus: todo\nsummary: Serve.\n"
+            "objective: OR-O009\n---\n",
         )
         self.assertEqual(
-            self.check(), ["entries: objective O-009 has no file"]
+            self.check(), ["entries: objective OR-O009 has no file"]
         )
 
     def test_id_range(self) -> None:
         self.write(
             "log/2026-12-02.md",
-            "# Log: 2026-12-02\n\n- T-001 to T-002 done.\n",
+            "# Log: 2026-12-02\n\n- OR-T001 to OR-T002 done.\n",
         )
         self.assertEqual(
             self.check(),
-            ["log/2026-12-02.md:3:- T-001 to T-002 done.  (ID range)"],
+            ["log/2026-12-02.md:3:- OR-T001 to OR-T002 done.  (ID range)"],
         )
 
     def test_log_line_format(self) -> None:
-        self.write("log/2026-12-02.md", "# Log: 2026-12-02\n\nT-001 done.\n")
+        self.write("log/2026-12-02.md", "# Log: 2026-12-02\n\nOR-T001 done.\n")
         self.assertEqual(
             self.check(),
-            ["log/2026-12-02.md:3:T-001 done.  (log line format)"],
+            ["log/2026-12-02.md:3:OR-T001 done.  (log line format)"],
         )
 
     def test_version(self) -> None:
@@ -101,20 +130,20 @@ class TestCheck(base.RecordTest):
         self.write(
             "OBJECTIVES.md",
             self.read("OBJECTIVES.md").replace(
-                "- T-002 needs the pan hot.",
-                "- T-002 needs the pan hot.\n"
-                "- T-001 heated it,\n  in O-001's AC-001.",
+                "- OR-T002 needs the pan hot.",
+                "- OR-T002 needs the pan hot.\n"
+                "- OR-T001 heated it,\n  in OR-O001's OR-AC001.",
             ),
         )
         self.assertEqual(self.check(), [])
         self.write(
             "OBJECTIVES.md",
-            self.read("OBJECTIVES.md").replace("in O-001's ", ""),
+            self.read("OBJECTIVES.md").replace("in OR-O001's ", ""),
         )
         self.assertEqual(
             self.check(),
             [
-                "OBJECTIVES.md:21: - T-001 heated it,   AC-001....  "
+                "OBJECTIVES.md:21: - OR-T001 heated it,   OR-AC001....  "
                 "(Handoff item names only finished entries)"
             ],
         )
@@ -123,7 +152,7 @@ class TestCheck(base.RecordTest):
         self.init_meta_branch()
         self.write(
             "log/2026-12-02.md",
-            "# Log: 2026-12-02\n\n- T-001: commit_kkkkkkkkkkkkkkkk.\n",
+            "# Log: 2026-12-02\n\n- OR-T001: commit_kkkkkkkkkkkkkkkk.\n",
         )
         self.assertEqual(
             self.check(),
@@ -138,7 +167,7 @@ class TestCheck(base.RecordTest):
     def test_commit_id_of_the_wrong_length(self) -> None:
         self.write(
             "log/2026-12-02.md",
-            "# Log: 2026-12-02\n\n- T-001: commit_kkkkkkkkkkkkkkkkz.\n",
+            "# Log: 2026-12-02\n\n- OR-T001: commit_kkkkkkkkkkkkkkkkz.\n",
         )
         self.assertEqual(
             self.check(),
@@ -154,7 +183,7 @@ class TestCheck(base.RecordTest):
         self.write(
             "log/2026-12-02.md",
             "# Log: 2026-12-02\n\n"
-            "- T-001 done: commit_kkkkkkkkkkkkkkkk.\n"
+            "- OR-T001 done: commit_kkkkkkkkkkkkkkkk.\n"
             "- commit_kkkkkkkkkkkkkkkk dropped: rebased away.\n",
         )
         self.assertEqual(self.check(), [])

@@ -142,7 +142,8 @@ logs the event and runs `check`:
   with `--summary` where a decision's summary becomes its answer,
   and `--decision -` reading from stdin its `## Decision`
   and `## Consequences`, put above `## Question`;
-- `record new <prefix> "<summary>" --body -`, with the body on stdin,
+- `record new <prefix> "<summary>" --body -`, with the body on stdin
+  and a prefix such as `OR-T`,
   adds an entry with the next free ID,
   and a task to its objective's `## Tasks`;
   objectives, decisions, constraints and assumptions need `--applies`,

@@ -17,20 +17,26 @@ from . import layout
 
 INDEX_LIMIT = 4000
 
-_ID_RANGE = re.compile(
-    r"\b([A-Z]{1,2})-[0-9]{3} to [A-Z]{1,2}-[0-9]{3}\b"
-)
+_ID_RANGE = re.compile(r"\bOR-[A-Z]{1,2}[0-9]+ to OR-[A-Z]{1,2}[0-9]+\b")
 _LOG_LINE = re.compile(r"^(- |# Log: |$)")
 _VERSION_LINE = re.compile(
     r"^Follows the objectives-record skill, version ([0-9.]*)\.$"
 )
-_HANDOFF_ID = re.compile(r"(^|[^A-Z])([OTDCA]-[0-9]+)")
+_HANDOFF_ID = re.compile(r"(^|[^\w:-])(OR-[OTDCA][0-9]+)")
 # Words that look like stable IDs, to report those of the wrong length,
 # which layout.COMMIT_ID, bounded, does not match.
 _COMMIT_WORD = re.compile(r"\bcommit_[a-z]+\b")
-# An entry ID in the log, not another record's such as `flipbot:D-040`,
+# An entry ID in the log, not another record's such as `flipbot:OR-D040`.
+_LOG_ENTRY_ID = re.compile(r"(?<![\w:-])OR-[OTDCA][0-9]+\b")
+# A record ID of the form before 8.0.0: type letters, "-" and digits,
+# not another record's such as `flipbot:D-040`, clear by its project's name,
 # and of three digits or more, not a skill's decision such as "D-27".
-_LOG_ENTRY_ID = re.compile(r"(?<![\w:-])[OTDCA]-[0-9]{3,}\b")
+_OLD_FORM_ID = re.compile(r"(?<![\w:-])(?:[OTDCA]|AC)-[0-9]{3,}\b")
+# A word in the namespace with a digit, to report the ill-formed,
+# such as OR-T53, flipbot:OR-T53 or OR-X012;
+# OR-T alone is a prefix, not an ID.
+_NAMESPACE_WORD = re.compile(r"(?<![\w-])OR-[A-Za-z]*[0-9][A-Za-z0-9]*")
+_RECORD_ID = re.compile(r"^OR-(?:[OTDCA]|AC)[0-9]{3,}$")
 # A log line marking a cited commit as dropped from the code branches.
 _DROPPED = re.compile(r"^- (commit_[k-z]{16}) dropped: ")
 
@@ -52,8 +58,8 @@ def _fixed_lines(entries: List[layout.Entry]) -> List[str]:
             elif number == 4:
                 good = re.match(r"^summary: .", line) is not None
             else:
-                good = not entry.name.startswith("T-") or (
-                    re.match(r"^objective: O-[0-9]+$", line) is not None
+                good = entry.type != "T" or (
+                    re.match(r"^objective: OR-O[0-9]{3,}$", line) is not None
                 )
             if not good:
                 found.append(
@@ -67,7 +73,7 @@ def _objectives_without_files(
 ) -> List[str]:
     objectives = set()
     for entry in entries:
-        if entry.name.startswith("T-"):
+        if entry.type == "T":
             for line in entry.lines:
                 if line.startswith("objective: "):
                     objectives.add(line[len("objective: ") :].strip())
@@ -89,6 +95,27 @@ def _id_ranges(record: str) -> List[str]:
         for number, line in enumerate(layout.read_lines(full_path), 1):
             if _ID_RANGE.search(line):
                 found.append("%s:%d:%s  (ID range)" % (path, number, line))
+    return found
+
+
+def _other_forms(record: str, entries: List[layout.Entry]) -> List[str]:
+    """Entry files and IDs not in the form OR-, type letters, number."""
+    found = [
+        "entries/%s.md  (not an entry ID such as OR-T053)" % entry.name
+        for entry in entries
+        if not entry.type
+    ]
+    for path, number, word in layout.search(record, _OLD_FORM_ID):
+        found.append(
+            "%s:%d:%s  (old form: now OR-%s)"
+            % (path, number, word, word.replace("-", ""))
+        )
+    for path, number, word in layout.search(record, _NAMESPACE_WORD):
+        if not _RECORD_ID.match(word):
+            found.append(
+                "%s:%d:%s  (not an ID such as OR-T053 or OR-AC020)"
+                % (path, number, word)
+            )
     return found
 
 
@@ -252,6 +279,7 @@ def problems(record: str, version: str = layout.VERSION) -> List[str]:
     return (
         _fixed_lines(entries)
         + _objectives_without_files(record, entries)
+        + _other_forms(record, entries)
         + _id_ranges(record)
         + _log_lines(record)
         + _log_ids_without_entries(record, entries)
