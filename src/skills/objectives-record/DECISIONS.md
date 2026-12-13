@@ -822,7 +822,7 @@ Records start at 5.1.0; earlier reasons were not kept.
     that has no file and was not renamed.
   - Reason: `next` counted any ID-like text in entries and logs,
     so a log line naming this skill's decision as "D-27"
-    made it give D-028 where D-014 was free.
+    made it give a decision ID far above the next free one.
     User, 2026-12-08: "Can we limit search scope instead?",
     then, on keeping renamed IDs taken: "Agreed with the recommendation."
   - Rejected: reading only IDs of three digits or more,

@@ -72,7 +72,7 @@ Read before proposing a change to it; not needed to use it.
     reading the git index; an index of sent keys; base64 bodies.
   - Cost: agents can skip that check; the log is never pruned;
     a file system without hard links cannot hold a mailbox.
-  - Step 2b comes first (`planner:D-010`).
+  - Step 2b comes first, as the user chose.
   - A package, so that it can be reviewed in parts:
     user, 2026-12-04, "Have `src/amail` and `tests/test_amail`.
     The launch script can setup Python paths to run the module

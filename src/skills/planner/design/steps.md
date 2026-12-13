@@ -4,7 +4,7 @@ Proposed, 2026-12-02.
 Steps 2b, 1 and 2 are built and in use, as of 2026-12-13;
 they leave the planner's list out of step with projects,
 to be fixed moving into the next steps.
-Step 2b was taken first (user, `planner:D-010`):
+Step 2b was taken first (user):
 using the planner without the communication is a bit awkward.
 Notes pasted by hand remain the way without it.
 See [roles.md](roles.md) for the roles.
