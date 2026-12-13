@@ -12,11 +12,11 @@ Updated: <YYYY-MM-DD>. Recheck assumptions after: <N> days.
 
 ## Status
 
-- Current task: <T-xxx or none>
+- Current task: <OR-Txxx or none>
 - Position: <where work stands now, in a few lines>
 - Last verified: <date, environment, result>
 - Blockers: <none or what blocks>
-- Waiting on the user: <D-xxx, reviews or answers owed, or none>
+- Waiting on the user: <OR-Dxxx, reviews or answers owed, or none>
 
 ### Next action
 
@@ -27,7 +27,7 @@ naming the entries to read first.>
 
 - <What the next session needs that no entry holds,
   naming the open entry it serves.>
-- Recheck after a long gap: <A-xxx, ...>
+- Recheck after a long gap: <OR-Axxx, ...>
 
 ## Artifacts
 ```

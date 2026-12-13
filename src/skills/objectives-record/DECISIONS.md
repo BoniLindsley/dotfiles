@@ -597,7 +597,7 @@ Records start at 5.1.0; earlier reasons were not kept.
     - A rename changes only the writer's own copy of the record,
       before the hub takes it in;
       nothing the hub took in is renamed:
-      code never cites the record or its IDs,
+      nothing in the code points into the record,
       and the planner reads only what the hub took in,
       so it never sees an ID before it is allocated.
     - Reason: user, 2026-12-13: "Main issue may be ID reservation on the hub."

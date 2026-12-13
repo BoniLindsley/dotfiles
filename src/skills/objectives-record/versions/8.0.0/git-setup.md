@@ -93,9 +93,12 @@ but nothing should be recoverable only from git.
 Every update is an ordinary commit on the objectives branch
 that changes only files under `objectives/`.
 The message describes only the change,
-for example `Record T-053 done for O-008.`
-or `Accept D-027: the first pancake goes to the cook.`
+for example `Record OR-T053 done for OR-O008.`
+or `Accept OR-D027: the first pancake goes to the cook.`
 
+Code commits describe the code on their own,
+never pointing into the record (`entries.md`, "IDs"):
+the record cites them by stable ID, not the other way round.
 When code completes a task or an objective,
 cite the commit that completes it by stable ID
 in the entry's `## Evidence` or `## Delivered`,

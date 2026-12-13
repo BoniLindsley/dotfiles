@@ -10,11 +10,11 @@ Other keys follow in any order:
 
 ```markdown
 ---
-id: T-053
+id: OR-T053
 status: todo
 summary: Flip when the bubbles stop rising.
-objective: O-008
-depends: T-052, A-006
+objective: OR-O008
+depends: OR-T052, OR-A006
 size: M
 applies: src/flipbot/flip/
 ---
@@ -47,20 +47,24 @@ Rules, so that line-based searches find every entry:
 - One `key: value` per line, at the start of the line.
   Never wrap or fold a value, whatever the line length limit for prose;
   keep values short instead.
-- Lists of IDs are comma-separated, in full: `T-028, T-029`,
-  never `T-028 to T-029`.
+- Lists of IDs are comma-separated, in full: `OR-T028, OR-T029`,
+  never `OR-T028 to OR-T029`.
 - `status` takes only the values of the entry's type, below.
 - Leave out keys that do not apply.
 
-`grep -l '^objective: O-008$' entries/T-*.md` lists the tasks of O-008.
+`grep -l '^objective: OR-O008$' entries/OR-T*.md` lists the tasks of OR-O008.
 `record applies src/flipbot/flip/watch.py` lists the entries
 whose `applies` names that path or a directory above it.
 
 ## IDs
 
-- IDs are unique within the record:
-  `O-`, `T-`, `D-`, `C-`, `A-` for entries,
-  and `AC-` for acceptance criteria,
+- An ID is `OR-`, its type's letters and a number:
+  `O`, `T`, `D`, `C`, `A` for entries,
+  as `OR-O008`, `OR-T053`, `OR-D027`, `OR-C002`, `OR-A006`,
+  and `AC` for acceptance criteria, as `OR-AC020`.
+  The `OR-` namespace keeps them apart
+  from a project's own IDs and a skill's decisions.
+- IDs are unique within the record,
   three digits, never reused.
   `record next T` gives the next one:
   the highest of the prefix among the files in `entries/`,
@@ -72,11 +76,11 @@ whose `applies` names that path or a directory above it.
   so that a collision fails instead of overwriting.
 - Acceptance criteria have no files,
   so nothing on disk keeps their IDs unique.
-  Define each once, as `- AC-020:` at the start of a line
+  Define each once, as `- OR-AC020:` at the start of a line
   in its objective's `## Acceptance criteria`;
-  `grep -l '^- AC-020:' entries/O-*.md` finds its objective,
+  `grep -l '^- OR-AC020:' entries/OR-O*.md` finds its objective,
   and is never defined twice.
-  Elsewhere, such as in evidence, do not start a line with `AC-020:`.
+  Elsewhere, such as in evidence, do not start a line with `OR-AC020:`.
 - To rename an ID, such as one two sessions gave out at once,
   rename its file and its mentions in entries,
   leave the log as it is,
@@ -86,7 +90,19 @@ whose `applies` names that path or a directory above it.
   and `check` accepts the log lines naming it.
 - IDs do not name their parent.
   Tasks and criteria keep their IDs if they move to another objective:
-  code comments, commit messages and logs refer to them.
+  entries and logs refer to them.
+- The code stands on its own:
+  nothing in it, its commit messages or its comments
+  takes its meaning from the record,
+  so that it makes sense to someone without the record.
+  Say what matters in the code itself, quoting the record if useful;
+  never point into it, by ID or otherwise,
+  such as "as decided" or "see the record".
+  Code here is everything in the project's repository
+  outside the record, such as its documentation;
+  examples of the ID format, in text about records, point to nothing.
+  A search for `OR-[A-Z]+[0-9]` outside the record
+  finds the commonest pointers, its IDs.
 - Code commits are cited by stable ID, such as `commit_qurnxwovwwourvty`,
   followed by the commit's subject,
   as [git-setup.md](git-setup.md) describes.
@@ -94,15 +110,15 @@ whose `applies` names that path or a directory above it.
   Sequential IDs depend on it.
   If parallel writers become normal,
   give each its own range of numbers.
-- Write IDs in full, never as ranges such as `T-028 to T-031`,
+- Write IDs in full, never as ranges such as `OR-T028 to OR-T031`,
   so that a search for any of them finds every mention.
   `record check` reads any `<ID> to <ID>` as a range,
   so write a change from one ID to another
-  as "now T-007; it was T-003".
+  as "now OR-T007; it was OR-T003".
 
 ## Types
 
-### Objectives (`O-`)
+### Objectives (`OR-O`)
 
 An outcome with observable acceptance criteria and how each is checked.
 Statuses: `proposed`, `active`, `paused`, `long-term` (not scheduled),
@@ -113,16 +129,16 @@ Statuses: `proposed`, `active`, `paused`, `long-term` (not scheduled),
 The robot cooks a stack of pancakes without anyone touching the pan.
 
 ## Acceptance criteria
-- AC-020: Each pancake is flipped exactly once.
+- OR-AC020: Each pancake is flipped exactly once.
   Check: `pytest tests/test_flip`; flip count in the log.
-- AC-021: No pancake leaves the pan raw in the middle.
+- OR-AC021: No pancake leaves the pan raw in the middle.
   Check: user eats the third pancake.
 
-Evidence: AC-020 by T-053.
+Evidence: OR-AC020 by OR-T053.
 
 ## Tasks
-- T-052: Heat the pan evenly.
-- T-053: Flip when the bubbles stop rising.
+- OR-T052: Heat the pan evenly.
+- OR-T053: Flip when the bubbles stop rising.
 
 ## Notes
 What the objective's tasks need to know, such as user decisions on scope.
@@ -138,7 +154,7 @@ the task files hold those.
 A criterion that moves to another objective keeps its ID;
 log the move.
 
-### Tasks (`T-`)
+### Tasks (`OR-T`)
 
 An ordered, independently checkable step toward one objective.
 Statuses: `todo`, `in_progress`, `blocked` (name the blocker in `depends`),
@@ -153,7 +169,7 @@ Tests on recorded videos flip at the right frame, and never twice.
 
 ## Notes
 What the work needs: findings from other tasks with their source,
-such as "From T-052: the pan needs two minutes to heat."
+such as "From OR-T052: the pan needs two minutes to heat."
 
 ## Evidence
 2026-10-16, sandbox without the camera:
@@ -167,7 +183,7 @@ then it is `blocked`, with the decision in `depends`.
 A task that moves to another objective keeps its ID:
 change `objective`, update both objectives' `## Tasks`, and log it.
 
-### Decisions (`D-`)
+### Decisions (`OR-D`)
 
 A material choice, including what was rejected,
 so that later sessions do not rediscover dead ends.
@@ -193,8 +209,8 @@ What forced the choice; constraints in play.
 
 ## Options
 ### 1. Watch for bubbles (chosen)
-- Pro: works for thin and thick batter. Con: needs the camera (A-006).
-### 2. Flip after a fixed 90 seconds (D-004)
+- Pro: works for thin and thick batter. Con: needs the camera (OR-A006).
+### 2. Flip after a fixed 90 seconds (OR-D004)
 - Rejected: thin batter burns, thick batter stays raw.
 
 ## Evidence
@@ -214,7 +230,7 @@ When a discussion runs long, keep `## Decision` current
 as the settled result, with each exchange quoted below it,
 or move the exchanges to `data/<ID>/discussion.md`.
 
-### Constraints (`C-`)
+### Constraints (`OR-C`)
 
 A rule the work must follow.
 Statuses: `active`, `retired` (with the reason).
@@ -227,7 +243,7 @@ not in `Handoff` or `Next action`.
 Retire a constraint when an `AGENTS.md` file or skill
 takes over the same rule.
 
-### Assumptions (`A-`)
+### Assumptions (`OR-A`)
 
 A belief the plan depends on.
 Statuses: `unverified`, `holds`, `failed` (with what to do instead),
@@ -238,7 +254,7 @@ Statuses: `unverified`, `holds`, `failed` (with what to do instead),
 The camera sees the whole pan from above.
 
 ## Why it matters
-Bubble watching (T-053) needs all four edges.
+Bubble watching (OR-T053) needs all four edges.
 
 ## Check
 `flipbot camera --snapshot` shows all four edges.
@@ -263,14 +279,14 @@ so that the record keeps its history without git.
 
 Log files are data, not prose:
 each event is one physical line, never wrapped,
-so that `grep -H T-053 log/*.md` shows whole events,
+so that `grep -H OR-T053 log/*.md` shows whole events,
 with the date in the file name.
 Each file starts with `# Log: <YYYY-MM-DD>`,
 and each event after it is a list item starting with `- `,
 which `record check` requires:
 
 ```markdown
-- T-053 done: AC-020 passes; the parser handles empty files.
+- OR-T053 done: OR-AC020 passes; the parser handles empty files.
 ```
 
 ## Data files

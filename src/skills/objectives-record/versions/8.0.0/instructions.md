@@ -11,13 +11,13 @@ without reconstructing earlier reasoning.
 ```text
 objectives/
   OBJECTIVES.md       Index: always read in full.
-  entries/O-008.md    One objective: outcome, criteria, ordered tasks.
-  entries/T-053.md    One task.
-  entries/D-027.md    One decision.
-  entries/C-002.md    One constraint.
-  entries/A-006.md    One assumption.
+  entries/OR-O008.md  One objective: outcome, criteria, ordered tasks.
+  entries/OR-T053.md  One task.
+  entries/OR-D027.md  One decision.
+  entries/OR-C002.md  One constraint.
+  entries/OR-A006.md  One assumption.
   log/2026-10-18.md   Events of one day, one line each.
-  data/T-053/         Files an entry needs that are not code.
+  data/OR-T053/       Files an entry needs that are not code.
 ```
 
 - Entry files are authoritative.
@@ -28,10 +28,10 @@ objectives/
   Only data no longer needed may be deleted,
   so the record's history does not depend on git.
 - A log line names the full IDs it concerns,
-  so `grep -H T-053 log/*.md` gives an entry's history;
+  so `grep -H OR-T053 log/*.md` gives an entry's history;
   one about the whole record, such as a conversion, names none.
 - `record <command>` stands for
-  `python3 <skill directory>/versions/7.6.0/bin/record <command>`,
+  `python3 <skill directory>/versions/8.0.0/bin/record <command>`,
   run from the code checkout or inside the record.
   The record holds no copy of the skill.
 - In git, the record is `objectives/` on branch `meta/<trunk>/objectives`,

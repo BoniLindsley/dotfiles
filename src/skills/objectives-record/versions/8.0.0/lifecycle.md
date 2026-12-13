@@ -26,8 +26,8 @@ When no record exists:
    so that `record unrecorded` lists only work after the start.
    Skip this without git or without code beside the record.
 7. Log the start, with the stable ID if cited,
-   for example `- O-001 started; trunk at commit_… (<subject>).`,
-   and commit, for example `Add O-001: <outcome>.`,
+   for example `- OR-O001 started; trunk at commit_… (<subject>).`,
+   and commit, for example `Add OR-O001: <outcome>.`,
    before doing substantial project work.
 
 ## Finishing
