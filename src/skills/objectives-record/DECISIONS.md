@@ -577,6 +577,44 @@ Records start at 5.1.0; earlier reasons were not kept.
     with synchronisation in that an agent may not be aware of new
     or modified ACs for example."
     User, 2026-11-30: "I do not want to lose this design again."
+  - Extended, 2026-12-13, for the hub of the planner's design
+    (`planner/design/design.md`),
+    which takes in a record only as a fast-forward:
+    - Reserving by objective leaves objective IDs
+      as the only ones that can collide.
+    - The hub gives out objective IDs through the claims:
+      a claim is a commit on the trunk,
+      and of two claims of one ID the second is refused as not fast-forward.
+      The refused writer fetches, takes the next free ID,
+      renames and asks again.
+    - A writer offline takes the next free objective ID,
+      and renames when the hub refuses it.
+    - Decisions and constraints across objectives,
+      in no objective's block,
+      get their IDs from whoever creates them, the same way.
+    - Stale claims are expected, as in any system assigning tasks;
+      liveness is as above.
+    - A rename changes only the writer's own copy of the record,
+      before the hub takes it in;
+      nothing the hub took in is renamed:
+      code never cites the record or its IDs,
+      and the planner reads only what the hub took in,
+      so it never sees an ID before it is allocated.
+    - Reason: user, 2026-12-13: "Main issue may be ID reservation on the hub."
+      Then: "Yes, the design isolates the uniqueness problem
+      to objectives IDs. The hub can be responsible for handing out
+      objective IDs, based on commits locking objectives to be worked on.
+      An agent can work on new objectives "offline" and reserve
+      an objectives ID later, renaming IDs to match afterwards."
+      And: "Code commits and comments should not be citing objectives
+      record content, including IDs. The codebase should sit independently
+      from the objectives record. Stale claims is expected."
+      "For decisions and constraints spanning multiple objectives,
+      they one creating it would assign the IDs.
+      Offline objectivs can simply pick the next available one to use,
+      and rename aftewards."
+      "The `planner` taking status from the `hub`
+      would not have unallocated IDs."
   - Open: whether branches are needed at all.
     With one writer per objective and compare-and-swap,
     a worker could commit straight to the trunk at each checkpoint,
