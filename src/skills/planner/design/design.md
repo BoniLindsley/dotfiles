@@ -235,8 +235,11 @@ much like I would need to do the same in my mind."
   "playtest flipbot", not each step of it.
 - Project records stay the truth.
   An out-of-date item is corrected when work on it starts.
-- IDs of other records are written `flipbot:D-040`,
-  as every record has its own D-001.
+- IDs of other records are written `flipbot:OR-D040`,
+  as every record has its own OR-D001.
+  A note's older form, `flipbot:D-040`, is rewritten so,
+  converted or not: the project's name keeps either clear,
+  and one form keeps the list searchable.
 - The planner recommends and stops.
   The skill's session loop picks a task and does it,
   so the planner needs instructions to differ there.

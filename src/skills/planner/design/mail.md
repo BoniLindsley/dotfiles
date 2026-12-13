@@ -107,7 +107,7 @@ or sendmail for `-t`; it has its own name so that nobody expects the rest.
   decodes plain text, and lists attachments without opening them.
 - Sending returns once the message is safely in the outbox.
 
-`--key D-012` gives the message an ID that does not change,
+`--key OR-D012` gives the message an ID that does not change,
 so sending again after a crash makes no second copy.
 The same key with other text fails.
 `mailroom` looks in `.Outbox` and `.Sent` for what it sent.
