@@ -9,7 +9,7 @@ description: >
   asks about the project's state or progress,
   or mentions the objectives record.
 metadata:
-  version: 7.6.0
+  version: 8.0.0
 ---
 
 # Objectives record

@@ -1,12 +1,11 @@
 # Planner: mail
 
 Draft, 2026-12-03, part of [design.md](design.md). Only the first version is built:
-a small two-way subset (agreed, `planner:D-008`),
+a small two-way subset (agreed),
 project mail with the planner, as in [project.md](../project.md).
 Where they differ, `src/mailroom` and its tests are right.
 The rest is kept here for later.
 Items are **agreed** (the user said so) or **proposed** (the agent's).
-Decisions named `planner:D-` are in the planner directory's record.
 
 ## Aim
 
@@ -14,7 +13,7 @@ User, 2026-12-03, on where mail came from: "considering how agents
 working on projects can send data to the planner asynchronously
 without me haivng to copy and paste."
 
-Mail is a means of communication, not durable storage (agreed, `planner:D-009`):
+Mail is a means of communication, not durable storage (agreed):
 
 - Asynchronous: mail is delivered while its reader is offline.
 - Resumable: unhandled mail is handled later.
@@ -39,8 +38,7 @@ Anything it is found to need is added to the rest of this file.
 
 Agreed: the user reaches agents with a maildir client,
 agents use an executable, `mailroom`,
-and delivery between them is an implementation detail
-(`planner:D-001`, `planner:D-002`).
+and delivery between them is an implementation detail.
 
 ```text
 user:   maildir client <-> Maildir <-> mailroom \
@@ -60,7 +58,7 @@ Whatever is in the middle must promise (proposed):
 
 ## States of a message
 
-Agreed (`planner:D-004`, `planner:D-005`).
+Agreed.
 The sender sees none of these: if it needs to know, it asks for a reply.
 
 | State | Files in the reader's Maildir | User | Agent |
@@ -109,7 +107,7 @@ or sendmail for `-t`; it has its own name so that nobody expects the rest.
   decodes plain text, and lists attachments without opening them.
 - Sending returns once the message is safely in the outbox.
 
-`--key D-012` gives the message an ID that does not change,
+`--key OR-D012` gives the message an ID that does not change,
 so sending again after a crash makes no second copy.
 The same key with other text fails.
 `mailroom` looks in `.Outbox` and `.Sent` for what it sent.
@@ -136,7 +134,7 @@ so that one sender cannot suppress another's mail.
 
 ## Layout and delivery
 
-Agreed (`planner:D-009`). Details below are proposed.
+Agreed. Details below are proposed.
 
 ```text
 ~/.local/share/mailroom/        host only
@@ -225,7 +223,7 @@ If it later runs in a container, its mounts must be decided again.
 
 ## The user's word
 
-Agreed (`planner:D-003`), in force once `SKILL.md` says so.
+Agreed, in force once `SKILL.md` says so.
 
 | In mail stamped as from the user | To the planner |
 | --- | --- |
@@ -245,11 +243,11 @@ Proposed.
 - The launcher lists the `new` and `cur` of a stopped agent's inbox:
   file names only, following no symlinks.
   An agent can fake mail to itself; wake limits bound that.
-- No channel specific to a harness is used (agreed, `planner:D-006`).
+- No channel specific to a harness is used (agreed).
   Mail must work without hooks: instructions in `AGENTS.md`
   and a skill say when to run `mailroom`, and the launcher checks on exit.
   Hooks may enhance this, and nothing relies on them
-  (agreed, `planner:D-007`). Where a harness has them (proposed):
+  (agreed). Where a harness has them (proposed):
 - A hook at session start prints the number of pending messages.
 - A hook at stop asks once, not repeatedly,
   about mail opened but not handled.
@@ -286,7 +284,7 @@ Others:
 
 1. Pasted notes, as step 2 of [steps.md](steps.md).
 2. The first version, step 2b: `mailroom`, delivered by hand; built,
-   and taken before 1 (`planner:D-010`).
+   and taken before 1 (agreed).
 3. A timer for delivery, if wanted.
 4. The user's client, other routes, the launcher and remote mail,
    each only once wanted.

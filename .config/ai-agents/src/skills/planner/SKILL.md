@@ -90,8 +90,12 @@ If there is no record, propose starting one, and wait for agreement.
 - **Mode:** decide, design, plan, review, try out or admin.
 - **Needs:** such as the desktop, another machine, or another person.
 - **Size:** only what the user says or agrees to.
-- **IDs of other records** carry the project's name, as `flipbot:D-040`,
-  since every record has its own D-001.
+- **IDs of other records** carry the project's name, as `flipbot:OR-D040`,
+  since every record has its own OR-D001.
+  Write a note's older form, such as `flipbot:D-040`,
+  as `flipbot:OR-D040`, whether or not that project's record
+  is converted to objectives-record 8.0.0,
+  so that one search finds every mention.
 - An area that never ends needs no acceptance criteria.
 - `Current task` is what the user chose to work on, or `none`.
 - For a record with no code beside it, skip `record unrecorded`
@@ -149,8 +153,8 @@ write a block to paste, one line per item, changing nothing:
 
 ```text
 Note for the planner, from <project>, <date>:
-- flipbot:D-040 Answer the sprite settings question. Design. Unblocks T-119.
-- flipbot:T-118 Finished.
+- flipbot:OR-D040 Answer the sprite settings question. Design. Unblocks flipbot:OR-T119.
+- flipbot:OR-T118 Finished.
 ```
 
 Each line has the project and entry ID, if there is one,

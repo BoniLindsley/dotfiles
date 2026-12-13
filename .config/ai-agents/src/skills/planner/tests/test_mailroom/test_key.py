@@ -12,13 +12,13 @@ from . import base
 
 class KeyTest(base.MailroomTest):
     def test_same_text_is_sent_once(self) -> None:
-        first = self.send("planner", "flipbot", "--key", "D-012")
+        first = self.send("planner", "flipbot", "--key", "OR-D012")
         self.assertEqual(
-            self.send("planner", "flipbot", "--key", "D-012"), first
+            self.send("planner", "flipbot", "--key", "OR-D012"), first
         )
         self.assertEqual(self.files("planner", ".Outbox", "new"), [first])
         self.ok("planner", "deliver")
-        self.send("planner", "flipbot", "--key", "D-012")
+        self.send("planner", "flipbot", "--key", "OR-D012")
         self.assertEqual(self.files("planner", ".Outbox", "new"), [])
 
     def test_other_text_fails(self) -> None:
