@@ -1,7 +1,10 @@
 # Planner: adopting it in small steps
 
-Proposed, 2026-12-02; no step has been started.
-Step 2b is now taken first (user, `planner:D-010`):
+Proposed, 2026-12-02.
+Steps 2b, 1 and 2 are built and in use, as of 2026-12-13;
+they leave the planner's list out of step with projects,
+to be fixed moving into the next steps.
+Step 2b was taken first (user, `planner:D-010`):
 using the planner without the communication is a bit awkward.
 Notes pasted by hand remain the way without it.
 See [roles.md](roles.md) for the roles.
