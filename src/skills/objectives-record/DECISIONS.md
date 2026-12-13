@@ -832,3 +832,93 @@ Records start at 5.1.0; earlier reasons were not kept.
   - Cost: an ID named before its entry exists can be given out again;
     `check` reports it once a log line names it.
     IDs reserved per objective (D-24) stay preferred for later.
+- **D-35** `[accepted]` 8.0.0: Record IDs take the `OR-` namespace.
+  - Change: every record ID is `OR-`, the type letters and the number,
+    as `OR-O014`, `OR-T053`, `OR-D038`, `OR-AC012`;
+    the helper's patterns, tests, text and examples change with it;
+    `check` can tell record IDs from anything else.
+  - Reason: a record's `D-027` and this skill's `D-27`
+    were easily taken for each other,
+    and a project's own IDs, such as tickets, could clash too.
+    User, 2026-12-13: "Consider a change in objectives record instead.
+    Use `OO`, `OT`, `OD` prefixes, etc."
+    Then: "May be `OR` for objective records."
+    Asked whether to drop the `O` in `OR-O`: "Keep."
+    Criteria keep `AC`, agreed the same day.
+  - Rejected: renaming this skill's decisions instead,
+    since records exist in every project;
+    fused prefixes such as `OT-053` or `ORT-053`,
+    since `OT`, `OD` and `OC` are common abbreviations
+    and `ORAC` reads poorly;
+    `OR-014` for objectives,
+    since the type is then not read off the ID outside the record,
+    as in the planner or mail;
+    `R` for criteria, which would rename the skill's term.
+  - Cost: a major version, with every record converted.
+- **D-36** `[accepted]` 8.0.0: The code stands on its own.
+  - Change: `entries.md`, "IDs", says that nothing in the code,
+    its commit messages or its comments takes its meaning from the record:
+    say what matters in the code, quoting the record if useful,
+    and never point into it, by ID or otherwise;
+    code is everything in the project's repository outside the record.
+    The sentence saying that code comments, commit messages and logs
+    refer to record IDs, there since 6.0.0, goes;
+    `git-setup.md` and D-24's wording follow.
+  - Reason: the sentence contradicted D-17,
+    which rejected record IDs in published history,
+    and an ID is a reference a reader without the record cannot follow.
+    User, 2026-12-13: "Code commits and comments should not be citing
+    objectives records content, including IDs.
+    The codebase should sit independently from the objectives record."
+    Then: "Quoting is fine. Citing is fine as long as the project code
+    stands on its own, and can be understood without needing
+    the objective record documents."
+    And, on IDs as pointers: "I would prefer without,
+    if it raises confusion to readers."
+  - Cost: a search for IDs finds mentions to review, not violations,
+    such as examples of the format in text about records.
+- **D-37** `[accepted]` 8.0.0: `next` and `new` take the whole prefix.
+  - Change: `record next OR-T` and `record new OR-T`,
+    refusing the type letters alone.
+  - Reason: the argument is then the start of the ID it gives,
+    one spelling to explain.
+    User, 2026-12-13, asked: "Why take `T`?",
+    then agreed to the whole prefix.
+  - Rejected: the type letters, as before, kept only because they were;
+    accepting both, two ways to say one thing.
+  - Cost: three characters more per call.
+- **D-38** `[accepted]` 8.0.0: Other forms are reported;
+  other records' old IDs are not.
+  - Change: `check` reports an ID in any other form,
+    such as `T-053`, `OR-T53` or `OR-X012`;
+    another record's ID in the form before 8.0.0, as `flipbot:D-040`,
+    is clear by its project's name and not reported,
+    but an ill-formed one, as `flipbot:OR-T53`, is;
+    conversion rewrites other records' IDs with the record's own,
+    and the planner writes them in the new form,
+    so one search finds every mention.
+  - Reason: user, 2026-12-13, first: "Refuse old format.",
+    then: "Actually, does it matter?
+    With a prefix, there is no real confusion."
+  - Rejected: refusing the old form after a project name,
+    which held up the planner's notes from a project until it converted;
+    keeping each project's form until it converts,
+    which needs to know which have.
+  - Cost: until a project converts, its record says `D-040`
+    where others say `flipbot:OR-D040`.
+- **D-39** `[accepted]` 8.0.0: Conversion rewrites old log lines.
+  - Change: `converting.md` renames entry files and data directories
+    and rewrites IDs in entries, the index and the log,
+    old log lines included, with a script in the document,
+    logged as one line naming no ID.
+  - Reason: so that `grep OR-T053 log/*.md`
+    still gives an entry's whole history;
+    the mapping only inserts a prefix, so it is mechanical,
+    and git keeps the old lines.
+    User, 2026-12-13: "Agreed."
+  - Rejected: one rename line per ID, as for a single rename,
+    hundreds of lines in a record of any size;
+    a helper command, kept for one conversion in every later release.
+  - Cost: an exception to leaving the log as it is;
+    a project's own words that look like IDs, such as `A-123`,
+    are rewritten too, and step 3 has them reviewed.
