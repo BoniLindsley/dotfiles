@@ -37,7 +37,7 @@ these, run in it, print nothing.
 ```sh
 ls -A | grep -vxE '\.git|\.meta|\.claude'
 git rev-parse --verify -q HEAD
-bash <objectives-record skill's directory>/version.sh
+bash <objectives-record skill's directory>/version.sh "${PWD}"
 ```
 
 `.meta` and `.claude` may hold configuration of the tools in use.

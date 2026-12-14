@@ -922,3 +922,25 @@ Records start at 5.1.0; earlier reasons were not kept.
   - Cost: an exception to leaving the log as it is;
     a project's own words that look like IDs, such as `A-123`,
     are rewritten too, and step 3 has them reviewed.
+- **D-40** `[accepted]` `version.sh` takes the project root and checks it.
+  - Change: `version.sh` takes a required absolute `PROJECT_ROOT`,
+    not the current directory, and refuses it
+    where it is in a record's worktree,
+    on a branch `meta/*/objectives` or at `.meta/objectives/<name>`,
+    where it is in git below the top of its worktree,
+    and, without git, where it is in `.meta/objectives`,
+    suggesting the project's root where it can find it,
+    for the agent to check rather than take.
+  - Reason: an agent's shell moves between the checkout
+    and the record's worktree,
+    and from either the script searched the wrong tree for records
+    kept as directories, reporting none or the wrong one.
+    User, 2026-12-14: "Agreed."
+    User, on taking the suggestion: "Otherwise,
+    it makes not sense to not just fallback automatically."
+  - Rejected: only the record's worktree, leaving a subdirectory
+    such as `src/` to miss `.meta/`;
+    one signal of the two, each missing a case the other finds;
+    falling back to the suggested root, which may be another checkout.
+  - Cost: a record worktree both outside `.meta/objectives/`
+    and on a detached HEAD is not found, as before.
