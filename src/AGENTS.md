@@ -85,6 +85,17 @@ A project's own `AGENTS.md` adds to these.
 - Never edit a skill or an `AGENTS.md` file without my approval.
   Ask whether to write a modified version in `.meta/drafts/`
   instead of updating the file in place.
+- When writing instructions for agents,
+  such as a skill, an `AGENTS.md` file, a prompt for another agent
+  or a message a tool prints,
+  read them as an agent that has just loaded them
+  without this session's context would:
+  everything they refer to is something that reader has seen or can find,
+  and no instruction undoes the reason for the rule it belongs to.
+  Fix what fails before using them or showing them to me.
+- Where a draft of such instructions came from me
+  and fails these checks or reads awkwardly,
+  say so, with a suggested fix.
 
 ## Maintenance
 
