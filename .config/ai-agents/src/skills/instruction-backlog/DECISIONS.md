@@ -135,3 +135,20 @@ Records start at 2.0.0; earlier reasons were not kept.
     replacing the backlog with mail,
     since overrides must load locally in every session;
     sending without asking.
+- **D-6** `[accepted]` `version.sh` takes the project root and checks it.
+  - Change: `version.sh` takes a required absolute `PROJECT_ROOT`,
+    not the current directory, and refuses it
+    where it is in an objectives record's worktree,
+    on a branch `meta/*/objectives` or at `.meta/objectives/<name>`,
+    where it is in git below the top of its worktree,
+    and, without git, where it is in `.meta/objectives`,
+    suggesting the project's root where it can find it,
+    for the agent to check rather than take.
+    The check is the objectives-record skill's, copied,
+    since each skill is installed on its own.
+  - Reason: an agent's shell moves between the checkout
+    and an objectives record's worktree,
+    where the script found no backlog and printed nothing,
+    so the backlog's overrides were not loaded.
+    User, 2026-12-14: "Agreed."
+  - Cost: the copy must change with the objectives-record skill's.

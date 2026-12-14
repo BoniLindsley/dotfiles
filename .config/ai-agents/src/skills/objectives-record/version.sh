@@ -2,10 +2,10 @@
 
 __help() {
   cat <<HELP
-Usage: ${script_name} [--help] [PROJECT]
+Usage: ${script_name} [--help] PROJECT_ROOT
 
-Print the version of each objectives record of PROJECT,
-by default the current directory, one line each:
+Print the version of each objectives record of the project
+whose root is PROJECT_ROOT, an absolute path, one line each:
 the version, a tab, and where the record's index is.
 
 The version is the one the index names,
@@ -17,8 +17,14 @@ The index is looked for:
   or OBJECTIVES.md, in its worktree if it has one,
   or else on the branch, printed as BRANCH:PATH;
 - .meta/objectives/OBJECTIVES.md, .objectives/OBJECTIVES.md
-  and OBJECTIVES.md in PROJECT.
+  and OBJECTIVES.md in PROJECT_ROOT.
 Without a record, nothing is printed.
+
+PROJECT_ROOT is refused, suggesting the project's root where it can,
+where it is in a record's worktree:
+on a branch meta/*/objectives, or at .meta/objectives/NAME;
+where it is in git but not the top of its worktree;
+and, without git, where it is in .meta/objectives.
 
   -h, --help              Show this help
 HELP
@@ -46,12 +52,26 @@ parse_arguments() {
     *) args+=("${argument}") ;;
     esac
   done
-  if ((${#args[@]} > 1)); then
-    warn "expected at most one PROJECT"
+  if [[ -n "${kwargs[help]+defined}" ]]; then
+    return
+  fi
+  if ((${#args[@]} != 1)); then
+    warn "expected one PROJECT_ROOT"
     return 1
   fi
-  if ((${#args[@]} == 1)) && ! [[ -d "${args[0]}" ]]; then
-    warn "not a directory: '${args[0]}'"
+  validate_root "${args[0]}" || return
+}
+
+# Refuse a root that is relative or not a directory,
+# since the current directory of an agent's shell drifts.
+validate_root() {
+  declare root="$1"
+  if [[ "${root}" != /* ]]; then
+    warn "not an absolute path: '${root}'"
+    return 1
+  fi
+  if ! [[ -d "${root}" ]]; then
+    warn "not a directory: '${root}'"
     return 1
   fi
 }
@@ -66,6 +86,86 @@ index_version() {
   # Callers give a file or a string, not a pipe, so sed may stop early.
   version="$(sed -n -E "/${pattern}/{s/.*${pattern}.*/\\1/p;q;}")" || return
   printf '%s\n' "${version:-unknown}"
+}
+
+# Print the absolute path of the common git directory of directory.
+common_git_dir() {
+  declare directory="$1"
+  git -C "${directory}" rev-parse --path-format=absolute --git-common-dir
+}
+
+# Succeed where directory is the top of a worktree
+# of the repository whose common git directory is common.
+is_worktree_of() {
+  declare directory="$1" common="$2"
+  declare top directory_common
+  top="$(git -C "${directory}" rev-parse --show-toplevel 2>/dev/null)" ||
+    return
+  [[ "${top}" == "${directory}" ]] || return
+  directory_common="$(common_git_dir "${directory}")" || return
+  [[ "${directory_common}" == "${common}" ]]
+}
+
+# Print the root of the project whose record's worktree is top,
+# or nothing where none is found:
+# top without /.meta/objectives/NAME, if a worktree of the same repository;
+# else the worktree with the trunk of meta/TRUNK/objectives checked out;
+# else the main worktree.
+project_root_of() {
+  declare top="$1" branch="$2"
+  declare common candidate trunk
+  common="$(common_git_dir "${top}")" || return
+  candidate="${top%/.meta/objectives/*}"
+  if [[ "${candidate}" != "${top}" ]] &&
+    is_worktree_of "${candidate}" "${common}"; then
+    printf '%s\n' "${candidate}"
+    return
+  fi
+  if [[ "${branch}" == meta/*/objectives ]]; then
+    trunk="${branch#meta/}"
+    trunk="${trunk%/objectives}"
+  fi
+  # The worktree on the trunk, else the first listed, which is the main one,
+  # unless it is bare.
+  git -C "${top}" worktree list --porcelain | awk -v trunk="${trunk:-}" '
+    /^worktree / { w = substr($0, 10); if (first == "") first = w }
+    /^bare$/ && w == first { first = "-" }
+    trunk != "" && $0 == "branch refs/heads/" trunk { found = w }
+    END {
+      if (found != "") print found
+      else if (first != "-") print first
+    }'
+}
+
+# Refuse project where it is not a project's root:
+# in a record's worktree, below the top of its worktree,
+# or, without git, in .meta/objectives.
+check_root() {
+  declare top branch root
+  if top="$(git -C "${project}" rev-parse --show-toplevel 2>/dev/null)"; then
+    branch="$(git -C "${top}" symbolic-ref -q --short HEAD)" || branch=
+    if [[ "${branch}" == meta/*/objectives ]] ||
+      [[ "${top%/*}" == */.meta/objectives ]]; then
+      root="$(project_root_of "${top}" "${branch}")" || return
+      if [[ -n "${root}" ]]; then
+        warn "'${project}' is in the worktree of an objectives record;" \
+          "the project root may be '${root}'"
+      else
+        warn "'${project}' is in the worktree of an objectives record"
+      fi
+      return 1
+    fi
+    if [[ "${top}" != "${project}" ]]; then
+      warn "'${project}' is not the top of its worktree, '${top}'"
+      return 1
+    fi
+  elif [[ "${project}/" == */.meta/objectives/* ]]; then
+    root="${project}/"
+    root="${root%%/.meta/objectives/*}"
+    warn "'${project}' is in an objectives record;" \
+      "the project root may be '${root:-/}'"
+    return 1
+  fi
 }
 
 # Print a line for each record on a meta/*/objectives branch
@@ -113,10 +213,11 @@ print_directory_records() {
   done
 }
 
-# Print the records of the PROJECT in args, or of the current directory.
+# Print the records of the PROJECT_ROOT in args.
 run() {
   declare project
-  project="$(realpath -- "${args[0]:-.}")" || return
+  project="$(realpath -- "${args[0]}")" || return
+  check_root || return
   print_git_records || return
   print_directory_records || return
 }
