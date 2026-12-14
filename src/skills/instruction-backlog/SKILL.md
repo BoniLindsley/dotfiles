@@ -23,12 +23,19 @@ so that installing a newer release changes no backlog.
 
 At the start of a session, and again after compaction,
 find the backlog's version with this skill's `version.sh`,
-run from the project root:
+given the project's root as an absolute path:
 
 ```sh
-bash <this skill's directory>/version.sh
+bash <this skill's directory>/version.sh <project root>
 ```
 
+- Make sure `<project root>` is the top of the checkout you are working in,
+  not a subdirectory or an objectives record's worktree,
+  such as `.meta/objectives/<name>`.
+  The script refuses such a path,
+  and prints a likely project root where it can:
+  run it again with that path
+  if it is the root of the project you are working in.
 - It prints nothing without a backlog.
 - Otherwise it prints the version.
   Read `versions/<version>/instructions.md` in this skill's directory,
