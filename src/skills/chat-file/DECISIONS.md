@@ -165,3 +165,47 @@ The chat file's format is in [format.md](format.md).
   - `chat-file new` creates a missing `info/exclude`.
   - An unclosed fence typed into an empty file before the agent's first
     message hides that message's heading: left as unlikely.
+- **D-14** `[accepted]` Fixes from a third review without context,
+  2026-12-17, as the user decided.
+  The reviewer was not told of the choices above;
+  user: "We want to know about confusion fresh agents would have."
+  - The turn is handed back only where the last `## Agent`
+    is followed by one line or more, all blank;
+    user: "Reject if there is anything other than new lines
+    of which there must be at least one."
+    Text after it, such as a fence left open, had made `wait` return
+    on a turn not handed back, and `read` give the previous reply again.
+  - `chat-file wait` no longer fails on a last heading naming neither turn,
+    such as `## Ag` saved while typed with blank lines below it:
+    it keeps waiting and logs a state that stays.
+    It fails only where the file stays gone for a second,
+    since an editor saving by rename removes it for a moment.
+  - Errors are logged to `<chat file>.log`;
+    user: "On error, create and append to an error log file
+    from the script that the user can notice and read."
+    Beside the chat file, not one log for all sessions,
+    so that it sorts next to the file it concerns.
+  - `chat-file say` and `over` refuse a file ending inside an open fence,
+    which would hide what they append;
+    this also covers the case D-13 left as unlikely.
+    `over` checks that the turn is the user's after appending.
+  - `chat-file say` takes the message from a file in `drafts/`,
+    removed once sent, not from standard input;
+    user: "Write to a temporary file first.
+    May use a path inside `.meta/`".
+    A message piped through a shell could run command substitutions.
+  - `wait` keeps polling, reading the file only when its modification time
+    or size changed.
+    Rejected: `inotifywait`, a new dependency,
+    which may miss changes made from Windows under `/mnt` on WSL.
+  - In `SKILL.md`: the file's turns are the session's;
+    the agent says when it is no longer waiting on the file,
+    and the user can ask it to wait again;
+    after the user answers in the terminal,
+    messages go there until the user hands back in the file;
+    the project root is the directory the session started in;
+    user: "The project directory is usually the agent starting directory."
+  - Not changed: the same reply can still be read twice,
+    such as when the user asks for a read while a `wait` runs;
+    user: "Okay to skip this again.
+    This can also happen from me sending a message from prompt history."
