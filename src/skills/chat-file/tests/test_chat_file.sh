@@ -281,7 +281,7 @@ test_say_refuses_empty_message() {
 test_wait_returns_on_agent_turn() {
   declare file="${work}/chat.md"
   printf '## User\n' >"${file}"
-  (sleep 1 && printf '\n## Agent\n' >>"${file}") &
+  (sleep 1 && printf '\n## Agent\n\n' >>"${file}") &
   CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
   expect "status" 0 "$?"
   wait
@@ -296,9 +296,23 @@ test_wait_fails_when_file_goes() {
   wait
 }
 
+test_wait_needs_blank_line_after_heading() {
+  declare file="${work}/chat.md"
+  printf '## User\nReply\n\n## Agent\n' >"${file}"
+  expect "no blank line keeps waiting" 124 "$(
+    CHAT_FILE_INTERVAL=1 timeout 4 bash "${chat_script}" wait "${file}"
+    printf '%s' "$?"
+  )"
+  printf '## User\nReply\n\n## Ag\n' >"${file}"
+  expect "half typed keeps waiting" 124 "$(
+    CHAT_FILE_INTERVAL=1 timeout 4 bash "${chat_script}" wait "${file}"
+    printf '%s' "$?"
+  )"
+}
+
 test_wait_fails_on_other_heading() {
   declare file="${work}/chat.md"
-  printf '## User\nReply\n\n## agent\n' >"${file}"
+  printf '## User\nReply\n\n## agent\n\n' >"${file}"
   expect_failure "other" \
     env CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
 }

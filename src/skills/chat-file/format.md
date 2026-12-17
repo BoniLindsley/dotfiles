@@ -40,8 +40,9 @@ which may be saved half written.
   It may add several messages before handing over.
 - `## User`: the user writes.
   The reply goes to the agent only once the user
-  ends the file with `## Agent`,
-  so saving midway changes nothing.
+  ends the file with `## Agent` and a blank line after it,
+  so saving midway changes nothing,
+  even while the heading is being typed.
 - The user's message is the text between the last `## User`
   and the `## Agent` after it.
   An empty message tells the agent to carry on.

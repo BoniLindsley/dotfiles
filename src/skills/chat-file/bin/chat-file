@@ -35,9 +35,11 @@ Commands:
   turn FILE               Print whose turn it is: agent, user,
                           none (no level-2 heading yet) or other
                           (the last level-2 heading names neither).
-  wait FILE               Wait until it is the agent's turn.
-                          Fails if FILE goes away, or if its last level-2
-                          heading names neither turn.
+  wait FILE               Wait until the user hands the turn back: the last
+                          level-2 heading is "## Agent", followed by a blank
+                          line. Fails if FILE goes away, or if its last
+                          level-2 heading, followed by a blank line,
+                          names neither turn.
 
 PROJECT_ROOT is an absolute path.
 
@@ -336,26 +338,43 @@ read_message() {
   ' "${file}"
 }
 
-# Wait until it is the agent's turn in the chat file in args.
-# A turn is taken as handed back only when a second check a second later
-# agrees, so that a save caught halfway does not end the wait.
-# Fail where the last level-2 heading names neither turn,
-# such as a misspelled "## Agent", which would otherwise wait forever.
+# Succeed where the last level-2 heading of file, outside fenced code blocks,
+# is followed by a blank line, as the user ends a hand-back.
+last_heading_finished() {
+  declare file="$1"
+  declare headings last
+  file_headings "${file}" || return
+  last="${headings##*$'\n'}"
+  last="${last%%$'\t'*}"
+  [[ -n "${last}" ]] || return
+  awk -v next_line="$((last + 1))" '
+    NR == next_line { blank = ($0 ~ /^[[:space:]]*$/) }
+    END { exit !blank }
+  ' "${file}"
+}
+
+# Wait until the user hands the turn back in the chat file in args:
+# its last level-2 heading is "## Agent", followed by a blank line,
+# so that a save made while the heading is typed does not end the wait.
+# A hand-back is confirmed by a second check a second later,
+# so that a save caught halfway does not end it either.
+# Fail where a finished last heading names neither turn,
+# such as a misspelled "## agent", which would otherwise wait forever.
 wait_for_turn() {
   declare file="${args[1]}"
   declare turn
   while :; do
     require_file "${file}" || return
     turn="$(whose_turn "${file}")" || return
-    if [[ "${turn}" == agent ]]; then
+    if [[ "${turn}" == agent ]] && last_heading_finished "${file}"; then
       sleep 1 || return
       require_file "${file}" || return
       turn="$(whose_turn "${file}")" || return
-      if [[ "${turn}" == agent ]]; then
+      if [[ "${turn}" == agent ]] && last_heading_finished "${file}"; then
         return
       fi
     fi
-    if [[ "${turn}" == other ]]; then
+    if [[ "${turn}" == other ]] && last_heading_finished "${file}"; then
       warn "the last level-2 heading in '${file}'" \
         "is neither '## Agent' nor '## User'"
       return 1
