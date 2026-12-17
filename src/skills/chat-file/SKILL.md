@@ -54,6 +54,7 @@ Each session has its own file.
   run `chat-file wait <file>` that way after each `chat-file over`,
   one at a time.
   When it exits, run `chat-file read <file>`.
-- When the user says "continue", run `chat-file read <file>`.
+- When the user says "continue" and the session has a chat file,
+  run `chat-file read <file>`.
 
 Reasons for this design are in [DECISIONS.md](DECISIONS.md).
