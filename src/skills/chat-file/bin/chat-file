@@ -10,12 +10,12 @@ whose last level-2 heading says whose turn it is:
 Fenced code blocks are skipped when looking for it.
 
 Commands:
-  on PROJECT_ROOT         Turn chatting through a file on for the project's
-                          sessions: create PROJECT_ROOT/.meta/chat-file/enabled.
-                          Removing that file turns it off; chat files stay.
   new PROJECT_ROOT        Create PROJECT_ROOT/.meta/chat-file/ if missing
                           and a new empty chat file in it, named by the UTC
                           time, such as 2026-12-17T103000Z.md; print its path.
+                          Also create .meta/chat-file/enabled, which turns
+                          chatting through a file on for later sessions;
+                          removing it turns it off, keeping the chat files.
   say FILE                Append standard input to FILE as the agent's turn,
                           then "## user". Refused unless it is the agent's turn
                           or FILE has no turn yet, and where the text has
@@ -68,7 +68,7 @@ parse_arguments() {
     return 1
   fi
   case "${args[0]}" in
-  on | new) validate_root "${args[1]}" || return ;;
+  new) validate_root "${args[1]}" || return ;;
   say | read | turn | wait) ;;
   *)
     warn "unknown command '${args[0]}'"
@@ -134,22 +134,16 @@ require_file() {
   fi
 }
 
-# Create the chat directory of the project root in args
-# and the file in it that turns chatting on for the project's sessions.
-enable_chat() {
-  declare directory="${args[1]%/}/.meta/chat-file"
-  mkdir -p -- "${directory}" || return
-  : >>"${directory}/enabled" || return
-}
-
-# Create the chat directory of the project root in args
-# and a new chat file in it; print the file's path.
+# Create the chat directory of the project root in args,
+# the file in it that turns chatting on for the project's sessions,
+# and a new chat file; print the chat file's path.
 # The file is created only where none has the name,
 # so that two sessions starting in the same second never share one.
 new_chat() {
   declare directory="${args[1]%/}/.meta/chat-file"
   declare file
   mkdir -p -- "${directory}" || return
+  : >>"${directory}/enabled" || return
   for _ in 1 2 3; do
     file="${directory}/$(date -u +%Y-%m-%dT%H%M%SZ).md" || return
     if (set -C && : >"${file}") 2>/dev/null; then
@@ -247,7 +241,6 @@ wait_for_turn() {
 # Reads CHAT_FILE_INTERVAL for wait.
 run() {
   case "${args[0]}" in
-  on) enable_chat || return ;;
   new) new_chat || return ;;
   say) say || return ;;
   read) read_message || return ;;

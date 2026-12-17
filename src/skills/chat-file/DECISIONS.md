@@ -60,6 +60,12 @@ Read before proposing a change to it; not needed to use it.
     so turning it off meant moving or deleting the history.
   - Lost: deleting `enabled` mid-session changes nothing
     until the session ends.
+  - Amended, 2026-12-17: `chat-file new` creates `enabled`;
+    there is no `on` command.
+    User, on `chat-file on`: "Consider enabling on `new`.
+    No need for a separate `on` step."
+    Lost: chatting once in a project turns it on for later sessions
+    until the user deletes `enabled`.
 - **D-5** `[accepted]` The skill is only input and output:
   messages go out with `chat-file say`,
   and the user's message, the last `## user` section,
@@ -84,3 +90,14 @@ Read before proposing a change to it; not needed to use it.
     one Bash script needs no launcher and modules.
   - Revisit `src/` if the script grows into parts reviewed apart,
     or is rewritten in Python; `bin/chat-file` then becomes the launcher.
+- **D-7** `[accepted]` `SKILL.md` says only what the agent acts on;
+  the commands carry the rest.
+  - Change: cut when sessions chat (loading the skill means chatting),
+    staying on until the session ends,
+    and the turn rule and append-only details that `chat-file`
+    applies and explains in its help and refusals.
+  - Reason: user, 2026-12-17, in notes on `SKILL.md`:
+    "This skill being active means chatting through file.
+    Is this relevant?", "This point does not change behaviour."
+    and, on the turn rule,
+    "Does this matter if the reply is fetched by the script?"

@@ -55,16 +55,13 @@ expect_failure() {
   fi
 }
 
-test_on_creates_marker_and_keeps_chats() {
-  declare file
-  chat on "${work}" || return
+test_new_enables_chatting() {
+  chat new "${work}" >/dev/null || return
   expect "enabled" yes \
     "$([[ -f "${work}/.meta/chat-file/enabled" ]] && printf yes)"
-  file="$(chat new "${work}")" || return
-  printf 'Hello.\n' | chat say "${file}" || return
-  chat on "${work}/" || return
-  expect "chat kept" user "$(chat turn "${file}")"
-  expect "marker empty" 0 "$(wc -c <"${work}/.meta/chat-file/enabled")"
+  printf 'kept\n' >"${work}/.meta/chat-file/enabled"
+  chat new "${work}/" >/dev/null || return
+  expect "enabled kept" kept "$(cat -- "${work}/.meta/chat-file/enabled")"
 }
 
 test_new_creates_directory_and_empty_file() {

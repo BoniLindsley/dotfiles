@@ -19,43 +19,17 @@ Each session has its own file.
 `chat-file` below stands for `bash <this skill's directory>/bin/chat-file`;
 `chat-file --help` describes its commands.
 
-## The file
-
-- Sessions chat through a file
-  where `.meta/chat-file/enabled` exists in the project root.
-  When the skill is used for another reason,
-  such as the user invoking it or asking to chat through a file,
-  run `chat-file on <project root>`, given as an absolute path,
-  which creates `enabled`, so that later sessions chat too.
-- Once a session chats through a file,
-  it keeps doing so until it ends,
-  whether or not `enabled` is deleted meanwhile.
-- Each session writes to its own file,
-  `.meta/chat-file/<UTC time>.md`, such as `2026-12-17T103000Z.md`.
-  Create it with `chat-file new <project root>`
-  the first time the session writes to the user;
-  it prints the file's path.
-  Never write to another session's file.
-- The last level-2 heading says whose turn it is,
-  skipping fenced code blocks:
-  `## agent` or `## user`.
-  The user may save a reply half written:
-  until it ends with `## agent`, it is still the user's turn.
-- Only append to the file, and only with `chat-file say <file>`;
-  never delete a chat file.
-  `chat-file say` takes the message on standard input,
-  writes it as the agent's turn and ends the file with `## user`.
-  It refuses when it is not the agent's turn,
-  and a message with a level-2 heading:
-  use `###` and lower inside a message.
-
 ## Output
 
-While the session chats through a file:
-
 - Messages for the user, such as questions, briefings and reports,
-  go to the file with `chat-file say`.
+  go to this session's chat file with `chat-file say <file>`,
+  which takes the message on standard input.
   Progress while working stays in the terminal.
+  Never change or delete chat files otherwise.
+- The first time the session writes to the user,
+  create its file with `chat-file new <project root>`,
+  given as an absolute path; it prints the file's path.
+  Never write to another session's file.
 - After writing, print one line in the terminal
   naming the file's full path and saying it is the user's turn,
   so that the path stays in the conversation and any summary of it.
