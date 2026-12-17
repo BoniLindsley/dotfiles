@@ -49,8 +49,12 @@ which may be saved half written.
   even while the heading is being typed.
 - The user's message is the text between the last `## User`
   and the `## Agent` after it.
-  Nothing goes after that `## Agent`:
-  text there is not read, and the agent's next message follows it.
+  Nothing but blank lines goes after that `## Agent`:
+  until only blank lines follow it, the turn is not handed back,
+  and the agent's waiting logs why.
+- An editor may also save a half-typed heading, such as `## Ag`.
+  Waiting goes on through it,
+  logging it only where it stays.
 - Each heading is exactly `## Agent` or `## User`
   at the start of its line, with nothing after it but spaces:
   `## agent` or `## Agent ##` names nobody's turn,

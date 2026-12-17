@@ -310,11 +310,37 @@ test_wait_needs_blank_line_after_heading() {
   )"
 }
 
-test_wait_fails_on_other_heading() {
+test_wait_keeps_waiting_on_other_heading() {
   declare file="${work}/chat.md"
-  printf '## User\nReply\n\n## agent\n\n' >"${file}"
-  expect_failure "other" \
-    env CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
+  printf '## User\nReply\n\n## Ag\n\n' >"${file}"
+  expect "half typed with blank line after" 124 "$(
+    CHAT_FILE_INTERVAL=1 timeout 4 bash "${chat_script}" wait "${file}"
+    printf '%s' "$?"
+  )"
+  expect "logged once" 1 "$(grep -c 'is neither' "${file}.log")"
+}
+
+test_wait_needs_only_blank_lines_after_heading() {
+  declare file="${work}/chat.md"
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf '## User\nReply\n\n## Agent\n\n```\nleft open\n' >"${file}"
+  expect "fence after heading" 124 "$(
+    CHAT_FILE_INTERVAL=1 timeout 4 bash "${chat_script}" wait "${file}"
+    printf '%s' "$?"
+  )"
+  expect "logged" 1 "$(grep -c 'only blank lines' "${file}.log")"
+  printf '## User\nReply\n\n## Agent\n\n\n' >"${file}"
+  CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
+  expect "blank lines only" 0 "$?"
+}
+
+test_wait_survives_file_replaced_by_rename() {
+  declare file="${work}/chat.md"
+  # The file is gone when wait starts, as between an editor's rename and write.
+  (sleep 0.5 && printf '## User\nReply\n\n## Agent\n\n' >"${file}") &
+  CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
+  expect "status" 0 "$?"
+  wait
 }
 
 test_interval_checked_only_for_wait() {

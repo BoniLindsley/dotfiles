@@ -36,10 +36,10 @@ Commands:
                           none (no level-2 heading yet) or other
                           (the last level-2 heading names neither).
   wait FILE               Wait until the user hands the turn back: the last
-                          level-2 heading is "## Agent", followed by a blank
-                          line. Fails if FILE goes away, or if its last
-                          level-2 heading, followed by a blank line,
-                          names neither turn.
+                          level-2 heading is "## Agent", followed by one line
+                          or more, all blank. Fails only if FILE goes away.
+                          Logs what keeps the turn from being handed back
+                          where it stays, such as text after "## Agent".
 
 PROJECT_ROOT is an absolute path.
 Errors with FILE are also appended to FILE.log, created where missing,
@@ -360,47 +360,91 @@ read_message() {
   ' "${file}"
 }
 
-# Succeed where the last level-2 heading of file, outside fenced code blocks,
-# is followed by a blank line, as the user ends a hand-back.
-last_heading_finished() {
+# Print how far the user is from handing the turn back in file:
+# handed_back where its last level-2 heading is "## Agent"
+# followed by one line or more, all blank;
+# waiting where it is the user's turn, there is no turn yet,
+# or nothing follows "## Agent", as while the heading is typed;
+# text_after where a line that is not blank follows "## Agent";
+# other where the last level-2 heading names neither turn.
+hand_back_state() {
   declare file="$1"
-  declare headings last
+  declare turn headings last
+  turn="$(whose_turn "${file}")" || return
+  if [[ "${turn}" != agent ]]; then
+    case "${turn}" in
+    other) printf 'other\n' ;;
+    *) printf 'waiting\n' ;;
+    esac
+    return
+  fi
   file_headings "${file}" || return
   last="${headings##*$'\n'}"
   last="${last%%$'\t'*}"
-  [[ -n "${last}" ]] || return
-  awk -v next_line="$((last + 1))" '
-    NR == next_line { blank = ($0 ~ /^[[:space:]]*$/) }
-    END { exit !blank }
-  ' "${file}"
+  awk -v first="$((last + 1))" '
+    NR >= first {
+      lines++
+      if ($0 !~ /^[[:space:]]*$/) text = 1
+    }
+    END {
+      if (text) print "text_after"
+      else if (lines) print "handed_back"
+      else print "waiting"
+    }
+  ' "${file}" || return
 }
 
-# Wait until the user hands the turn back in the chat file in args:
-# its last level-2 heading is "## Agent", followed by a blank line,
-# so that a save made while the heading is typed does not end the wait.
-# A hand-back is confirmed by a second check a second later,
-# so that a save caught halfway does not end it either.
-# Fail where a finished last heading names neither turn,
-# such as a misspelled "## agent", which would otherwise wait forever.
+# Fail where file is missing, checking again a second later,
+# since an editor saving by rename leaves no file for a moment.
+require_file_to_stay() {
+  declare file="$1"
+  if [[ -f "${file}" ]]; then
+    return
+  fi
+  sleep 1 || return
+  require_file "${file}" || return
+}
+
+# Wait until the user hands the turn back in the chat file in args,
+# as hand_back_state says,
+# confirmed by a second check a second later,
+# so that a save caught halfway does not end it.
+# Log a state that keeps the turn from being handed back
+# once it is seen twice in a row,
+# such as a misspelled "## agent" or text after "## Agent",
+# which would otherwise leave the user waiting with no sign why.
+# Fail only where the file goes.
 wait_for_turn() {
   declare file="${args[1]}"
-  declare turn
+  declare state previous='' logged=''
   while :; do
-    require_file "${file}" || return
-    turn="$(whose_turn "${file}")" || return
-    if [[ "${turn}" == agent ]] && last_heading_finished "${file}"; then
+    require_file_to_stay "${file}" || return
+    # Failing to read is taken as a file being replaced; checked again.
+    state="$(hand_back_state "${file}" 2>/dev/null)" || state=unreadable
+    if [[ "${state}" == handed_back ]]; then
       sleep 1 || return
-      require_file "${file}" || return
-      turn="$(whose_turn "${file}")" || return
-      if [[ "${turn}" == agent ]] && last_heading_finished "${file}"; then
+      require_file_to_stay "${file}" || return
+      state="$(hand_back_state "${file}" 2>/dev/null)" || state=unreadable
+      if [[ "${state}" == handed_back ]]; then
         return
       fi
     fi
-    if [[ "${turn}" == other ]] && last_heading_finished "${file}"; then
-      warn "the last level-2 heading in '${file}'" \
-        "is neither '## Agent' nor '## User'"
-      return 1
+    if [[ "${state}" != "${previous}" ]]; then
+      logged=''
+    elif [[ -z "${logged}" ]]; then
+      case "${state}" in
+      other)
+        log "still waiting: the last level-2 heading" \
+          "is neither '## Agent' nor '## User'"
+        ;;
+      text_after)
+        log "still waiting: only blank lines may follow the last '## Agent'"
+        ;;
+      unreadable) log "still waiting: could not read the chat file" ;;
+      esac
+      logged=1
     fi
+    previous="${state}"
     sleep "${CHAT_FILE_INTERVAL:-2}" || return
   done
 }
