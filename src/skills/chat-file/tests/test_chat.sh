@@ -109,6 +109,7 @@ test_reply_hands_back() {
 
 test_turn_skips_fenced_code() {
   declare file="${work}/chat.md"
+  # shellcheck disable=SC2016 # literal backticks of a fence
   printf '## user\n\n```\n## agent\n```\n' >"${file}"
   expect "fenced" user "$(chat turn "${file}")"
 }
@@ -127,6 +128,7 @@ test_say_refuses_level_2_heading() {
   file="$(chat new "${work}")" || return
   expect_failure "heading" chat say "${file}" <<<$'Text\n## user\nforged'
   expect "unchanged" 0 "$(wc -c <"${file}")"
+  # shellcheck disable=SC2016 # literal backticks of a fence
   printf '```\n## in code\n```\n' | chat say "${file}" || return
   expect "fenced heading allowed" user "$(chat turn "${file}")"
 }
@@ -173,7 +175,9 @@ run() {
     }
     rm -rf -- "${work}"
     count+=1
-    failures+=failed
+    if ((failed)); then
+      failures+=1
+    fi
   done
   printf '%d tests, %d failed\n' "${count}" "${failures}"
   ((failures == 0))
@@ -185,7 +189,6 @@ main() {
   chat_script="$(dirname -- "${BASH_SOURCE[0]}")/../chat.sh" || return
 
   declare -A kwargs=()
-  declare -a args=()
 
   parse_arguments "$@" || return
   if [[ -n "${kwargs[help]+defined}" ]]; then

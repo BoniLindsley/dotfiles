@@ -133,10 +133,9 @@ require_file() {
 # so that two sessions starting in the same second never share one.
 new_chat() {
   declare directory="${args[1]%/}/.meta/chat-file"
-  declare -i attempt
   declare file
   mkdir -p -- "${directory}" || return
-  for attempt in 1 2 3; do
+  for _ in 1 2 3; do
     file="${directory}/$(date -u +%Y-%m-%dT%H%M%SZ).md" || return
     if (set -C && : >"${file}") 2>/dev/null; then
       printf '%s\n' "${file}"
