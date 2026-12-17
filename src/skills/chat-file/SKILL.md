@@ -12,18 +12,21 @@ metadata:
 
 # Chat file
 
+Each session talks with the user through a chat file of its own,
+a Markdown file that `chat-file new` creates.
+
 `chat-file` below stands for `bash <this skill's directory>/bin/chat-file`;
 `chat-file --help` describes its commands.
 
 ## Output
 
-- After compaction, take the path of this session's chat file
-  from the summary.
-  If it is not there, ask the user for it in the terminal;
-  do not guess from file names, which may be another session's.
 - When the session has no chat file yet and has a message for the user,
   run `chat-file new <absolute path of the project root>`;
   it prints the file's path, `<file>` below.
+- After compaction, take the path of the session's chat file
+  from the summary.
+  If it is not there, ask the user for it in the terminal;
+  do not guess from file names, which may be another session's.
 - Messages for the user go to the chat file
   with `chat-file say <file>`,
   which takes the message on standard input.
