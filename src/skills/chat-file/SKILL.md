@@ -22,7 +22,7 @@ a Markdown file that `chat-file new` creates.
 
 - When the session has no chat file yet and has a message for the user,
   run `chat-file new <absolute path of the project root>`;
-  it prints the file's path, `<file>` below.
+  it prints the path of the session's chat file, `<file>` below.
 - After compaction, take the path of the session's chat file
   from the summary.
   If it is not there, ask the user for it in the terminal;
@@ -38,7 +38,7 @@ a Markdown file that `chat-file new` creates.
   to keep the path in the conversation.
 - Never change or delete chat files except through `chat-file`.
 - When a command reports that `<file>` is missing,
-  run `chat-file new` again,
+  run `chat-file new` again, use the path it prints as `<file>` from then on,
   and say so in the new file and in the terminal.
 
 ## Input
