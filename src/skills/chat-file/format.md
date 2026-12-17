@@ -44,6 +44,7 @@ which may be saved half written.
   so saving midway changes nothing.
 - The user's message is the text between the last `## user`
   and the `## agent` after it.
+  An empty message tells the agent to carry on.
 - No other level-2 headings are used:
   any other one as the last heading leaves it nobody's turn.
   Inside a message, use `###` and lower,

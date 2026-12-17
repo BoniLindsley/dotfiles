@@ -116,3 +116,21 @@ The chat file's format is in [format.md](format.md).
     Agreed ("Yes.") to the agent's proposal:
     `DECISIONS.md` and `chat-file --help` point to it,
     so that agents loading the skill do not read it for nothing.
+- **D-10** `[accepted]` Fixes from a review by an agent without context,
+  2026-12-17, applied as the agent recommended; user: "Yes.
+  Agreed with recommended."
+  - Fences open and close as in CommonMark,
+    and `chat-file say` refuses a message leaving one open,
+    which hid every heading after it.
+  - `chat-file wait` fails on a last heading naming neither turn,
+    and confirms a hand-back with a second check.
+  - `chat-file read` strips Windows line endings;
+    an empty message means carry on, rather than a refusal.
+  - `chat-file new` adds `.meta/` to git's `info/exclude`.
+  - Reading a reply is triggered either by `chat-file wait`
+    or by "continue", never both, so that no reply is read twice.
+    User: "Make the two conditions mutually exclusive."
+    Where the harness can wait in the background,
+    "continue" starts a `wait` if none is running.
+  - `SKILL.md` drops text that changes nothing,
+    including its link here, for the reason in D-9.
