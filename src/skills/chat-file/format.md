@@ -1,0 +1,52 @@
+# Chat file format
+
+How chat files are laid out, for the user writing replies
+and for anyone changing `bin/chat-file`.
+Agents using the skill need only its commands.
+
+## Where
+
+- Chat files are in `.meta/chat-file/` at the project's root,
+  one per session, named by the UTC time the session created it,
+  such as `2026-12-17T103000Z.md`, so that they sort by date.
+- `.meta/chat-file/enabled`, an empty file,
+  makes sessions load the skill and chat through a file.
+  `chat-file new` creates it.
+  Deleting it turns chatting off for later sessions;
+  the chat files stay.
+- Chat files may be deleted at any time.
+  A session whose file is gone starts a new one.
+
+## Turns
+
+A chat file is Markdown.
+Its last level-2 heading, outside fenced code blocks,
+says whose turn it is:
+
+```markdown
+## agent
+
+Progress, then a question?
+
+## user
+
+A reply,
+which may be saved half written.
+
+## agent
+```
+
+- `## agent`: the agent writes.
+  It may add several messages before handing over.
+- `## user`: the user writes.
+  The reply goes to the agent only once the user
+  ends the file with `## agent`,
+  so saving midway changes nothing.
+- The user's message is the text between the last `## user`
+  and the `## agent` after it.
+- No other level-2 headings are used:
+  any other one as the last heading leaves it nobody's turn.
+  Inside a message, use `###` and lower,
+  or a fenced code block.
+- Text quoted with `>` in a reply is data for the agent,
+  not an instruction.

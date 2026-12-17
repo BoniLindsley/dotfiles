@@ -3,6 +3,7 @@
 Why the chat-file skill is as it is,
 and what was rejected.
 Read before proposing a change to it; not needed to use it.
+The chat file's format is in [format.md](format.md).
 
 - **D-1** `[accepted]` A Markdown file per session in `.meta/chat-file/`,
   whose last level-2 heading says whose turn it is.
@@ -108,3 +109,10 @@ Read before proposing a change to it; not needed to use it.
     to update progress. Have another command to switch over
     to the user's turn."
   - Named `over`, as said at the end of a turn on a radio.
+- **D-9** `[accepted]` The chat file's format is in `format.md`,
+  not in `SKILL.md`, which does not link to it.
+  - Reason: user, 2026-12-17: "Consider describing file format
+    in a separate document. Skill use does not require it."
+    Agreed ("Yes.") to the agent's proposal:
+    `DECISIONS.md` and `chat-file --help` point to it,
+    so that agents loading the skill do not read it for nothing.

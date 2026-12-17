@@ -8,6 +8,7 @@ Chat with the user through a Markdown file,
 whose last level-2 heading says whose turn it is:
 "## agent" or "## user".
 Fenced code blocks are skipped when looking for it.
+format.md beside bin/ describes the file in full.
 
 Commands:
   new PROJECT_ROOT        Create PROJECT_ROOT/.meta/chat-file/ if missing
