@@ -190,3 +190,38 @@ Records start on 2026-10-27; earlier reasons were not kept.
     User: "Determine whether to chat through the skill whether the file
     `.meta/chat-file/active` exists (may be a different name),
     so that history can still be kept when temporarily disabling."
+  - Amended, 2026-12-17: the chat-file parts were removed, by D-13;
+    the general rule for skills' state stays.
+- **D-13** `[accepted]` No chat-file skill in this file:
+  its example and the step loading it are removed.
+  - Change: the skill moved to `src/skills.backup/chat-file/`,
+    and the text D-12 added for it is removed.
+    Removed from "Project state", ending the sentence on skills' state:
+
+    ```markdown
+      and skills their own state in `.meta/<skill-name>/`,
+      such as chat files in `.meta/chat-file/`.
+    ```
+
+    The session-start bullet goes back to its wording before D-12,
+    which was this:
+
+    ```markdown
+    - Before the first reply of a session, and again after compaction,
+      load the instruction-backlog skill
+      if `.meta/instruction-backlog.md` exists in the project root,
+      and the chat-file skill if `.meta/chat-file/enabled` does.
+      Check for them with `ls`;
+      do not rely on git, which may ignore them or their directories.
+    ```
+
+  - Reason: user, 2026-12-17: "I am not confident with the skill.",
+    then "The skill has too many edge cases and workarounds.
+    Alternative channels of communication may be needed."
+    and, on these lines, "Remove both.
+    Log what is removed into the decisions,
+    so that it may be recovered when this change may be looked up."
+  - Kept: the general rule allowing a skill's state
+    in `.meta/<skill-name>/`.
+  - To restore: move the skill back to `src/skills/`
+    and put back the text above.

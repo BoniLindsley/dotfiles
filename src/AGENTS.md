@@ -52,17 +52,15 @@ A project's own `AGENTS.md` adds to these.
   nothing backs it up, so what matters goes into a record.
   Tools I run may keep their own configuration there too,
   such as `.meta/dockered-claude/config`,
-  and skills their own state in `.meta/<skill-name>/`,
-  such as chat files in `.meta/chat-file/`.
+  and skills their own state in `.meta/<skill-name>/`.
   Do not add other state files or directories to the project tree.
 - Do not edit tool configuration under `.meta/`;
   propose changes as a draft in `.meta/drafts/` instead.
 - Before the first reply of a session, and again after compaction,
-  load the instruction-backlog skill
   if `.meta/instruction-backlog.md` exists in the project root,
-  and the chat-file skill if `.meta/chat-file/enabled` does.
-  Check for them with `ls`;
-  do not rely on git, which may ignore them or their directories.
+  load the instruction-backlog skill.
+  Check for the file with `ls`;
+  do not rely on git, which may ignore the file or its directory.
 - When a task or objective is done
   and the session's context has grown long,
   bring the project record up to date for a fresh session
