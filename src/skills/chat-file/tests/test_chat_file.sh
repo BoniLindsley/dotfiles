@@ -155,6 +155,13 @@ test_read_after_progress_in_agent_turn() {
   expect "message" Reply "$(chat read "${file}")"
 }
 
+test_read_strips_windows_line_endings() {
+  declare file="${work}/chat.md"
+  printf '## agent\r\n\r\nQ?\r\n\r\n## user\r\nOne\r\nTwo\r\n\r\n## agent\r\n' \
+    >"${file}"
+  expect "message" $'One\nTwo' "$(chat read "${file}")"
+}
+
 test_read_refuses_on_user_turn() {
   declare file
   file="$(chat new "${work}")" || return

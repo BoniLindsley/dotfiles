@@ -270,7 +270,8 @@ over() {
 
 # Print the user's message in the chat file in args:
 # the lines between the last "## user" heading and the last "## agent",
-# outside fenced code blocks, without blank lines at either end.
+# outside fenced code blocks, without blank lines at either end
+# or the carriage returns of Windows line endings.
 # Print nothing where there is no "## user" section.
 read_message() {
   declare file="${args[1]}"
@@ -294,7 +295,10 @@ read_message() {
     return
   fi
   awk -v first="$((user + 1))" -v last="$((agent - 1))" '
-    NR >= first && NR <= last { line[NR] = $0 }
+    NR >= first && NR <= last {
+      sub(/\r$/, "")
+      line[NR] = $0
+    }
     END {
       while (first <= last && line[first] ~ /^[[:space:]]*$/) first++
       while (last >= first && line[last] ~ /^[[:space:]]*$/) last--
