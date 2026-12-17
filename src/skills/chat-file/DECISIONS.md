@@ -46,7 +46,8 @@ The chat file's format is in [format.md](format.md).
     a background command that exits on the agent's turn
     resumes a session that is still open.
     User, 2026-12-17, agreed to it in the first version.
-    Nothing depends on it: "Continue." always works.
+    Nothing depends on it: the user can ask the agent
+    to read the chat file.
 - **D-4** `[accepted]` `.meta/chat-file/enabled` turns chatting on
   for a project's sessions; using the skill otherwise creates it.
   - Reason: user, 2026-12-17: "Determine whether to chat through the skill
@@ -125,7 +126,8 @@ The chat file's format is in [format.md](format.md).
   - `chat-file wait` fails on a last heading naming neither turn,
     and confirms a hand-back with a second check.
   - `chat-file read` strips Windows line endings;
-    an empty message means carry on, rather than a refusal.
+    an empty message is not a refusal;
+    D-13 leaves its meaning to the agent.
   - `chat-file new` adds `.meta/` to git's `info/exclude`.
   - Reading a reply is triggered either by `chat-file wait`
     or by "continue", never both, so that no reply is read twice.
@@ -147,3 +149,19 @@ The chat file's format is in [format.md](format.md).
     also reads ` ## agent`, `##<tab>agent` and `## agent ##` as headings:
     "Use exact form. Change to use capital `User` and `Agent`."
   - Before: `## agent` and `## user`, which earlier entries quote.
+- **D-13** `[accepted]` Fixes from a second review without context,
+  2026-12-17, as the user decided.
+  - `chat-file wait` acts on the last heading only once a blank line
+    follows it; user: "Require at least one blank line after `## agent`
+    to exit `wait`." A heading saved while typed, with autosave,
+    had made `wait` fail.
+  - `chat-file read` may return the same message again
+    when the agent is asked to read the chat file;
+    an empty message means nothing set by the skill.
+    User: "Allow the repeated read if explicitly asked to from the terminal.
+    Do not override the meaning of an empty prompt.
+    Let the agent decide what to do with it."
+  - On the user's turn, the agent answers in the terminal.
+  - `chat-file new` creates a missing `info/exclude`.
+  - An unclosed fence typed into an empty file before the agent's first
+    message hides that message's heading: left as unlikely.
