@@ -21,20 +21,20 @@ Each session has its own file.
 
 ## Output
 
-- Messages for the user, such as progress, questions and reports,
-  go to this session's chat file with `chat-file say <file>`,
+- After this skill is loaded,
+  the first time the session has a message to the user,
+  run `chat-file new <project root>` given as an absolute path;
+  it prints a `<file>` path for communicating with the user.
+  Never change or delete chat files except through `chat-file`.
+- Messages for the user go to this session's chat file
+  with `chat-file say <file>`,
   which takes the message on standard input.
-  Run it as often as useful: each adds to the agent's turn.
-- When the agent needs the user's input, or has finished,
+  Run it as often as useful within the agent's turn.
+- When the agent will send no more messages in this turn,
   hand the turn over with `chat-file over <file>`.
-- Never change or delete chat files otherwise.
-- The first time the session writes to the user,
-  create its file with `chat-file new <project root>`,
-  given as an absolute path; it prints the file's path.
-  Never write to another session's file.
-- After `chat-file over`, print one line in the terminal
-  naming the file's full path and saying it is the user's turn,
-  so that the path stays in the conversation and any summary of it.
+- After `chat-file over`, print the file's full path in the terminal,
+  saying it is the user's turn,
+  to keep the path in the conversation.
 - If the file is gone, start a new one with `chat-file new`,
   and say so in it.
 - After compaction, take the file's path from the summary.
