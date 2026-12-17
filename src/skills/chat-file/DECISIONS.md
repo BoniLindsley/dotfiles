@@ -59,3 +59,18 @@ Read before proposing a change to it; not needed to use it.
     so turning it off meant moving or deleting the history.
   - Lost: deleting `enabled` mid-session changes nothing
     until the session ends.
+- **D-5** `[accepted]` The skill is only input and output:
+  messages go out with `chat say`,
+  and the user's message, the last `## user` section, comes in with `chat read`.
+  - Reason: the agent was told to stop after each message,
+    to read back from its own previous turn,
+    and to treat the first "Continue." of a session apart.
+    User, 2026-12-17: "Why does the agent need to read from `## agent`
+    for a reply? It should already be in context.
+    The `## user` is essentially just a prompt message.
+    The skill itself should not enforce how the agent behave
+    about "work on until something needs you".
+    The skill is just about getting input and output
+    to and from the agent."
+  - How long the agent works before asking is left to other instructions,
+    such as the objectives-record skill's.

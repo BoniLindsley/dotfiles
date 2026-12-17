@@ -119,6 +119,25 @@ test_reply_hands_back() {
     "$(cat -- "${file}")"
 }
 
+test_read_prints_last_user_section() {
+  declare file
+  file="$(chat new "${work}")" || return
+  printf 'One?\n' | chat say "${file}" || return
+  printf 'First reply\n\n## agent\n' >>"${file}"
+  printf 'Two?\n' | chat say "${file}" || return
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf '\nSecond reply\n```\n## agent\n```\n\n## agent\n' >>"${file}"
+  expect "message" $'Second reply\n```\n## agent\n```' "$(chat read "${file}")"
+}
+
+test_read_refuses_on_user_turn() {
+  declare file
+  file="$(chat new "${work}")" || return
+  printf 'One?\n' | chat say "${file}" || return
+  printf 'Half a reply\n' >>"${file}"
+  expect_failure "read on user's turn" chat read "${file}"
+}
+
 test_turn_skips_fenced_code() {
   declare file="${work}/chat.md"
   # shellcheck disable=SC2016 # literal backticks of a fence

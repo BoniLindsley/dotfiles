@@ -20,6 +20,9 @@ Commands:
                           then "## user". Refused unless it is the agent's turn
                           or FILE has no turn yet, and where the text has
                           a level-2 heading outside a fenced code block.
+  read FILE               Print the user's message: the last "## user" section,
+                          without blank lines around it.
+                          Refused unless it is the agent's turn.
   turn FILE               Print whose turn it is: agent, user,
                           none (no level-2 heading yet) or other
                           (the last level-2 heading names neither).
@@ -66,7 +69,7 @@ parse_arguments() {
   fi
   case "${args[0]}" in
   on | new) validate_root "${args[1]}" || return ;;
-  say | turn | wait) ;;
+  say | read | turn | wait) ;;
   *)
     warn "unknown command '${args[0]}'"
     return 1
@@ -198,6 +201,34 @@ say() {
   printf '%s' "${text}" >>"${file}" || return
 }
 
+# Print the user's message in the chat file in args:
+# the lines between the last "## user" heading and the last "## agent",
+# outside fenced code blocks, without blank lines at either end.
+read_message() {
+  declare file="${args[1]}"
+  declare turn
+  require_file "${file}" || return
+  turn="$(whose_turn "${file}")" || return
+  if [[ "${turn}" != agent ]]; then
+    warn "no message from the user in '${file}': the turn is ${turn}"
+    return 1
+  fi
+  awk '
+    { line[NR] = $0 }
+    /^(```|~~~)/ { fenced = !fenced; next }
+    !fenced && /^## user[[:space:]]*$/ { user = NR }
+    !fenced && /^## agent[[:space:]]*$/ { agent = NR }
+    END {
+      if (user == 0 || user > agent) exit
+      first = user + 1
+      last = agent - 1
+      while (first <= last && line[first] ~ /^[[:space:]]*$/) first++
+      while (last >= first && line[last] ~ /^[[:space:]]*$/) last--
+      for (i = first; i <= last; i++) print line[i]
+    }
+  ' "${file}"
+}
+
 # Wait until it is the agent's turn in the chat file in args.
 wait_for_turn() {
   declare file="${args[1]}"
@@ -219,6 +250,7 @@ run() {
   on) enable_chat || return ;;
   new) new_chat || return ;;
   say) say || return ;;
+  read) read_message || return ;;
   turn)
     require_file "${args[1]}" || return
     whose_turn "${args[1]}" || return
