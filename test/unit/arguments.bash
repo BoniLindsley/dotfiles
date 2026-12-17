@@ -12,7 +12,7 @@ source -- "${launcher}" || return
 reset_arguments() {
   set_launcher_paths
   declare -gA kwargs=()
-  declare -ga args=() tools=() packages=() mounts=()
+  declare -ga args=() tools=() packages=() mounts=() ports=()
 }
 
 test_tools_accumulate_in_order() {
@@ -73,6 +73,32 @@ test_invalid_package_name_is_refused() {
   capture parse_arguments --package 'gcc;rm'
   assert_status 1
   assert_contains "${errors}" "invalid package name 'gcc;rm'"
+}
+
+test_ports_accumulate_and_no_publish_clears_them() {
+  reset_arguments
+  capture parse_arguments --publish 8000 --no-publish --publish 8080 \
+    --publish 65535
+  assert_status 0
+  assert_array ports 8080 65535
+  assert_equal 1 "${kwargs[ports_given]}"
+}
+
+test_publish_requires_a_port() {
+  reset_arguments
+  capture parse_arguments --publish
+  assert_status 1
+  assert_contains "${errors}" '--publish requires a port'
+}
+
+test_invalid_ports_are_refused() {
+  declare port
+  for port in 0 08000 65536 123456 8000:8000 http; do
+    reset_arguments
+    capture parse_arguments --publish "${port}"
+    assert_status 1
+    assert_contains "${errors}" "invalid port '${port}'"
+  done
 }
 
 test_mounts_keep_their_mode_suffix() {

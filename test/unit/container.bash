@@ -157,7 +157,7 @@ reset_managed_settings() {
   managed_settings_file="${HOME}/.config/dockered-claude/managed-settings.json"
   user_config="${HOME}/.config/dockered-claude/config"
   profile_settings="${project_directory}/profiles/default/managed-settings.json"
-  declare -ga mount_paths=()
+  declare -ga mount_paths=() ports=()
   declare -gA mount_modes=()
   project_config="${workdir}/${project_config_path}"
   state_dir="${temporary_directory}/state"
@@ -385,6 +385,17 @@ type=bind,src=${state_dir}/tools/uv/.cache/uv,dst=${home}/.cache/uv
 --mount
 type=bind,src=${state_dir}/tools/rclone/.config/rclone,dst=${home}/.config/rclone"
   [[ "${output}" != *dst=/home$'\n'* ]] || fail "expected no /home mount"
+}
+
+test_ports_are_published_on_the_host_loopback_only() {
+  reset_managed_settings
+  ports=(8000 8080)
+  capture_run_container
+  assert_status 0
+  assert_contains "${output}" "--publish
+127.0.0.1:8000:8000
+--publish
+127.0.0.1:8080:8080"
 }
 
 test_the_run_image_makes_the_directories_above_mount_points_in_the_home() {
