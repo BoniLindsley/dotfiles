@@ -134,3 +134,11 @@ The chat file's format is in [format.md](format.md).
     "continue" starts a `wait` if none is running.
   - `SKILL.md` drops text that changes nothing,
     including its link here, for the reason in D-9.
+- **D-11** `[accepted]` No "continue" trigger in `SKILL.md`.
+  - Reason: user, 2026-12-17: "Can we drop "continue" as the trigger?
+    User can ask agent to "read chat file" instead
+    which should trigger without explicitly linking it
+    as a trigger in the skill."
+    It also ends the last way a reply could be read twice:
+    "continue" starting a `wait` while the agent still had the turn.
+  - Supersedes the "continue" part of D-10.

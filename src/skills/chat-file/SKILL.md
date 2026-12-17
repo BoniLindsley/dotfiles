@@ -48,11 +48,6 @@ metadata:
   say so in the terminal.
 - Where the agent harness can run a command in the background
   and resume the agent when it exits,
-  run `chat-file wait <file>` that way after each `chat-file over`,
-  and when the user says "continue",
-  the session has a chat file and none is running.
+  run `chat-file wait <file>` that way after each `chat-file over`.
   When it succeeds, run `chat-file read <file>`;
   when it fails, say why in the terminal.
-- Elsewhere, when the user says "continue"
-  and the session has a chat file,
-  run `chat-file read <file>`.
