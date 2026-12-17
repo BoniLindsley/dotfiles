@@ -60,9 +60,9 @@ A project's own `AGENTS.md` adds to these.
 - Before the first reply of a session, and again after compaction,
   load the instruction-backlog skill
   if `.meta/instruction-backlog.md` exists in the project root,
-  and the chat-file skill if `.meta/chat-file/` does.
+  and the chat-file skill if `.meta/chat-file/enabled` does.
   Check for them with `ls`;
-  do not rely on git, which may ignore them or their directory.
+  do not rely on git, which may ignore them or their directories.
 - When a task or objective is done
   and the session's context has grown long,
   bring the project record up to date for a fresh session

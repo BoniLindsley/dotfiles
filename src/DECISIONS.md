@@ -167,11 +167,11 @@ Records start on 2026-10-27; earlier reasons were not kept.
     could be read as mail not surviving until read;
     User, 2026-12-07: "Add", on the reworded line.
 - **D-12** `[accepted]` Skills keep their own state in `.meta/<skill-name>/`;
-  the chat-file skill is loaded where `.meta/chat-file/` exists.
+  the chat-file skill is loaded where `.meta/chat-file/enabled` exists.
   - Change: "Project state" allows a skill's state in `.meta/<skill-name>/`,
     naming chat files in `.meta/chat-file/` as an example;
     the session-start bullet loading the instruction backlog
-    also loads the chat-file skill where `.meta/chat-file/` exists.
+    also loads the chat-file skill where `.meta/chat-file/enabled` exists.
   - Reason: the chat-file skill keeps a file per session
     in `.meta/chat-file/`, which the list did not allow.
     User, 2026-12-17: "Store in `.meta/<skill-name>/`
@@ -184,3 +184,9 @@ Records start on 2026-10-27; earlier reasons were not kept.
   - Lost: the general rule lets any skill add state under `.meta/`
     without a change here; existing state keeps its paths,
     such as `.meta/objectives/` and `.meta/instruction-backlog.md`.
+  - Amended, 2026-12-17: the check is for `.meta/chat-file/enabled`,
+    not the directory, so that chatting can be turned off
+    without losing the chat files.
+    User: "Determine whether to chat through the skill whether the file
+    `.meta/chat-file/active` exists (may be a different name),
+    so that history can still be kept when temporarily disabling."
