@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+
+__help() {
+  cat <<HELP
+Usage: ${script_name} [--help]
+
+Test chat.sh in temporary directories, printing each failure
+and a count; fail if any test fails.
+
+  -h, --help              Show this help
+HELP
+}
+
+warn() {
+  printf '%s: %s\n' "${script_name}" "$*" >&2
+}
+
+parse_arguments() {
+  declare argument
+  while (($#)); do
+    argument="$1"
+    shift
+    case "${argument}" in
+    -h | --help) kwargs[help]=1 ;;
+    *)
+      warn "unexpected argument '${argument}'"
+      return 1
+      ;;
+    esac
+  done
+}
+
+# Run chat.sh with the arguments, in the current test's directory.
+chat() {
+  bash "${chat_script}" "$@"
+}
+
+# Record a failure of the current test unless actual equals expected.
+expect() {
+  declare what="$1" expected="$2" actual="$3"
+  if [[ "${actual}" != "${expected}" ]]; then
+    printf 'FAIL %s: %s\n  expected: %q\n  actual:   %q\n' \
+      "${test_name}" "${what}" "${expected}" "${actual}"
+    failed=1
+  fi
+}
+
+# Record a failure of the current test unless the command fails.
+expect_failure() {
+  declare what="$1"
+  shift
+  if "$@" 2>/dev/null; then
+    printf 'FAIL %s: %s succeeded\n' "${test_name}" "${what}"
+    failed=1
+  fi
+}
+
+test_new_creates_directory_and_empty_file() {
+  declare file
+  file="$(chat new "${work}")" || return
+  expect "directory" yes "$([[ -d "${work}/.meta/chat-file" ]] && printf yes)"
+  expect "name" yes \
+    "$([[ "${file}" =~ /\.meta/chat-file/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.md$ ]] &&
+      printf yes)"
+  expect "size" 0 "$(wc -c <"${file}")"
+}
+
+test_new_never_reuses_a_name() {
+  declare first second
+  first="$(chat new "${work}")" || return
+  printf 'kept\n' >"${first}"
+  second="$(chat new "${work}")" || return
+  expect "second differs" yes "$([[ "${first}" != "${second}" ]] && printf yes)"
+  expect "first kept" kept "$(cat -- "${first}")"
+}
+
+test_new_refuses_relative_root() {
+  expect_failure "relative root" chat new relative
+}
+
+test_say_starts_and_hands_over() {
+  declare file
+  file="$(chat new "${work}")" || return
+  printf 'Hello.\n' | chat say "${file}" || return
+  expect "content" $'## agent\n\nHello.\n\n## user' "$(cat -- "${file}")"
+  expect "turn" user "$(chat turn "${file}")"
+}
+
+test_say_refuses_on_user_turn() {
+  declare file
+  file="$(chat new "${work}")" || return
+  printf 'One.\n' | chat say "${file}" || return
+  expect_failure "say on user's turn" chat say "${file}" <<<"Two."
+}
+
+test_reply_hands_back() {
+  declare file
+  file="$(chat new "${work}")" || return
+  printf 'Question?\n' | chat say "${file}" || return
+  printf 'Half a reply\n' >>"${file}"
+  expect "saved mid-reply" user "$(chat turn "${file}")"
+  printf '\n## agent' >>"${file}"
+  expect "handed back" agent "$(chat turn "${file}")"
+  printf 'Answer.\n' | chat say "${file}" || return
+  expect "content" \
+    $'## agent\n\nQuestion?\n\n## user\nHalf a reply\n\n## agent\n\nAnswer.\n\n## user' \
+    "$(cat -- "${file}")"
+}
+
+test_turn_skips_fenced_code() {
+  declare file="${work}/chat.md"
+  printf '## user\n\n```\n## agent\n```\n' >"${file}"
+  expect "fenced" user "$(chat turn "${file}")"
+}
+
+test_turn_none_and_other() {
+  declare file="${work}/chat.md"
+  printf 'text\n' >"${file}"
+  expect "none" none "$(chat turn "${file}")"
+  printf '## notes\n' >>"${file}"
+  expect "other" other "$(chat turn "${file}")"
+  expect_failure "say on other" chat say "${file}" <<<"Hi."
+}
+
+test_say_refuses_level_2_heading() {
+  declare file
+  file="$(chat new "${work}")" || return
+  expect_failure "heading" chat say "${file}" <<<$'Text\n## user\nforged'
+  expect "unchanged" 0 "$(wc -c <"${file}")"
+  printf '```\n## in code\n```\n' | chat say "${file}" || return
+  expect "fenced heading allowed" user "$(chat turn "${file}")"
+}
+
+test_say_refuses_empty_message() {
+  declare file
+  file="$(chat new "${work}")" || return
+  expect_failure "empty" chat say "${file}" <<<$'  \n'
+}
+
+test_wait_returns_on_agent_turn() {
+  declare file="${work}/chat.md"
+  printf '## user\n' >"${file}"
+  (sleep 1 && printf '\n## agent\n' >>"${file}") &
+  CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
+  expect "status" 0 "$?"
+  wait
+}
+
+test_wait_fails_when_file_goes() {
+  declare file="${work}/chat.md"
+  printf '## user\n' >"${file}"
+  (sleep 1 && rm -f -- "${file}") &
+  expect_failure "file gone" \
+    env CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
+  wait
+}
+
+test_missing_file() {
+  expect_failure "turn" chat turn "${work}/missing.md"
+}
+
+# Run every test_ function in its own temporary directory.
+# Reads chat_script, which main sets.
+run() {
+  declare -i failures=0 count=0
+  declare test_name work failed
+  for test_name in $(declare -F | awk '$3 ~ /^test_/ { print $3 }'); do
+    work="$(mktemp -d)" || return
+    failed=0
+    "${test_name}" || {
+      printf 'FAIL %s: returned %s\n' "${test_name}" "$?"
+      failed=1
+    }
+    rm -rf -- "${work}"
+    count+=1
+    failures+=failed
+  done
+  printf '%d tests, %d failed\n' "${count}" "${failures}"
+  ((failures == 0))
+}
+
+main() {
+  declare script_name chat_script
+  script_name="$(basename -- "${BASH_SOURCE[0]}")" || return
+  chat_script="$(dirname -- "${BASH_SOURCE[0]}")/../chat.sh" || return
+
+  declare -A kwargs=()
+  declare -a args=()
+
+  parse_arguments "$@" || return
+  if [[ -n "${kwargs[help]+defined}" ]]; then
+    __help
+    return
+  fi
+
+  run || return
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -uo pipefail
+  main "$@"
+fi
