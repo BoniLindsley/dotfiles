@@ -30,8 +30,9 @@ Read before proposing a change to it; not needed to use it.
   - Lost: anything that can write `.meta/` can write a turn as the user;
     saving a stale copy in an editor overwrites the agent's turn;
     chat files are in no backup.
-- **D-2** `[accepted]` `chat.sh` creates, appends to, checks and waits on
-  chat files, rather than agents editing them by hand.
+- **D-2** `[accepted]` `bin/chat-file`, first `chat.sh`,
+  creates, appends to, checks and waits on chat files,
+  rather than agents editing them by hand.
   - Reason: names unique without overwriting,
     appending only on the agent's turn,
     and refusing level-2 headings in a message
@@ -39,7 +40,7 @@ Read before proposing a change to it; not needed to use it.
   - Appending, not replacing the file,
     so that nothing the user wrote is lost
     and an editor with the file open keeps it.
-- **D-3** `[accepted]` Waiting is a background `chat wait`, not a hook.
+- **D-3** `[accepted]` Waiting is a background `chat-file wait`, not a hook.
   - Reason: a hook cannot start or wake a stopped session;
     a background command that exits on the agent's turn
     resumes a session that is still open.
@@ -60,8 +61,9 @@ Read before proposing a change to it; not needed to use it.
   - Lost: deleting `enabled` mid-session changes nothing
     until the session ends.
 - **D-5** `[accepted]` The skill is only input and output:
-  messages go out with `chat say`,
-  and the user's message, the last `## user` section, comes in with `chat read`.
+  messages go out with `chat-file say`,
+  and the user's message, the last `## user` section,
+  comes in with `chat-file read`.
   - Reason: the agent was told to stop after each message,
     to read back from its own previous turn,
     and to treat the first "Continue." of a session apart.
@@ -74,3 +76,11 @@ Read before proposing a change to it; not needed to use it.
     to and from the agent."
   - How long the agent works before asking is left to other instructions,
     such as the objectives-record skill's.
+- **D-6** `[accepted]` The command is `bin/chat-file`, with no `src/`.
+  - Reason: user, 2026-12-17: "Consider moving the command to `bin/chat-file`.
+    And also potentially use `src` as well."
+    Agreed ("Yes.") to the move without `src/`:
+    commands named after their skill in `bin/`, as the planner's `mailroom`;
+    one Bash script needs no launcher and modules.
+  - Revisit `src/` if the script grows into parts reviewed apart,
+    or is rewritten in Python; `bin/chat-file` then becomes the launcher.

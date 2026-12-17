@@ -4,7 +4,7 @@ __help() {
   cat <<HELP
 Usage: ${script_name} [--help]
 
-Test chat.sh in temporary directories, printing each failure
+Test bin/chat-file in temporary directories, printing each failure
 and a count; fail if any test fails.
 
   -h, --help              Show this help
@@ -30,7 +30,7 @@ parse_arguments() {
   done
 }
 
-# Run chat.sh with the arguments, in the current test's directory.
+# Run bin/chat-file with the arguments, in the current test's directory.
 chat() {
   bash "${chat_script}" "$@"
 }
@@ -217,7 +217,7 @@ run() {
 main() {
   declare script_name chat_script
   script_name="$(basename -- "${BASH_SOURCE[0]}")" || return
-  chat_script="$(dirname -- "${BASH_SOURCE[0]}")/../chat.sh" || return
+  chat_script="$(dirname -- "${BASH_SOURCE[0]}")/../bin/chat-file" || return
 
   declare -A kwargs=()
 
