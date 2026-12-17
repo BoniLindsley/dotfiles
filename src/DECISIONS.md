@@ -166,3 +166,21 @@ Records start on 2026-10-27; earlier reasons were not kept.
     An earlier wording, "which is not durable",
     could be read as mail not surviving until read;
     User, 2026-12-07: "Add", on the reworded line.
+- **D-12** `[accepted]` Skills keep their own state in `.meta/<skill-name>/`;
+  the chat-file skill is loaded where `.meta/chat-file/` exists.
+  - Change: "Project state" allows a skill's state in `.meta/<skill-name>/`,
+    naming chat files in `.meta/chat-file/` as an example;
+    the session-start bullet loading the instruction backlog
+    also loads the chat-file skill where `.meta/chat-file/` exists.
+  - Reason: the chat-file skill keeps a file per session
+    in `.meta/chat-file/`, which the list did not allow.
+    User, 2026-12-17: "Store in `.meta/<skill-name>/`
+    and chat through a file in there."
+    The user then agreed ("Agreed.") to a general rule
+    rather than naming `.meta/chat-file/` alone.
+    As for the instruction backlog in D-10,
+    its trigger is a directory to check before the first reply,
+    which only a standing instruction makes an agent do.
+  - Lost: the general rule lets any skill add state under `.meta/`
+    without a change here; existing state keeps its paths,
+    such as `.meta/objectives/` and `.meta/instruction-backlog.md`.
