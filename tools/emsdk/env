@@ -1,0 +1,7 @@
+# vcpkg's wasm32-emscripten triplet finds the toolchain through EMSDK.
+EMSDK=/opt/tools/emsdk/root
+EM_CONFIG=/opt/tools/emsdk/root/.emscripten
+# The root is read-only,
+# so the libraries Emscripten builds on first use go to a persisted home path.
+# Emscripten clears it when its version changes.
+EM_CACHE=~/.cache/emscripten

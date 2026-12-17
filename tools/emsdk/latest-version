@@ -1,0 +1,5 @@
+# Print the version of Emscripten that the Dockerfile would install,
+# emsdk's latest alias,
+# so that the launcher can skip building a version built already.
+set -eu
+curl -fsSL https://raw.githubusercontent.com/emscripten-core/emsdk/main/emscripten-releases-tags.json | jq -er .aliases.latest

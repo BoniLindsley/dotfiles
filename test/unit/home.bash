@@ -111,11 +111,11 @@ test_the_cache_and_what_the_launcher_mounts_cannot_persist() {
 test_the_tools_home_files_go_together() {
   reset_home
   project_directory="${repository}"
-  mounted_tools=(node uv vcpkg rclone claude-code)
+  mounted_tools=(node uv vcpkg emsdk rclone claude-code)
   capture select_persisted_paths
   assert_status 0
   assert_array persisted_paths .npm .cache/uv .local/share/uv .cache/vcpkg \
-    .config/rclone .claude
+    .cache/emscripten .config/rclone .claude
 }
 
 test_the_working_directory_must_not_overlap_a_persisted_path() {
