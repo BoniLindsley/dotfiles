@@ -37,6 +37,31 @@ test_reading_keeps_values_and_skips_comments() {
   assert_array project_mounts ../library /srv/data:rw
 }
 
+test_saved_ports_are_used_unless_given() {
+  reset_configuration
+  declare -ga ports=()
+  write_config 'publish = 8000 8080'
+  read_project_config
+  capture select_ports
+  assert_status 0
+  assert_array ports 8000 8080
+
+  ports=(9000)
+  kwargs[ports_given]=1
+  capture select_ports
+  assert_array ports 9000
+}
+
+test_an_invalid_saved_port_is_refused() {
+  reset_configuration
+  declare -ga ports=()
+  write_config 'publish = 8000 99999'
+  read_project_config
+  capture select_ports
+  assert_status 1
+  assert_contains "${errors}" "invalid port '99999'"
+}
+
 test_reading_an_empty_value_defines_the_key() {
   reset_configuration
   write_config 'tools ='
@@ -212,4 +237,14 @@ test_saving_nothing_without_a_given_profile() {
   capture save_project_options
   assert_status 0
   [[ ! -e "${project_config}" ]] || fail "expected no file: ${project_config}"
+}
+
+test_saving_keeps_given_ports() {
+  reset_configuration
+  write_config 'tools = uv' 'publish = 8000'
+  declare -ga ports=(8080 9000)
+  kwargs[ports_given]=1
+  capture save_project_options
+  assert_status 0
+  assert_file "${project_config}" $'tools = uv\npublish = 8080 9000'
 }

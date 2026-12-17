@@ -14,7 +14,7 @@ source -- "${launcher}" || return
 reset_commands() {
   set_launcher_paths
   declare -gA kwargs=()
-  declare -ga args=() tools=() packages=() mounts=()
+  declare -ga args=() tools=() packages=() mounts=() ports=()
   project_directory="${temporary_directory}/launcher"
   HOME="${temporary_directory}/home"
   calls="${temporary_directory}/calls"

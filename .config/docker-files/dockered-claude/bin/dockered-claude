@@ -5,7 +5,8 @@ __help() {
 Usage: ${script_name} [run] [--profile NAME]
                          [--tool NAME[:GENERATION] | --no-tools]...
                          [--package NAME | --no-packages]...
-                         [--mount PATH[:rw] | --no-mounts]... [--no-save]
+                         [--mount PATH[:rw] | --no-mounts]...
+                         [--publish PORT | --no-publish]... [--no-save]
                          [--] [claude arguments...]
        ${script_name} build [--no-cache]
        ${script_name} profile list
@@ -97,6 +98,11 @@ Options of run:
                           with :rw (repeatable; saved for the project)
   --no-mounts             Mount none of the given or saved paths (saved
                           for the project)
+  --publish PORT          Publish the container's PORT on the host's
+                          127.0.0.1:PORT, so only the host reaches it
+                          (repeatable; saved for the project); a server
+                          must listen on 0.0.0.0 in the container
+  --no-publish            Publish no ports (saved for the project)
   --no-save               Use these options for this run only
   --                      Pass remaining arguments directly to Claude Code
 
@@ -179,12 +185,12 @@ Project configuration:
   in the working directory and its parents below \$HOME, then in the main
   worktree of the git repository.
 
-  --profile, --tool, --no-tools, --package, --no-packages, --mount and
-  --no-mounts are saved to it, replacing the line for their key (all mount lines, for
-  mounts) and keeping all other lines; packages are saved only once their
-  image has been built. When there is no file
-  yet, it is created in the main worktree, or else in the working
-  directory. .meta/ is excluded from git through info/exclude unless it is
+  --profile, --tool, --no-tools, --package, --no-packages, --mount,
+  --no-mounts, --publish and --no-publish are saved to it, replacing the
+  line for their key (all mount lines, for mounts) and keeping all other
+  lines; packages are saved only once their image has been built. When
+  there is no file yet, it is created in the main worktree, or else in
+  the working directory. .meta/ is excluded from git through info/exclude unless it is
   ignored already. The directory is mounted read-only in the container,
   since the launcher reads it on the host. Tool builds (tool build)
   neither read nor save it.
@@ -198,6 +204,7 @@ Project configuration:
                           read-only, or writable with :rw (one line per
                           path; a relative PATH is relative to the
                           directory holding .meta/)
+  publish = PORT...       Ports to publish when no --publish is given
 
 Mounts:
   A mounted path appears at its resolved path in the container, and each
@@ -404,7 +411,7 @@ parse_arguments() {
   esac
 }
 
-# Parse the options of run into kwargs, tools, packages and mounts,
+# Parse the options of run into kwargs, tools, packages, mounts and ports,
 # and the arguments for Claude Code into args:
 # the first argument that is not an option of run, and all after it.
 parse_run_arguments() {
@@ -464,6 +471,20 @@ parse_run_arguments() {
     --no-mounts)
       mounts=()
       kwargs[mounts_given]=1
+      ;;
+    --publish)
+      if (($# == 0)); then
+        warn "${argument} requires a port"
+        return 1
+      fi
+      validate_port "$1" || return
+      ports+=("$1")
+      kwargs[ports_given]=1
+      shift
+      ;;
+    --no-publish)
+      ports=()
+      kwargs[ports_given]=1
       ;;
     --no-save) kwargs[no_save]=1 ;;
     # Options of earlier versions, which Claude Code would otherwise get.
@@ -793,6 +814,25 @@ select_packages() {
   for package in "${packages[@]}"; do
     validate_package_name "${package}" || return
   done
+}
+
+# Choose the ports to publish from --publish and --no-publish,
+# else from the project configuration.
+select_ports() {
+  [[ -z "${kwargs[ports_given]+defined}" ]] || return 0
+  read -r -a ports <<<"${project_options[publish]:-}"
+  declare port
+  for port in "${ports[@]}"; do
+    validate_port "${port}" || return
+  done
+}
+
+validate_port() {
+  declare port="$1"
+  if [[ ! "${port}" =~ ^[1-9][0-9]{0,4}$ ]] || ((port > 65535)); then
+    warn "invalid port '${port}'"
+    return 1
+  fi
 }
 
 # Package names are expanded unquoted in a RUN instruction,
@@ -1601,7 +1641,7 @@ read_project_config() {
     key="${BASH_REMATCH[1]}"
     value="${BASH_REMATCH[2]}"
     case "${key}" in
-    profile | tools | packages) ;;
+    profile | tools | packages | publish) ;;
     mount)
       if ! validate_mount_spec "${value}"; then
         warn "${project_config}:${number}: invalid mount"
@@ -1640,6 +1680,9 @@ save_project_options() {
   fi
   if [[ -n "${kwargs[packages_given]+defined}" ]]; then
     save_project_option packages "${packages[*]}" || return
+  fi
+  if [[ -n "${kwargs[ports_given]+defined}" ]]; then
+    save_project_option publish "${ports[*]}" || return
   fi
   if [[ -n "${kwargs[mounts_given]+defined}" ]]; then
     save_project_mounts || return
@@ -2746,6 +2789,12 @@ run_container() {
     )
   done
 
+  # Only on the host's loopback, so that other machines cannot reach it.
+  declare port
+  for port in "${ports[@]}"; do
+    docker_args+=(--publish "127.0.0.1:${port}:${port}")
+  done
+
   declare -a writable_paths=("${workdir}")
   for path in "${mount_paths[@]}"; do
     if [[ "${mount_modes[${path}]}" == rw ]]; then
@@ -3135,8 +3184,8 @@ build_images() {
 }
 
 # Do the command in kwargs[command]:
-# run Claude Code with args, as the options in kwargs, tools, packages
-# and mounts say; rebuild the images; list or build profiles or tools;
+# run Claude Code with args, as the options in kwargs, tools, packages,
+# mounts and ports say; rebuild the images; list or build profiles or tools;
 # clean the targets in args; or migrate Claude Code's state.
 run() {
   declare image workdir state_dir state_home claude_state
@@ -3220,6 +3269,7 @@ run() {
   select_tools || return
   select_mounted_tools
   select_packages || return
+  select_ports || return
   select_persisted_paths || return
   check_working_directory || return
   trace_working_directory || return
@@ -3253,7 +3303,7 @@ main() {
 
   declare -A kwargs=()
   declare -a args=() tools=() packages=()
-  declare -a mounts=()
+  declare -a mounts=() ports=()
 
   parse_arguments "$@" || return
   if [[ -n "${kwargs[help]+defined}" ]]; then

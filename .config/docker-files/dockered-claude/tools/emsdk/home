@@ -1,0 +1,3 @@
+# Home paths that persist under tools/emsdk of the state directory:
+# the cache of libraries Emscripten builds on first use.
+.cache/emscripten/
