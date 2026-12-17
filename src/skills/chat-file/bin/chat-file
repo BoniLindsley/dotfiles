@@ -29,6 +29,9 @@ Commands:
   over FILE               End the agent's turn with "## User",
                           handing the turn to the user.
                           Refused unless it is the agent's turn.
+                          Fails if the turn is not the user's after it.
+                          Both say and over are refused where FILE ends
+                          inside an open fenced code block.
   read FILE               Print the user's message: the last "## User" section,
                           without blank lines around it.
                           Refused unless it is the agent's turn.
@@ -203,6 +206,21 @@ whose_turn() {
   fi
 }
 
+# Fail where file ends inside an open fenced code block,
+# which would hide what is appended, such as a heading.
+# The user may leave one open after handing the turn back.
+require_closed_fences() {
+  declare file="$1"
+  declare -i status=0
+  level_2_headings <"${file}" >/dev/null || status=$?
+  if ((status == 3)); then
+    warn "'${file}' ends inside an open fenced code block," \
+      "which would hide what is appended; the user must close it"
+    return 1
+  fi
+  return "${status}"
+}
+
 require_file() {
   declare file="$1"
   if ! [[ -f "${file}" ]]; then
@@ -276,6 +294,7 @@ say() {
     return 1
     ;;
   esac
+  require_closed_fences "${file}" || return
   message="$(cat)" || return
   if [[ -z "${message//[[:space:]]/}" ]]; then
     warn "no message on standard input"
@@ -313,12 +332,20 @@ over() {
     warn "not the agent's turn in '${file}': ${turn}"
     return 1
   fi
+  require_closed_fences "${file}" || return
   last_byte="$(tail -c 1 -- "${file}")" || return
   if [[ -n "${last_byte}" ]]; then
     text+=$'\n'
   fi
   text+=$'\n## User\n'
   printf '%s' "${text}" >>"${file}" || return
+  # The user's editor may have saved since the check.
+  turn="$(whose_turn "${file}")" || return
+  if [[ "${turn}" != user ]]; then
+    warn "'## User' was appended to '${file}'," \
+      "but the turn is ${turn}, not the user's"
+    return 1
+  fi
 }
 
 # Print the user's message in the chat file in args:

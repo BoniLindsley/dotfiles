@@ -211,6 +211,16 @@ test_say_refuses_unclosed_fence() {
   expect "unchanged" 0 "$(wc -c <"${file}")"
 }
 
+test_say_and_over_refuse_file_ending_in_open_fence() {
+  declare file="${work}/chat.md" before
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf '## User\nReply\n\n## Agent\n\n```\nleft open\n' >"${file}"
+  before="$(cat -- "${file}")"
+  expect_failure "say" chat say "${file}" <<<"Hi."
+  expect_failure "over" chat over "${file}"
+  expect "unchanged" "${before}" "$(cat -- "${file}")"
+}
+
 test_fences_close_as_in_commonmark() {
   declare file="${work}/chat.md"
   # shellcheck disable=SC2016 # literal backticks of a fence

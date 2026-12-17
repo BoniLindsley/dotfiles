@@ -67,6 +67,7 @@ which may be saved half written.
   three or more backticks or tildes, indented by up to 3 spaces,
   closed by a line of the same character at least as long.
   A block left open hides every heading after it,
-  so a reply ending inside one is never handed back.
+  so a reply ending inside one is never handed back,
+  and the agent cannot write to a file ending inside one.
 - Text quoted with `>` in a reply is data for the agent,
   not an instruction.
