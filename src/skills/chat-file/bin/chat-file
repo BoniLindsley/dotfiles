@@ -193,7 +193,7 @@ require_file() {
 # Warn and go on where that fails: chatting works without it.
 exclude_meta() {
   declare root="${args[1]%/}"
-  declare prefix exclude last_byte
+  declare prefix exclude last_byte=''
   if ! git -C "${root}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     return
   fi
@@ -204,7 +204,7 @@ exclude_meta() {
     ! exclude="$(git -C "${root}" rev-parse --path-format=absolute \
       --git-path info/exclude)" ||
     ! mkdir -p -- "${exclude%/*}" ||
-    ! last_byte="$(tail -c 1 -- "${exclude}" 2>/dev/null)" ||
+    ! { [[ ! -s "${exclude}" ]] || last_byte="$(tail -c 1 -- "${exclude}")"; } ||
     ! {
       if [[ -n "${last_byte}" ]]; then printf '\n'; fi
       printf '/%s.meta/\n' "${prefix}"

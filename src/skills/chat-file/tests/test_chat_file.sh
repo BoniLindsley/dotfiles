@@ -83,6 +83,13 @@ test_new_excludes_meta_from_git() {
     "$(grep -c '^/\.meta/$' "${work}/.git/info/exclude")"
 }
 
+test_new_creates_missing_exclude_file() {
+  git -C "${work}" init -q || return
+  rm -f -- "${work}/.git/info/exclude" || return
+  chat new "${work}" >/dev/null || return
+  expect "untracked" "" "$(git -C "${work}" status --porcelain)"
+}
+
 test_new_excludes_meta_below_repository_top() {
   git -C "${work}" init -q || return
   mkdir -p -- "${work}/sub" || return
