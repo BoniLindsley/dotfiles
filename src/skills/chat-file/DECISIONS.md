@@ -64,8 +64,9 @@ Read before proposing a change to it; not needed to use it.
     there is no `on` command.
     User, on `chat-file on`: "Consider enabling on `new`.
     No need for a separate `on` step."
-    Lost: chatting once in a project turns it on for later sessions
-    until the user deletes `enabled`.
+    Chatting once in a project turns it on for later sessions
+    until the user deletes `enabled`, as intended;
+    user: "Turning it on for later session is expected."
 - **D-5** `[accepted]` The skill is only input and output:
   messages go out with `chat-file say`,
   and the user's message, the last `## user` section,
