@@ -45,3 +45,17 @@ Read before proposing a change to it; not needed to use it.
     resumes a session that is still open.
     User, 2026-12-17, agreed to it in the first version.
     Nothing depends on it: "Continue." always works.
+- **D-4** `[accepted]` `.meta/chat-file/enabled` turns chatting on
+  for a project's sessions; using the skill otherwise creates it.
+  - Reason: user, 2026-12-17: "Determine whether to chat through the skill
+    whether the file `.meta/chat-file/active` exists
+    (may be a different name), so that history can still be kept
+    when temporarily disabling."
+    Then: "No need to handle disabling mid-session.
+    When the skill is used directly, enable it automatically.
+    Once enabled, keep using the chat file until the end of the session."
+  - `enabled`, not `active`, which reads as the current session's chat file.
+  - Before: the directory `.meta/chat-file/` turned it on,
+    so turning it off meant moving or deleting the history.
+  - Lost: deleting `enabled` mid-session changes nothing
+    until the session ends.

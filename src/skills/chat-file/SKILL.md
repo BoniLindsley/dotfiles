@@ -1,14 +1,11 @@
 ---
 name: chat-file
 description: >
-  Talk with the user through a Markdown file per session
-  in the project's `.meta/chat-file/`:
-  the agent writes its questions and reports there,
-  and the user replies in the same file,
-  handing the turn back by ending it with `## agent`.
+  Chat with the user through a file in `.meta/chat-file/`
+  instead of the terminal.
   Use at the start of a session and after compaction
-  when `.meta/chat-file/` exists in the project root,
-  whenever the user says "Continue." in such a project,
+  where `.meta/chat-file/enabled` exists in the project root,
+  when the user says "Continue." while chatting so,
   and when the user asks to chat through a file.
 metadata:
   version: 1.0.0
@@ -25,12 +22,20 @@ Each session has its own file, kept as history until the user deletes it.
 
 ## The file
 
-- Chatting is on while `.meta/chat-file/` exists in the project root.
-  When the user asks to chat through a file, `chat new` creates it.
+- Sessions chat through a file
+  where `.meta/chat-file/enabled` exists in the project root.
+  When the skill is used for another reason,
+  such as the user invoking it or asking to chat through a file,
+  run `chat on <project root>`, given as an absolute path,
+  which creates `enabled`, so that later sessions chat too.
+  The user turns chatting off for later sessions by deleting it;
+  the chat files stay.
+- Once a session chats through a file,
+  it keeps doing so until it ends,
+  whether or not `enabled` is deleted meanwhile.
 - Each session writes to its own file,
   `.meta/chat-file/<UTC time>.md`, such as `2026-12-17T103000Z.md`.
-  Create it with `chat new <project root>`,
-  given as an absolute path,
+  Create it with `chat new <project root>`
   the first time the session writes to the user;
   it prints the file's path.
   Never write to another session's file.
@@ -50,7 +55,7 @@ Each session has its own file, kept as history until the user deletes it.
 
 ## Writing to the user
 
-While chatting is on:
+While the session chats through a file:
 
 - Questions, briefings and the report at the end of a turn
   go to the file with `chat say`.

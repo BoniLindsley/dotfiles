@@ -10,10 +10,12 @@ whose last level-2 heading says whose turn it is:
 Fenced code blocks are skipped when looking for it.
 
 Commands:
+  on PROJECT_ROOT         Turn chatting through a file on for the project's
+                          sessions: create PROJECT_ROOT/.meta/chat-file/enabled.
+                          Removing that file turns it off; chat files stay.
   new PROJECT_ROOT        Create PROJECT_ROOT/.meta/chat-file/ if missing
                           and a new empty chat file in it, named by the UTC
                           time, such as 2026-12-17T103000Z.md; print its path.
-                          PROJECT_ROOT is an absolute path.
   say FILE                Append standard input to FILE as the agent's turn,
                           then "## user". Refused unless it is the agent's turn
                           or FILE has no turn yet, and where the text has
@@ -23,6 +25,8 @@ Commands:
                           (the last level-2 heading names neither).
   wait FILE               Wait until it is the agent's turn.
                           Fails if FILE goes away.
+
+PROJECT_ROOT is an absolute path.
 
   -h, --help              Show this help
 
@@ -61,7 +65,7 @@ parse_arguments() {
     return 1
   fi
   case "${args[0]}" in
-  new) validate_root "${args[1]}" || return ;;
+  on | new) validate_root "${args[1]}" || return ;;
   say | turn | wait) ;;
   *)
     warn "unknown command '${args[0]}'"
@@ -125,6 +129,14 @@ require_file() {
     warn "no chat file '${file}'"
     return 1
   fi
+}
+
+# Create the chat directory of the project root in args
+# and the file in it that turns chatting on for the project's sessions.
+enable_chat() {
+  declare directory="${args[1]%/}/.meta/chat-file"
+  mkdir -p -- "${directory}" || return
+  : >>"${directory}/enabled" || return
 }
 
 # Create the chat directory of the project root in args
@@ -204,6 +216,7 @@ wait_for_turn() {
 # Reads CHAT_FILE_INTERVAL for wait.
 run() {
   case "${args[0]}" in
+  on) enable_chat || return ;;
   new) new_chat || return ;;
   say) say || return ;;
   turn)
