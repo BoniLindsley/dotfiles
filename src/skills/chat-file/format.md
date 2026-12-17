@@ -24,27 +24,31 @@ Its last level-2 heading, outside fenced code blocks,
 says whose turn it is:
 
 ```markdown
-## agent
+## Agent
 
 Progress, then a question?
 
-## user
+## User
 
 A reply,
 which may be saved half written.
 
-## agent
+## Agent
 ```
 
-- `## agent`: the agent writes.
+- `## Agent`: the agent writes.
   It may add several messages before handing over.
-- `## user`: the user writes.
+- `## User`: the user writes.
   The reply goes to the agent only once the user
-  ends the file with `## agent`,
+  ends the file with `## Agent`,
   so saving midway changes nothing.
-- The user's message is the text between the last `## user`
-  and the `## agent` after it.
+- The user's message is the text between the last `## User`
+  and the `## Agent` after it.
   An empty message tells the agent to carry on.
+- Each heading is exactly `## Agent` or `## User`
+  at the start of its line, with nothing after it but spaces:
+  `## agent` or `## Agent ##` names nobody's turn,
+  and ` ## Agent`, indented, is not read as a heading.
 - No other level-2 headings are used:
   any other one as the last heading leaves it nobody's turn.
   Inside a message, use `###` and lower,

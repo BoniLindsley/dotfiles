@@ -6,7 +6,7 @@ Usage: ${script_name} [--help] COMMAND OPERAND
 
 Chat with the user through a Markdown file,
 whose last level-2 heading says whose turn it is:
-"## agent" or "## user".
+"## Agent" or "## User".
 Fenced code blocks are skipped when looking for it.
 format.md beside bin/ describes the file in full.
 
@@ -20,16 +20,16 @@ Commands:
                           In a git repository, add .meta/ to its info/exclude
                           unless .meta/ is ignored already.
   say FILE                Append standard input to FILE in the agent's turn,
-                          starting one with "## agent" where FILE has no turn
+                          starting one with "## Agent" where FILE has no turn
                           yet; it may be run again to add to the same turn.
                           Refused unless it is the agent's turn
                           or FILE has no turn yet, and where the text has
                           a level-2 heading outside a fenced code block
                           or leaves a fenced code block open.
-  over FILE               End the agent's turn with "## user",
+  over FILE               End the agent's turn with "## User",
                           handing the turn to the user.
                           Refused unless it is the agent's turn.
-  read FILE               Print the user's message: the last "## user" section,
+  read FILE               Print the user's message: the last "## User" section,
                           without blank lines around it.
                           Refused unless it is the agent's turn.
   turn FILE               Print whose turn it is: agent, user,
@@ -170,9 +170,9 @@ whose_turn() {
   last="${last#*$'\t'}"
   if [[ -z "${last}" ]]; then
     printf 'none\n'
-  elif [[ "${last}" =~ ^'## agent'[[:space:]]*$ ]]; then
+  elif [[ "${last}" =~ ^'## Agent'[[:space:]]*$ ]]; then
     printf 'agent\n'
-  elif [[ "${last}" =~ ^'## user'[[:space:]]*$ ]]; then
+  elif [[ "${last}" =~ ^'## User'[[:space:]]*$ ]]; then
     printf 'user\n'
   else
     printf 'other\n'
@@ -273,7 +273,7 @@ say() {
     if [[ -s "${file}" ]]; then
       text+=$'\n'
     fi
-    text+=$'## agent\n'
+    text+=$'## Agent\n'
   fi
   text+=$'\n'"${message}"$'\n'
   printf '%s' "${text}" >>"${file}" || return
@@ -293,15 +293,15 @@ over() {
   if [[ -n "${last_byte}" ]]; then
     text+=$'\n'
   fi
-  text+=$'\n## user\n'
+  text+=$'\n## User\n'
   printf '%s' "${text}" >>"${file}" || return
 }
 
 # Print the user's message in the chat file in args:
-# the lines between the last "## user" heading and the last "## agent",
+# the lines between the last "## User" heading and the last "## Agent",
 # outside fenced code blocks, without blank lines at either end
 # or the carriage returns of Windows line endings.
-# Print nothing where there is no "## user" section.
+# Print nothing where there is no "## User" section.
 read_message() {
   declare file="${args[1]}"
   declare turn headings number heading
@@ -314,9 +314,9 @@ read_message() {
   fi
   file_headings "${file}" || return
   while IFS=$'\t' read -r number heading; do
-    if [[ "${heading}" =~ ^'## user'[[:space:]]*$ ]]; then
+    if [[ "${heading}" =~ ^'## User'[[:space:]]*$ ]]; then
       user="${number}"
-    elif [[ "${heading}" =~ ^'## agent'[[:space:]]*$ ]]; then
+    elif [[ "${heading}" =~ ^'## Agent'[[:space:]]*$ ]]; then
       agent="${number}"
     fi
   done <<<"${headings}"
@@ -357,7 +357,7 @@ wait_for_turn() {
     fi
     if [[ "${turn}" == other ]]; then
       warn "the last level-2 heading in '${file}'" \
-        "is neither '## agent' nor '## user'"
+        "is neither '## Agent' nor '## User'"
       return 1
     fi
     sleep "${CHAT_FILE_INTERVAL:-2}" || return

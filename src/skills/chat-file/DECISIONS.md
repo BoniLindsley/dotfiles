@@ -142,3 +142,8 @@ The chat file's format is in [format.md](format.md).
     It also ends the last way a reply could be read twice:
     "continue" starting a `wait` while the agent still had the turn.
   - Supersedes the "continue" part of D-10.
+- **D-12** `[accepted]` Turn headings are exactly `## Agent` and `## User`.
+  - Reason: user, 2026-12-17, on a review finding that CommonMark
+    also reads ` ## agent`, `##<tab>agent` and `## agent ##` as headings:
+    "Use exact form. Change to use capital `User` and `Agent`."
+  - Before: `## agent` and `## user`, which earlier entries quote.

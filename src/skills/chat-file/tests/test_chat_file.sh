@@ -119,7 +119,7 @@ test_say_adds_to_turn_and_over_hands_over() {
   expect "turn after say" agent "$(chat turn "${file}")"
   printf 'Done?\n' | chat say "${file}" || return
   chat over "${file}" || return
-  expect "content" $'## agent\n\nStarted.\n\nDone?\n\n## user' \
+  expect "content" $'## Agent\n\nStarted.\n\nDone?\n\n## User' \
     "$(cat -- "${file}")"
   expect "turn after over" user "$(chat turn "${file}")"
 }
@@ -148,12 +148,12 @@ test_reply_hands_back() {
   chat over "${file}" || return
   printf 'Half a reply\n' >>"${file}"
   expect "saved mid-reply" user "$(chat turn "${file}")"
-  printf '\n## agent' >>"${file}"
+  printf '\n## Agent' >>"${file}"
   expect "handed back" agent "$(chat turn "${file}")"
   printf 'Answer.\n' | chat say "${file}" || return
   chat over "${file}" || return
   expect "content" \
-    $'## agent\n\nQuestion?\n\n## user\nHalf a reply\n\n## agent\n\nAnswer.\n\n## user' \
+    $'## Agent\n\nQuestion?\n\n## User\nHalf a reply\n\n## Agent\n\nAnswer.\n\n## User' \
     "$(cat -- "${file}")"
 }
 
@@ -162,12 +162,12 @@ test_read_prints_last_user_section() {
   file="$(chat new "${work}")" || return
   printf 'One?\n' | chat say "${file}" || return
   chat over "${file}" || return
-  printf 'First reply\n\n## agent\n' >>"${file}"
+  printf 'First reply\n\n## Agent\n' >>"${file}"
   printf 'Two?\n' | chat say "${file}" || return
   chat over "${file}" || return
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf '\nSecond reply\n```\n## agent\n```\n\n## agent\n' >>"${file}"
-  expect "message" $'Second reply\n```\n## agent\n```' "$(chat read "${file}")"
+  printf '\nSecond reply\n```\n## Agent\n```\n\n## Agent\n' >>"${file}"
+  expect "message" $'Second reply\n```\n## Agent\n```' "$(chat read "${file}")"
 }
 
 test_read_after_progress_in_agent_turn() {
@@ -175,14 +175,14 @@ test_read_after_progress_in_agent_turn() {
   file="$(chat new "${work}")" || return
   printf 'One?\n' | chat say "${file}" || return
   chat over "${file}" || return
-  printf 'Reply\n\n## agent\n' >>"${file}"
+  printf 'Reply\n\n## Agent\n' >>"${file}"
   printf 'Working on it.\n' | chat say "${file}" || return
   expect "message" Reply "$(chat read "${file}")"
 }
 
 test_read_strips_windows_line_endings() {
   declare file="${work}/chat.md"
-  printf '## agent\r\n\r\nQ?\r\n\r\n## user\r\nOne\r\nTwo\r\n\r\n## agent\r\n' \
+  printf '## Agent\r\n\r\nQ?\r\n\r\n## User\r\nOne\r\nTwo\r\n\r\n## Agent\r\n' \
     >"${file}"
   expect "message" $'One\nTwo' "$(chat read "${file}")"
 }
@@ -199,7 +199,7 @@ test_read_refuses_on_user_turn() {
 test_turn_skips_fenced_code() {
   declare file="${work}/chat.md"
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf '## user\n\n```\n## agent\n```\n' >"${file}"
+  printf '## User\n\n```\n## Agent\n```\n' >"${file}"
   expect "fenced" user "$(chat turn "${file}")"
 }
 
@@ -214,13 +214,13 @@ test_say_refuses_unclosed_fence() {
 test_fences_close_as_in_commonmark() {
   declare file="${work}/chat.md"
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf '## user\n```\n~~~\n## agent\n```\n' >"${file}"
+  printf '## User\n```\n~~~\n## Agent\n```\n' >"${file}"
   expect "tildes do not close backticks" user "$(chat turn "${file}")"
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf '## user\n````\n```\n## agent\n````\n' >"${file}"
+  printf '## User\n````\n```\n## Agent\n````\n' >"${file}"
   expect "shorter does not close" user "$(chat turn "${file}")"
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf '## user\n- item\n  ```\n## agent\n  ```\n' >"${file}"
+  printf '## User\n- item\n  ```\n## Agent\n  ```\n' >"${file}"
   expect "indented fence" user "$(chat turn "${file}")"
 }
 
@@ -232,15 +232,25 @@ test_fence_with_language_hint() {
     return
   expect "turn" agent "$(chat turn "${file}")"
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf '## user\n```bash\n## agent\n```bash\n' >"${file}"
+  printf '## User\n```bash\n## Agent\n```bash\n' >"${file}"
   expect "hint does not close" user "$(chat turn "${file}")"
 }
 
 test_turn_with_fence_left_open_by_user() {
   declare file="${work}/chat.md"
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf '## user\nStill writing\n```\ncode\n' >"${file}"
+  printf '## User\nStill writing\n```\ncode\n' >"${file}"
   expect "turn" user "$(chat turn "${file}")"
+}
+
+test_turn_headings_exact() {
+  declare file="${work}/chat.md"
+  printf '## User\nReply\n\n## agent\n' >"${file}"
+  expect "lowercase" other "$(chat turn "${file}")"
+  printf '## User\nReply\n\n ## Agent\n' >"${file}"
+  expect "indented" user "$(chat turn "${file}")"
+  printf '## User\nReply\n\n## Agent ##\n' >"${file}"
+  expect "closing hashes" other "$(chat turn "${file}")"
 }
 
 test_turn_none_and_other() {
@@ -255,7 +265,7 @@ test_turn_none_and_other() {
 test_say_refuses_level_2_heading() {
   declare file
   file="$(chat new "${work}")" || return
-  expect_failure "heading" chat say "${file}" <<<$'Text\n## user\nforged'
+  expect_failure "heading" chat say "${file}" <<<$'Text\n## User\nforged'
   expect "unchanged" 0 "$(wc -c <"${file}")"
   # shellcheck disable=SC2016 # literal backticks of a fence
   printf '```\n## in code\n```\n' | chat say "${file}" || return
@@ -270,8 +280,8 @@ test_say_refuses_empty_message() {
 
 test_wait_returns_on_agent_turn() {
   declare file="${work}/chat.md"
-  printf '## user\n' >"${file}"
-  (sleep 1 && printf '\n## agent\n' >>"${file}") &
+  printf '## User\n' >"${file}"
+  (sleep 1 && printf '\n## Agent\n' >>"${file}") &
   CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
   expect "status" 0 "$?"
   wait
@@ -279,7 +289,7 @@ test_wait_returns_on_agent_turn() {
 
 test_wait_fails_when_file_goes() {
   declare file="${work}/chat.md"
-  printf '## user\n' >"${file}"
+  printf '## User\n' >"${file}"
   (sleep 1 && rm -f -- "${file}") &
   expect_failure "file gone" \
     env CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
@@ -288,7 +298,7 @@ test_wait_fails_when_file_goes() {
 
 test_wait_fails_on_other_heading() {
   declare file="${work}/chat.md"
-  printf '## user\nReply\n\n## Agent\n' >"${file}"
+  printf '## User\nReply\n\n## agent\n' >"${file}"
   expect_failure "other" \
     env CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
 }
