@@ -242,6 +242,21 @@ test_wait_fails_when_file_goes() {
   wait
 }
 
+test_wait_fails_on_other_heading() {
+  declare file="${work}/chat.md"
+  printf '## user\nReply\n\n## Agent\n' >"${file}"
+  expect_failure "other" \
+    env CHAT_FILE_INTERVAL=1 timeout 10 bash "${chat_script}" wait "${file}"
+}
+
+test_interval_checked_only_for_wait() {
+  declare file
+  file="$(CHAT_FILE_INTERVAL=0 chat new "${work}")" || return
+  printf 'Hi.\n' | CHAT_FILE_INTERVAL=0 chat say "${file}" || return
+  expect_failure "wait" env CHAT_FILE_INTERVAL=0 bash "${chat_script}" \
+    wait "${file}"
+}
+
 test_missing_file() {
   expect_failure "turn" chat turn "${work}/missing.md"
 }

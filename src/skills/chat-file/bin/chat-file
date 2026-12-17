@@ -34,7 +34,8 @@ Commands:
                           none (no level-2 heading yet) or other
                           (the last level-2 heading names neither).
   wait FILE               Wait until it is the agent's turn.
-                          Fails if FILE goes away.
+                          Fails if FILE goes away, or if its last level-2
+                          heading names neither turn.
 
 PROJECT_ROOT is an absolute path.
 
@@ -76,13 +77,13 @@ parse_arguments() {
   fi
   case "${args[0]}" in
   new) validate_root "${args[1]}" || return ;;
-  say | over | read | turn | wait) ;;
+  say | over | read | turn) ;;
+  wait) validate_interval "${CHAT_FILE_INTERVAL:-2}" || return ;;
   *)
     warn "unknown command '${args[0]}'"
     return 1
     ;;
   esac
-  validate_interval "${CHAT_FILE_INTERVAL:-2}" || return
 }
 
 # Refuse a root that is relative or not a directory,
@@ -303,6 +304,10 @@ read_message() {
 }
 
 # Wait until it is the agent's turn in the chat file in args.
+# A turn is taken as handed back only when a second check a second later
+# agrees, so that a save caught halfway does not end the wait.
+# Fail where the last level-2 heading names neither turn,
+# such as a misspelled "## Agent", which would otherwise wait forever.
 wait_for_turn() {
   declare file="${args[1]}"
   declare turn
@@ -310,7 +315,17 @@ wait_for_turn() {
     require_file "${file}" || return
     turn="$(whose_turn "${file}")" || return
     if [[ "${turn}" == agent ]]; then
-      return
+      sleep 1 || return
+      require_file "${file}" || return
+      turn="$(whose_turn "${file}")" || return
+      if [[ "${turn}" == agent ]]; then
+        return
+      fi
+    fi
+    if [[ "${turn}" == other ]]; then
+      warn "the last level-2 heading in '${file}'" \
+        "is neither '## agent' nor '## user'"
+      return 1
     fi
     sleep "${CHAT_FILE_INTERVAL:-2}" || return
   done
