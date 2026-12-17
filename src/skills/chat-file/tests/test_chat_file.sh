@@ -74,6 +74,24 @@ test_new_creates_directory_and_empty_file() {
   expect "size" 0 "$(wc -c <"${file}")"
 }
 
+test_new_excludes_meta_from_git() {
+  git -C "${work}" init -q || return
+  chat new "${work}" >/dev/null || return
+  expect "untracked" "" "$(git -C "${work}" status --porcelain)"
+  chat new "${work}" >/dev/null || return
+  expect "excluded once" 1 \
+    "$(grep -c '^/\.meta/$' "${work}/.git/info/exclude")"
+}
+
+test_new_excludes_meta_below_repository_top() {
+  git -C "${work}" init -q || return
+  mkdir -p -- "${work}/sub" || return
+  chat new "${work}/sub" >/dev/null || return
+  expect "untracked" "" "$(git -C "${work}" status --porcelain)"
+  expect "pattern" yes \
+    "$(grep -qx '/sub/\.meta/' "${work}/.git/info/exclude" && printf yes)"
+}
+
 test_new_never_reuses_a_name() {
   declare first second
   first="$(chat new "${work}")" || return

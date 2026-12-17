@@ -17,6 +17,8 @@ Commands:
                           Also create .meta/chat-file/enabled, which turns
                           chatting through a file on for later sessions;
                           removing it turns it off, keeping the chat files.
+                          In a git repository, add .meta/ to its info/exclude
+                          unless .meta/ is ignored already.
   say FILE                Append standard input to FILE in the agent's turn,
                           starting one with "## agent" where FILE has no turn
                           yet; it may be run again to add to the same turn.
@@ -185,6 +187,32 @@ require_file() {
   fi
 }
 
+# Exclude .meta/ of the project root in args from git through info/exclude,
+# where the project is in a git repository and .meta/ is not ignored yet,
+# so that chat files are never committed by mistake.
+# Warn and go on where that fails: chatting works without it.
+exclude_meta() {
+  declare root="${args[1]%/}"
+  declare prefix exclude last_byte
+  if ! git -C "${root}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    return
+  fi
+  if git -C "${root}" check-ignore -q -- .meta/chat-file/enabled; then
+    return
+  fi
+  if ! prefix="$(git -C "${root}" rev-parse --show-prefix)" ||
+    ! exclude="$(git -C "${root}" rev-parse --path-format=absolute \
+      --git-path info/exclude)" ||
+    ! mkdir -p -- "${exclude%/*}" ||
+    ! last_byte="$(tail -c 1 -- "${exclude}" 2>/dev/null)" ||
+    ! {
+      if [[ -n "${last_byte}" ]]; then printf '\n'; fi
+      printf '/%s.meta/\n' "${prefix}"
+    } >>"${exclude}"; then
+    warn "could not exclude .meta/ from git; chat files may show as untracked"
+  fi
+}
+
 # Create the chat directory of the project root in args,
 # the file in it that turns chatting on for the project's sessions,
 # and a new chat file; print the chat file's path.
@@ -195,6 +223,7 @@ new_chat() {
   declare file
   mkdir -p -- "${directory}" || return
   : >>"${directory}/enabled" || return
+  exclude_meta
   for _ in 1 2 3; do
     file="${directory}/$(date -u +%Y-%m-%dT%H%M%SZ).md" || return
     if (set -C && : >"${file}") 2>/dev/null; then
