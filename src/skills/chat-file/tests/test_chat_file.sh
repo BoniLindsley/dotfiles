@@ -217,6 +217,18 @@ test_fences_close_as_in_commonmark() {
   expect "indented fence" user "$(chat turn "${file}")"
 }
 
+test_fence_with_language_hint() {
+  declare file
+  file="$(chat new "${work}")" || return
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf 'Run:\n```bash\n## not a heading\n```\n' | chat say "${file}" ||
+    return
+  expect "turn" agent "$(chat turn "${file}")"
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf '## user\n```bash\n## agent\n```bash\n' >"${file}"
+  expect "hint does not close" user "$(chat turn "${file}")"
+}
+
 test_turn_with_fence_left_open_by_user() {
   declare file="${work}/chat.md"
   # shellcheck disable=SC2016 # literal backticks of a fence
