@@ -464,13 +464,20 @@ require_file_to_stay() {
 # such as a misspelled "## agent" or text after "## Agent",
 # which would otherwise leave the user waiting with no sign why.
 # Fail only where the file goes.
+# The file is read again only where its modification time or size changed,
+# so that polling costs little while the user is away;
+# a file watcher would need a tool that is not always installed.
 wait_for_turn() {
   declare file="${args[1]}"
-  declare state previous='' logged=''
+  declare state='' previous='' logged='' signature seen=''
   while :; do
     require_file_to_stay "${file}" || return
-    # Failing to read is taken as a file being replaced; checked again.
-    state="$(hand_back_state "${file}" 2>/dev/null)" || state=unreadable
+    signature="$(stat -c '%y %s' -- "${file}" 2>/dev/null)" || signature=''
+    if [[ -z "${signature}" || "${signature}" != "${seen}" ]]; then
+      seen="${signature}"
+      # Failing to read is taken as a file being replaced; checked again.
+      state="$(hand_back_state "${file}" 2>/dev/null)" || state=unreadable
+    fi
     if [[ "${state}" == handed_back ]]; then
       sleep 1 || return
       require_file_to_stay "${file}" || return
@@ -478,6 +485,7 @@ wait_for_turn() {
       if [[ "${state}" == handed_back ]]; then
         return
       fi
+      seen=''
     fi
     if [[ "${state}" != "${previous}" ]]; then
       logged=''
