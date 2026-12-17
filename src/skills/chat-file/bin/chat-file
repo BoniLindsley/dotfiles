@@ -16,10 +16,15 @@ Commands:
                           Also create .meta/chat-file/enabled, which turns
                           chatting through a file on for later sessions;
                           removing it turns it off, keeping the chat files.
-  say FILE                Append standard input to FILE as the agent's turn,
-                          then "## user". Refused unless it is the agent's turn
+  say FILE                Append standard input to FILE in the agent's turn,
+                          starting one with "## agent" where FILE has no turn
+                          yet; it may be run again to add to the same turn.
+                          Refused unless it is the agent's turn
                           or FILE has no turn yet, and where the text has
                           a level-2 heading outside a fenced code block.
+  over FILE               End the agent's turn with "## user",
+                          handing the turn to the user.
+                          Refused unless it is the agent's turn.
   read FILE               Print the user's message: the last "## user" section,
                           without blank lines around it.
                           Refused unless it is the agent's turn.
@@ -69,7 +74,7 @@ parse_arguments() {
   fi
   case "${args[0]}" in
   new) validate_root "${args[1]}" || return ;;
-  say | read | turn | wait) ;;
+  say | over | read | turn | wait) ;;
   *)
     warn "unknown command '${args[0]}'"
     return 1
@@ -156,8 +161,8 @@ new_chat() {
   return 1
 }
 
-# Append standard input to the chat file in args as the agent's turn,
-# then hand the turn to the user.
+# Append standard input to the chat file in args in the agent's turn,
+# starting the turn where the file has none.
 # The file is appended to, never replaced,
 # so that nothing the user wrote is lost and an open editor keeps the file.
 say() {
@@ -191,7 +196,25 @@ say() {
     fi
     text+=$'## agent\n'
   fi
-  text+=$'\n'"${message}"$'\n\n## user\n'
+  text+=$'\n'"${message}"$'\n'
+  printf '%s' "${text}" >>"${file}" || return
+}
+
+# End the agent's turn in the chat file in args, handing it to the user.
+over() {
+  declare file="${args[1]}"
+  declare turn last_byte text=''
+  require_file "${file}" || return
+  turn="$(whose_turn "${file}")" || return
+  if [[ "${turn}" != agent ]]; then
+    warn "not the agent's turn in '${file}': ${turn}"
+    return 1
+  fi
+  last_byte="$(tail -c 1 -- "${file}")" || return
+  if [[ -n "${last_byte}" ]]; then
+    text+=$'\n'
+  fi
+  text+=$'\n## user\n'
   printf '%s' "${text}" >>"${file}" || return
 }
 
@@ -243,6 +266,7 @@ run() {
   case "${args[0]}" in
   new) new_chat || return ;;
   say) say || return ;;
+  over) over || return ;;
   read) read_message || return ;;
   turn)
     require_file "${args[1]}" || return

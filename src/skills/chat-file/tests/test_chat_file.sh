@@ -87,18 +87,32 @@ test_new_refuses_relative_root() {
   expect_failure "relative root" chat new relative
 }
 
-test_say_starts_and_hands_over() {
+test_say_adds_to_turn_and_over_hands_over() {
   declare file
   file="$(chat new "${work}")" || return
-  printf 'Hello.\n' | chat say "${file}" || return
-  expect "content" $'## agent\n\nHello.\n\n## user' "$(cat -- "${file}")"
-  expect "turn" user "$(chat turn "${file}")"
+  printf 'Started.\n' | chat say "${file}" || return
+  expect "turn after say" agent "$(chat turn "${file}")"
+  printf 'Done?\n' | chat say "${file}" || return
+  chat over "${file}" || return
+  expect "content" $'## agent\n\nStarted.\n\nDone?\n\n## user' \
+    "$(cat -- "${file}")"
+  expect "turn after over" user "$(chat turn "${file}")"
+}
+
+test_over_refuses_unless_agent_turn() {
+  declare file
+  file="$(chat new "${work}")" || return
+  expect_failure "over with no turn" chat over "${file}"
+  printf 'One.\n' | chat say "${file}" || return
+  chat over "${file}" || return
+  expect_failure "over on user's turn" chat over "${file}"
 }
 
 test_say_refuses_on_user_turn() {
   declare file
   file="$(chat new "${work}")" || return
   printf 'One.\n' | chat say "${file}" || return
+  chat over "${file}" || return
   expect_failure "say on user's turn" chat say "${file}" <<<"Two."
 }
 
@@ -106,11 +120,13 @@ test_reply_hands_back() {
   declare file
   file="$(chat new "${work}")" || return
   printf 'Question?\n' | chat say "${file}" || return
+  chat over "${file}" || return
   printf 'Half a reply\n' >>"${file}"
   expect "saved mid-reply" user "$(chat turn "${file}")"
   printf '\n## agent' >>"${file}"
   expect "handed back" agent "$(chat turn "${file}")"
   printf 'Answer.\n' | chat say "${file}" || return
+  chat over "${file}" || return
   expect "content" \
     $'## agent\n\nQuestion?\n\n## user\nHalf a reply\n\n## agent\n\nAnswer.\n\n## user' \
     "$(cat -- "${file}")"
@@ -120,17 +136,30 @@ test_read_prints_last_user_section() {
   declare file
   file="$(chat new "${work}")" || return
   printf 'One?\n' | chat say "${file}" || return
+  chat over "${file}" || return
   printf 'First reply\n\n## agent\n' >>"${file}"
   printf 'Two?\n' | chat say "${file}" || return
+  chat over "${file}" || return
   # shellcheck disable=SC2016 # literal backticks of a fence
   printf '\nSecond reply\n```\n## agent\n```\n\n## agent\n' >>"${file}"
   expect "message" $'Second reply\n```\n## agent\n```' "$(chat read "${file}")"
+}
+
+test_read_after_progress_in_agent_turn() {
+  declare file
+  file="$(chat new "${work}")" || return
+  printf 'One?\n' | chat say "${file}" || return
+  chat over "${file}" || return
+  printf 'Reply\n\n## agent\n' >>"${file}"
+  printf 'Working on it.\n' | chat say "${file}" || return
+  expect "message" Reply "$(chat read "${file}")"
 }
 
 test_read_refuses_on_user_turn() {
   declare file
   file="$(chat new "${work}")" || return
   printf 'One?\n' | chat say "${file}" || return
+  chat over "${file}" || return
   printf 'Half a reply\n' >>"${file}"
   expect_failure "read on user's turn" chat read "${file}"
 }
@@ -158,7 +187,7 @@ test_say_refuses_level_2_heading() {
   expect "unchanged" 0 "$(wc -c <"${file}")"
   # shellcheck disable=SC2016 # literal backticks of a fence
   printf '```\n## in code\n```\n' | chat say "${file}" || return
-  expect "fenced heading allowed" user "$(chat turn "${file}")"
+  expect "fenced heading allowed" agent "$(chat turn "${file}")"
 }
 
 test_say_refuses_empty_message() {

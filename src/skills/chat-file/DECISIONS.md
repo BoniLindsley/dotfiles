@@ -102,3 +102,9 @@ Read before proposing a change to it; not needed to use it.
     Is this relevant?", "This point does not change behaviour."
     and, on the turn rule,
     "Does this matter if the reply is fetched by the script?"
+- **D-8** `[accepted]` `chat-file say` adds to the agent's turn
+  and may run repeatedly; `chat-file over` hands the turn to the user.
+  - Reason: user, 2026-12-17: "Allow `say` command to be called repeatedly
+    to update progress. Have another command to switch over
+    to the user's turn."
+  - Named `over`, as said at the end of a turn on a radio.

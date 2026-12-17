@@ -21,16 +21,18 @@ Each session has its own file.
 
 ## Output
 
-- Messages for the user, such as questions, briefings and reports,
+- Messages for the user, such as progress, questions and reports,
   go to this session's chat file with `chat-file say <file>`,
   which takes the message on standard input.
-  Progress while working stays in the terminal.
-  Never change or delete chat files otherwise.
+  Run it as often as useful: each adds to the agent's turn.
+- When the agent needs the user's input, or has finished,
+  hand the turn over with `chat-file over <file>`.
+- Never change or delete chat files otherwise.
 - The first time the session writes to the user,
   create its file with `chat-file new <project root>`,
   given as an absolute path; it prints the file's path.
   Never write to another session's file.
-- After writing, print one line in the terminal
+- After `chat-file over`, print one line in the terminal
   naming the file's full path and saying it is the user's turn,
   so that the path stays in the conversation and any summary of it.
 - If the file is gone, start a new one with `chat-file new`,
@@ -54,7 +56,7 @@ Each session has its own file.
 - Where the tool can run a command in the background
   and resume the agent when it exits,
   such as Claude Code's Bash tool with `run_in_background`,
-  run `chat-file wait <file>` that way after each `chat-file say`,
+  run `chat-file wait <file>` that way after each `chat-file over`,
   one at a time.
   When it exits, run `chat-file read <file>`.
   It fails if the file goes away: say so in the terminal.
