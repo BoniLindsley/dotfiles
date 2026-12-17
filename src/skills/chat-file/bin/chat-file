@@ -2,7 +2,7 @@
 
 __help() {
   cat <<HELP
-Usage: ${script_name} [--help] COMMAND OPERAND
+Usage: ${script_name} [--help] COMMAND OPERAND...
 
 Chat with the user through a Markdown file,
 whose last level-2 heading says whose turn it is:
@@ -11,7 +11,8 @@ Fenced code blocks are skipped when looking for it.
 format.md beside bin/ describes the file in full.
 
 Commands:
-  new PROJECT_ROOT        Create PROJECT_ROOT/.meta/chat-file/ if missing
+  new PROJECT_ROOT        Create PROJECT_ROOT/.meta/chat-file/ if missing,
+                          drafts/ in it for message files,
                           and a new empty chat file in it, named by the UTC
                           time, such as 2026-12-17T103000Z.md; print its path.
                           Also create .meta/chat-file/enabled, which turns
@@ -19,10 +20,12 @@ Commands:
                           removing it turns it off, keeping the chat files.
                           In a git repository, add .meta/ to its info/exclude
                           unless .meta/ is ignored already.
-  say FILE                Append standard input to FILE in the agent's turn,
+  say FILE MESSAGE_FILE   Append MESSAGE_FILE to FILE in the agent's turn,
                           starting one with "## Agent" where FILE has no turn
-                          yet; it may be run again to add to the same turn.
-                          Refused unless it is the agent's turn
+                          yet, then remove MESSAGE_FILE; it may be run again
+                          to add to the same turn.
+                          Refused, keeping MESSAGE_FILE,
+                          unless it is the agent's turn
                           or FILE has no turn yet, and where the text has
                           a level-2 heading outside a fenced code block
                           or leaves a fenced code block open.
@@ -100,8 +103,17 @@ parse_arguments() {
   if [[ -n "${kwargs[help]+defined}" ]]; then
     return
   fi
-  if ((${#args[@]} != 2)); then
+  if ((${#args[@]} < 2)); then
     warn "expected COMMAND and OPERAND"
+    return 1
+  fi
+  if [[ "${args[0]}" == say ]]; then
+    if ((${#args[@]} != 3)); then
+      warn "expected say FILE MESSAGE_FILE"
+      return 1
+    fi
+  elif ((${#args[@]} != 2)); then
+    warn "expected one OPERAND for ${args[0]}"
     return 1
   fi
   case "${args[0]}" in
@@ -263,7 +275,7 @@ exclude_meta() {
 new_chat() {
   declare directory="${args[1]%/}/.meta/chat-file"
   declare file
-  mkdir -p -- "${directory}" || return
+  mkdir -p -- "${directory}/drafts" || return
   : >>"${directory}/enabled" || return
   exclude_meta
   for _ in 1 2 3; do
@@ -278,12 +290,15 @@ new_chat() {
   return 1
 }
 
-# Append standard input to the chat file in args in the agent's turn,
-# starting the turn where the file has none.
+# Append the message file in args to the chat file in args
+# in the agent's turn, starting the turn where the file has none,
+# then remove the message file, which a refusal keeps for a retry.
+# The message comes from a file, not standard input,
+# so that agents need not quote Markdown for a shell.
 # The file is appended to, never replaced,
 # so that nothing the user wrote is lost and an open editor keeps the file.
 say() {
-  declare file="${args[1]}"
+  declare file="${args[1]}" message_file="${args[2]}"
   declare turn message headings last_byte text=''
   require_file "${file}" || return
   turn="$(whose_turn "${file}")" || return
@@ -295,9 +310,13 @@ say() {
     ;;
   esac
   require_closed_fences "${file}" || return
-  message="$(cat)" || return
+  if ! [[ -f "${message_file}" ]]; then
+    warn "no message file '${message_file}'"
+    return 1
+  fi
+  message="$(cat -- "${message_file}")" || return
   if [[ -z "${message//[[:space:]]/}" ]]; then
-    warn "no message on standard input"
+    warn "no message in '${message_file}'"
     return 1
   fi
   if ! headings="$(level_2_headings <<<"${message}")"; then
@@ -320,6 +339,10 @@ say() {
   fi
   text+=$'\n'"${message}"$'\n'
   printf '%s' "${text}" >>"${file}" || return
+  # The message is sent: failing here would have it sent again.
+  if ! rm -f -- "${message_file}"; then
+    warn "sent, but could not remove '${message_file}'"
+  fi
 }
 
 # End the agent's turn in the chat file in args, handing it to the user.

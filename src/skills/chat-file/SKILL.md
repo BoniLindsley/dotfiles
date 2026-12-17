@@ -27,9 +27,14 @@ a Markdown file that `chat-file new` creates.
   from the summary.
   If it is not there, ask the user for it in the terminal;
   do not guess from file names, which may be another session's.
-- Messages for the user go to the chat file
-  with `chat-file say <file>`,
-  which takes the message on standard input.
+- To send a message for the user to the chat file,
+  write it with the agent's file-writing tool to a message file
+  in `drafts/` beside `<file>`, named as `<file>` with `.draft` added
+  before `.md`, such as
+  `.meta/chat-file/drafts/2026-12-17T103000Z.draft.md`;
+  then run `chat-file say <file> <message file>`,
+  which appends it and removes the message file.
+  Where `say` refuses, the message file stays, to fix and send again.
   Run it as often as useful within the agent's turn.
 - When the agent will send no more messages in this turn,
   hand the turn over with `chat-file over <file>`.

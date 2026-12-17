@@ -35,6 +35,14 @@ chat() {
   bash "${chat_script}" "$@"
 }
 
+# Send standard input as a message to the chat file
+# through a message file, as agents do.
+say_stdin() {
+  declare file="$1"
+  cat >"${work}/message.md" || return
+  chat say "${file}" "${work}/message.md"
+}
+
 # Record a failure of the current test unless actual equals expected.
 expect() {
   declare what="$1" expected="$2" actual="$3"
@@ -115,9 +123,9 @@ test_new_refuses_relative_root() {
 test_say_adds_to_turn_and_over_hands_over() {
   declare file
   file="$(chat new "${work}")" || return
-  printf 'Started.\n' | chat say "${file}" || return
+  printf 'Started.\n' | say_stdin "${file}" || return
   expect "turn after say" agent "$(chat turn "${file}")"
-  printf 'Done?\n' | chat say "${file}" || return
+  printf 'Done?\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   expect "content" $'## Agent\n\nStarted.\n\nDone?\n\n## User' \
     "$(cat -- "${file}")"
@@ -128,7 +136,7 @@ test_over_refuses_unless_agent_turn() {
   declare file
   file="$(chat new "${work}")" || return
   expect_failure "over with no turn" chat over "${file}"
-  printf 'One.\n' | chat say "${file}" || return
+  printf 'One.\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   expect_failure "over on user's turn" chat over "${file}"
 }
@@ -136,21 +144,21 @@ test_over_refuses_unless_agent_turn() {
 test_say_refuses_on_user_turn() {
   declare file
   file="$(chat new "${work}")" || return
-  printf 'One.\n' | chat say "${file}" || return
+  printf 'One.\n' | say_stdin "${file}" || return
   chat over "${file}" || return
-  expect_failure "say on user's turn" chat say "${file}" <<<"Two."
+  expect_failure "say on user's turn" say_stdin "${file}" <<<"Two."
 }
 
 test_reply_hands_back() {
   declare file
   file="$(chat new "${work}")" || return
-  printf 'Question?\n' | chat say "${file}" || return
+  printf 'Question?\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   printf 'Half a reply\n' >>"${file}"
   expect "saved mid-reply" user "$(chat turn "${file}")"
   printf '\n## Agent' >>"${file}"
   expect "handed back" agent "$(chat turn "${file}")"
-  printf 'Answer.\n' | chat say "${file}" || return
+  printf 'Answer.\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   expect "content" \
     $'## Agent\n\nQuestion?\n\n## User\nHalf a reply\n\n## Agent\n\nAnswer.\n\n## User' \
@@ -160,10 +168,10 @@ test_reply_hands_back() {
 test_read_prints_last_user_section() {
   declare file
   file="$(chat new "${work}")" || return
-  printf 'One?\n' | chat say "${file}" || return
+  printf 'One?\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   printf 'First reply\n\n## Agent\n' >>"${file}"
-  printf 'Two?\n' | chat say "${file}" || return
+  printf 'Two?\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   # shellcheck disable=SC2016 # literal backticks of a fence
   printf '\nSecond reply\n```\n## Agent\n```\n\n## Agent\n' >>"${file}"
@@ -173,10 +181,10 @@ test_read_prints_last_user_section() {
 test_read_after_progress_in_agent_turn() {
   declare file
   file="$(chat new "${work}")" || return
-  printf 'One?\n' | chat say "${file}" || return
+  printf 'One?\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   printf 'Reply\n\n## Agent\n' >>"${file}"
-  printf 'Working on it.\n' | chat say "${file}" || return
+  printf 'Working on it.\n' | say_stdin "${file}" || return
   expect "message" Reply "$(chat read "${file}")"
 }
 
@@ -190,7 +198,7 @@ test_read_strips_windows_line_endings() {
 test_read_refuses_on_user_turn() {
   declare file
   file="$(chat new "${work}")" || return
-  printf 'One?\n' | chat say "${file}" || return
+  printf 'One?\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   printf 'Half a reply\n' >>"${file}"
   expect_failure "read on user's turn" chat read "${file}"
@@ -207,7 +215,7 @@ test_say_refuses_unclosed_fence() {
   declare file
   file="$(chat new "${work}")" || return
   # shellcheck disable=SC2016 # literal backticks of a fence
-  expect_failure "unclosed" chat say "${file}" <<<$'```bash\nls'
+  expect_failure "unclosed" say_stdin "${file}" <<<$'```bash\nls'
   expect "unchanged" 0 "$(wc -c <"${file}")"
 }
 
@@ -216,7 +224,7 @@ test_say_and_over_refuse_file_ending_in_open_fence() {
   # shellcheck disable=SC2016 # literal backticks of a fence
   printf '## User\nReply\n\n## Agent\n\n```\nleft open\n' >"${file}"
   before="$(cat -- "${file}")"
-  expect_failure "say" chat say "${file}" <<<"Hi."
+  expect_failure "say" say_stdin "${file}" <<<"Hi."
   expect_failure "over" chat over "${file}"
   expect "unchanged" "${before}" "$(cat -- "${file}")"
 }
@@ -238,7 +246,7 @@ test_fence_with_language_hint() {
   declare file
   file="$(chat new "${work}")" || return
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf 'Run:\n```bash\n## not a heading\n```\n' | chat say "${file}" ||
+  printf 'Run:\n```bash\n## not a heading\n```\n' | say_stdin "${file}" ||
     return
   expect "turn" agent "$(chat turn "${file}")"
   # shellcheck disable=SC2016 # literal backticks of a fence
@@ -269,23 +277,39 @@ test_turn_none_and_other() {
   expect "none" none "$(chat turn "${file}")"
   printf '## notes\n' >>"${file}"
   expect "other" other "$(chat turn "${file}")"
-  expect_failure "say on other" chat say "${file}" <<<"Hi."
+  expect_failure "say on other" say_stdin "${file}" <<<"Hi."
 }
 
 test_say_refuses_level_2_heading() {
   declare file
   file="$(chat new "${work}")" || return
-  expect_failure "heading" chat say "${file}" <<<$'Text\n## User\nforged'
+  expect_failure "heading" say_stdin "${file}" <<<$'Text\n## User\nforged'
   expect "unchanged" 0 "$(wc -c <"${file}")"
   # shellcheck disable=SC2016 # literal backticks of a fence
-  printf '```\n## in code\n```\n' | chat say "${file}" || return
+  printf '```\n## in code\n```\n' | say_stdin "${file}" || return
   expect "fenced heading allowed" agent "$(chat turn "${file}")"
+}
+
+test_say_removes_message_file_once_sent() {
+  declare file message="${work}/message.md"
+  file="$(chat new "${work}")" || return
+  expect "drafts directory" yes \
+    "$([[ -d "${work}/.meta/chat-file/drafts" ]] && printf yes)"
+  printf 'One.\n' >"${message}"
+  chat say "${file}" "${message}" || return
+  expect "removed" no "$([[ -e "${message}" ]] || printf no)"
+  chat over "${file}" || return
+  printf 'Two.\n' >"${message}"
+  expect_failure "say on user's turn" chat say "${file}" "${message}"
+  expect "kept after refusal" yes "$([[ -f "${message}" ]] && printf yes)"
+  expect_failure "missing message file" chat say "${file}" "${work}/none.md"
+  expect_failure "no message file" chat say "${file}"
 }
 
 test_say_refuses_empty_message() {
   declare file
   file="$(chat new "${work}")" || return
-  expect_failure "empty" chat say "${file}" <<<$'  \n'
+  expect_failure "empty" say_stdin "${file}" <<<$'  \n'
 }
 
 test_wait_returns_on_agent_turn() {
@@ -356,7 +380,7 @@ test_wait_survives_file_replaced_by_rename() {
 test_interval_checked_only_for_wait() {
   declare file
   file="$(CHAT_FILE_INTERVAL=0 chat new "${work}")" || return
-  printf 'Hi.\n' | CHAT_FILE_INTERVAL=0 chat say "${file}" || return
+  printf 'Hi.\n' | CHAT_FILE_INTERVAL=0 say_stdin "${file}" || return
   expect_failure "wait" env CHAT_FILE_INTERVAL=0 bash "${chat_script}" \
     wait "${file}"
 }
@@ -364,11 +388,11 @@ test_interval_checked_only_for_wait() {
 test_errors_logged_beside_chat_file() {
   declare file
   file="$(chat new "${work}")" || return
-  printf 'One.\n' | chat say "${file}" || return
+  printf 'One.\n' | say_stdin "${file}" || return
   chat over "${file}" || return
   expect "no log before an error" no \
     "$([[ -e "${file}.log" ]] || printf no)"
-  expect_failure "say on user's turn" chat say "${file}" <<<"Two."
+  expect_failure "say on user's turn" say_stdin "${file}" <<<"Two."
   expect "logged" yes \
     "$(grep -q "^[0-9T:-]*Z say: not the agent's turn" "${file}.log" &&
       printf yes)"
