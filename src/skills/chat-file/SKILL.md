@@ -5,7 +5,6 @@ description: >
   instead of the terminal.
   Use at the start of a session and after compaction
   where `.meta/chat-file/enabled` exists in the project root,
-  when the user says "Continue." while chatting so,
   and when the user asks to chat through a file.
 metadata:
   version: 1.0.0
