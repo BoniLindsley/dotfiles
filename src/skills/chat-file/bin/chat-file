@@ -42,6 +42,8 @@ Commands:
                           names neither turn.
 
 PROJECT_ROOT is an absolute path.
+Errors with FILE are also appended to FILE.log, created where missing,
+each line starting with the UTC time and the command.
 
   -h, --help              Show this help
 
@@ -50,8 +52,28 @@ Environment:
 HELP
 }
 
+# Print message to standard error,
+# and append it with the UTC time to log_file where run has set it,
+# for the user to notice beside the chat file.
 warn() {
   printf '%s: %s\n' "${script_name}" "$*" >&2
+  log "$*"
+}
+
+# Append message with the UTC time and command to log_file,
+# where run has set it and its directory exists;
+# the file is created by the first message.
+log() {
+  declare time directory
+  if [[ -z "${log_file:-}" ]]; then
+    return
+  fi
+  directory="$(dirname -- "${log_file}")" || return
+  if ! [[ -d "${directory}" ]]; then
+    return
+  fi
+  time="$(date -u +%Y-%m-%dT%H:%M:%SZ)" || return
+  printf '%s %s: %s\n' "${time}" "${args[0]}" "$*" >>"${log_file}" || return
 }
 
 parse_arguments() {
@@ -385,7 +407,12 @@ wait_for_turn() {
 
 # Run the command in args: COMMAND and its OPERAND.
 # Reads CHAT_FILE_INTERVAL for wait.
+# Errors with a chat file are also logged to FILE.log beside it.
 run() {
+  declare log_file=''
+  if [[ "${args[0]}" != new ]]; then
+    log_file="${args[1]}.log"
+  fi
   case "${args[0]}" in
   new) new_chat || return ;;
   say) say || return ;;

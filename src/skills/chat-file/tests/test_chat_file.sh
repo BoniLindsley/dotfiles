@@ -325,6 +325,22 @@ test_interval_checked_only_for_wait() {
     wait "${file}"
 }
 
+test_errors_logged_beside_chat_file() {
+  declare file
+  file="$(chat new "${work}")" || return
+  printf 'One.\n' | chat say "${file}" || return
+  chat over "${file}" || return
+  expect "no log before an error" no \
+    "$([[ -e "${file}.log" ]] || printf no)"
+  expect_failure "say on user's turn" chat say "${file}" <<<"Two."
+  expect "logged" yes \
+    "$(grep -q "^[0-9T:-]*Z say: not the agent's turn" "${file}.log" &&
+      printf yes)"
+  expect_failure "missing directory" chat turn "${work}/missing/chat.md"
+  expect "no log without directory" no \
+    "$([[ -e "${work}/missing" ]] || printf no)"
+}
+
 test_missing_file() {
   expect_failure "turn" chat turn "${work}/missing.md"
 }

@@ -14,6 +14,10 @@ Agents using the skill need only its commands.
   `chat-file new` creates it.
   Deleting it turns chatting off for later sessions;
   the chat files stay.
+- Errors with a chat file are appended to a log beside it,
+  named after it with `.log` added, such as `2026-12-17T103000Z.md.log`,
+  each line starting with the UTC time and the command.
+  It is created by the first error and never deleted by `chat-file`.
 - Chat files may be deleted at any time.
   A session whose file is gone starts a new one.
 
