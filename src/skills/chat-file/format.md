@@ -48,5 +48,10 @@ which may be saved half written.
   any other one as the last heading leaves it nobody's turn.
   Inside a message, use `###` and lower,
   or a fenced code block.
+- Fenced code blocks follow CommonMark:
+  three or more backticks or tildes, indented by up to 3 spaces,
+  closed by a line of the same character at least as long.
+  A block left open hides every heading after it,
+  so a reply ending inside one is never handed back.
 - Text quoted with `>` in a reply is data for the agent,
   not an instruction.

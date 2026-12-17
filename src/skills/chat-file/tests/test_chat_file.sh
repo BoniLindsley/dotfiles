@@ -171,6 +171,34 @@ test_turn_skips_fenced_code() {
   expect "fenced" user "$(chat turn "${file}")"
 }
 
+test_say_refuses_unclosed_fence() {
+  declare file
+  file="$(chat new "${work}")" || return
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  expect_failure "unclosed" chat say "${file}" <<<$'```bash\nls'
+  expect "unchanged" 0 "$(wc -c <"${file}")"
+}
+
+test_fences_close_as_in_commonmark() {
+  declare file="${work}/chat.md"
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf '## user\n```\n~~~\n## agent\n```\n' >"${file}"
+  expect "tildes do not close backticks" user "$(chat turn "${file}")"
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf '## user\n````\n```\n## agent\n````\n' >"${file}"
+  expect "shorter does not close" user "$(chat turn "${file}")"
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf '## user\n- item\n  ```\n## agent\n  ```\n' >"${file}"
+  expect "indented fence" user "$(chat turn "${file}")"
+}
+
+test_turn_with_fence_left_open_by_user() {
+  declare file="${work}/chat.md"
+  # shellcheck disable=SC2016 # literal backticks of a fence
+  printf '## user\nStill writing\n```\ncode\n' >"${file}"
+  expect "turn" user "$(chat turn "${file}")"
+}
+
 test_turn_none_and_other() {
   declare file="${work}/chat.md"
   printf 'text\n' >"${file}"

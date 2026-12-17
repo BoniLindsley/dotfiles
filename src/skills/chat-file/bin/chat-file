@@ -22,7 +22,8 @@ Commands:
                           yet; it may be run again to add to the same turn.
                           Refused unless it is the agent's turn
                           or FILE has no turn yet, and where the text has
-                          a level-2 heading outside a fenced code block.
+                          a level-2 heading outside a fenced code block
+                          or leaves a fenced code block open.
   over FILE               End the agent's turn with "## user",
                           handing the turn to the user.
                           Refused unless it is the agent's turn.
@@ -108,19 +109,62 @@ validate_interval() {
 }
 
 # Print the level-2 headings of standard input
-# that are outside fenced code blocks.
+# that are outside fenced code blocks, each as its line number, a tab
+# and the heading; return 3 where a fenced code block is left open.
+# A fence is three or more backticks or tildes, indented by up to 3 spaces,
+# and is closed only by a line of the same character, at least as long,
+# as in CommonMark.
 level_2_headings() {
   awk '
-    /^(```|~~~)/ { fenced = !fenced; next }
-    !fenced && /^## / { print }
+    # Set fc, fl and frest where s is a fence line: its character,
+    # its length and the rest of the line; return whether it is one.
+    function fence(s, n, k) {
+      match(s, /^ */)
+      n = RLENGTH
+      if (n > 3) return 0
+      s = substr(s, n + 1)
+      fc = substr(s, 1, 1)
+      if (fc != "`" && fc != "~") return 0
+      k = 0
+      while (substr(s, k + 1, 1) == fc) k++
+      if (k < 3) return 0
+      fl = k
+      frest = substr(s, k + 1)
+      return !(fc == "`" && index(frest, "`"))
+    }
+    {
+      if (fenced) {
+        if (fence($0) && fc == open_c && fl >= open_l &&
+          frest ~ /^[[:space:]]*$/) fenced = 0
+        next
+      }
+      if (fence($0)) {
+        fenced = 1
+        open_c = fc
+        open_l = fl
+        next
+      }
+      if (/^## /) print NR "\t" $0
+    }
+    END { if (fenced) exit 3 }
   '
+}
+
+# Set headings to the level-2 headings of file, as level_2_headings prints
+# them, whether or not a fenced code block is left open,
+# as it may be while the user is still writing.
+file_headings() {
+  declare file="$1"
+  headings="$(level_2_headings <"${file}")" || (($? == 3)) || return
 }
 
 # Print whose turn it is in file: agent, user, none or other.
 whose_turn() {
   declare file="$1"
-  declare last
-  last="$(level_2_headings <"${file}" | tail -n 1)" || return
+  declare headings last
+  file_headings "${file}" || return
+  last="${headings##*$'\n'}"
+  last="${last#*$'\t'}"
   if [[ -z "${last}" ]]; then
     printf 'none\n'
   elif [[ "${last}" =~ ^'## agent'[[:space:]]*$ ]]; then
@@ -168,7 +212,7 @@ new_chat() {
 # so that nothing the user wrote is lost and an open editor keeps the file.
 say() {
   declare file="${args[1]}"
-  declare turn message last_byte text=''
+  declare turn message headings last_byte text=''
   require_file "${file}" || return
   turn="$(whose_turn "${file}")" || return
   case "${turn}" in
@@ -183,7 +227,11 @@ say() {
     warn "no message on standard input"
     return 1
   fi
-  if [[ -n "$(level_2_headings <<<"${message}")" ]]; then
+  if ! headings="$(level_2_headings <<<"${message}")"; then
+    warn "the message leaves a fenced code block open; close it"
+    return 1
+  fi
+  if [[ -n "${headings}" ]]; then
     warn "the message has a level-2 heading; use ### or lower"
     return 1
   fi
@@ -222,24 +270,31 @@ over() {
 # Print the user's message in the chat file in args:
 # the lines between the last "## user" heading and the last "## agent",
 # outside fenced code blocks, without blank lines at either end.
+# Print nothing where there is no "## user" section.
 read_message() {
   declare file="${args[1]}"
-  declare turn
+  declare turn headings number heading
+  declare -i user=0 agent=0
   require_file "${file}" || return
   turn="$(whose_turn "${file}")" || return
   if [[ "${turn}" != agent ]]; then
     warn "no message from the user in '${file}': the turn is ${turn}"
     return 1
   fi
-  awk '
-    { line[NR] = $0 }
-    /^(```|~~~)/ { fenced = !fenced; next }
-    !fenced && /^## user[[:space:]]*$/ { user = NR }
-    !fenced && /^## agent[[:space:]]*$/ { agent = NR }
+  file_headings "${file}" || return
+  while IFS=$'\t' read -r number heading; do
+    if [[ "${heading}" =~ ^'## user'[[:space:]]*$ ]]; then
+      user="${number}"
+    elif [[ "${heading}" =~ ^'## agent'[[:space:]]*$ ]]; then
+      agent="${number}"
+    fi
+  done <<<"${headings}"
+  if ((user == 0)); then
+    return
+  fi
+  awk -v first="$((user + 1))" -v last="$((agent - 1))" '
+    NR >= first && NR <= last { line[NR] = $0 }
     END {
-      if (user == 0 || user > agent) exit
-      first = user + 1
-      last = agent - 1
       while (first <= last && line[first] ~ /^[[:space:]]*$/) first++
       while (last >= first && line[last] ~ /^[[:space:]]*$/) last--
       for (i = first; i <= last; i++) print line[i]
