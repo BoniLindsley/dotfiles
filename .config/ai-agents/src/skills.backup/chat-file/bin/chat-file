@@ -1,0 +1,550 @@
+#!/usr/bin/env bash
+
+__help() {
+  cat <<HELP
+Usage: ${script_name} [--help] COMMAND OPERAND...
+
+Chat with the user through a Markdown file,
+whose last level-2 heading says whose turn it is:
+"## Agent" or "## User".
+Fenced code blocks are skipped when looking for it.
+format.md beside bin/ describes the file in full.
+
+Commands:
+  new PROJECT_ROOT        Create PROJECT_ROOT/.meta/chat-file/ if missing,
+                          drafts/ in it for message files,
+                          and a new empty chat file in it, named by the UTC
+                          time, such as 2026-12-17T103000Z.md; print its path.
+                          Also create .meta/chat-file/enabled, which turns
+                          chatting through a file on for later sessions;
+                          removing it turns it off, keeping the chat files.
+                          In a git repository, add .meta/ to its info/exclude
+                          unless .meta/ is ignored already.
+  say FILE MESSAGE_FILE   Append MESSAGE_FILE to FILE in the agent's turn,
+                          starting one with "## Agent" where FILE has no turn
+                          yet, then remove MESSAGE_FILE; it may be run again
+                          to add to the same turn.
+                          Refused, keeping MESSAGE_FILE,
+                          unless it is the agent's turn
+                          or FILE has no turn yet, and where the text has
+                          a level-2 heading outside a fenced code block
+                          or leaves a fenced code block open.
+  over FILE               End the agent's turn with "## User",
+                          handing the turn to the user.
+                          Refused unless it is the agent's turn.
+                          Fails if the turn is not the user's after it.
+                          Both say and over are refused where FILE ends
+                          inside an open fenced code block.
+  read FILE               Print the user's message: the last "## User" section,
+                          without blank lines around it.
+                          Refused unless it is the agent's turn.
+  turn FILE               Print whose turn it is: agent, user,
+                          none (no level-2 heading yet) or other
+                          (the last level-2 heading names neither).
+  wait FILE               Wait until the user hands the turn back: the last
+                          level-2 heading is "## Agent", followed by one line
+                          or more, all blank. Fails only if FILE goes away.
+                          Logs what keeps the turn from being handed back
+                          where it stays, such as text after "## Agent".
+
+PROJECT_ROOT is an absolute path.
+Errors with FILE are also appended to FILE.log, created where missing,
+each line starting with the UTC time and the command.
+
+  -h, --help              Show this help
+
+Environment:
+  CHAT_FILE_INTERVAL      Seconds between checks in wait (default: 2)
+HELP
+}
+
+# Print message to standard error,
+# and append it with the UTC time to log_file where run has set it,
+# for the user to notice beside the chat file.
+warn() {
+  printf '%s: %s\n' "${script_name}" "$*" >&2
+  log "$*"
+}
+
+# Append message with the UTC time and command to log_file,
+# where run has set it and its directory exists;
+# the file is created by the first message.
+log() {
+  declare time directory
+  if [[ -z "${log_file:-}" ]]; then
+    return
+  fi
+  directory="$(dirname -- "${log_file}")" || return
+  if ! [[ -d "${directory}" ]]; then
+    return
+  fi
+  time="$(date -u +%Y-%m-%dT%H:%M:%SZ)" || return
+  printf '%s %s: %s\n' "${time}" "${args[0]}" "$*" >>"${log_file}" || return
+}
+
+parse_arguments() {
+  declare argument
+  while (($#)); do
+    argument="$1"
+    shift
+    case "${argument}" in
+    -h | --help) kwargs[help]=1 ;;
+    --)
+      args+=("$@")
+      break
+      ;;
+    -?*)
+      warn "unknown option '${argument}'"
+      return 1
+      ;;
+    *) args+=("${argument}") ;;
+    esac
+  done
+  if [[ -n "${kwargs[help]+defined}" ]]; then
+    return
+  fi
+  if ((${#args[@]} < 2)); then
+    warn "expected COMMAND and OPERAND"
+    return 1
+  fi
+  if [[ "${args[0]}" == say ]]; then
+    if ((${#args[@]} != 3)); then
+      warn "expected say FILE MESSAGE_FILE"
+      return 1
+    fi
+  elif ((${#args[@]} != 2)); then
+    warn "expected one OPERAND for ${args[0]}"
+    return 1
+  fi
+  case "${args[0]}" in
+  new) validate_root "${args[1]}" || return ;;
+  say | over | read | turn) ;;
+  wait) validate_interval "${CHAT_FILE_INTERVAL:-2}" || return ;;
+  *)
+    warn "unknown command '${args[0]}'"
+    return 1
+    ;;
+  esac
+}
+
+# Refuse a root that is relative or not a directory,
+# since the current directory of an agent's shell drifts.
+validate_root() {
+  declare root="$1"
+  if [[ "${root}" != /* ]]; then
+    warn "not an absolute path: '${root}'"
+    return 1
+  fi
+  if ! [[ -d "${root}" ]]; then
+    warn "not a directory: '${root}'"
+    return 1
+  fi
+}
+
+validate_interval() {
+  declare interval="$1"
+  if ! [[ "${interval}" =~ ^[1-9][0-9]*$ ]]; then
+    warn "CHAT_FILE_INTERVAL is not a positive number of seconds:" \
+      "'${interval}'"
+    return 1
+  fi
+}
+
+# Print the level-2 headings of standard input
+# that are outside fenced code blocks, each as its line number, a tab
+# and the heading; return 3 where a fenced code block is left open.
+# A fence is three or more backticks or tildes, indented by up to 3 spaces,
+# and is closed only by a line of the same character, at least as long,
+# as in CommonMark.
+level_2_headings() {
+  awk '
+    # Set fc, fl and frest where s is a fence line: its character,
+    # its length and the rest of the line; return whether it is one.
+    function fence(s, n, k) {
+      match(s, /^ */)
+      n = RLENGTH
+      if (n > 3) return 0
+      s = substr(s, n + 1)
+      fc = substr(s, 1, 1)
+      if (fc != "`" && fc != "~") return 0
+      k = 0
+      while (substr(s, k + 1, 1) == fc) k++
+      if (k < 3) return 0
+      fl = k
+      frest = substr(s, k + 1)
+      return !(fc == "`" && index(frest, "`"))
+    }
+    {
+      if (fenced) {
+        if (fence($0) && fc == open_c && fl >= open_l &&
+          frest ~ /^[[:space:]]*$/) fenced = 0
+        next
+      }
+      if (fence($0)) {
+        fenced = 1
+        open_c = fc
+        open_l = fl
+        next
+      }
+      if (/^## /) print NR "\t" $0
+    }
+    END { if (fenced) exit 3 }
+  '
+}
+
+# Set headings to the level-2 headings of file, as level_2_headings prints
+# them, whether or not a fenced code block is left open,
+# as it may be while the user is still writing.
+file_headings() {
+  declare file="$1"
+  headings="$(level_2_headings <"${file}")" || (($? == 3)) || return
+}
+
+# Print whose turn it is in file: agent, user, none or other.
+whose_turn() {
+  declare file="$1"
+  declare headings last
+  file_headings "${file}" || return
+  last="${headings##*$'\n'}"
+  last="${last#*$'\t'}"
+  if [[ -z "${last}" ]]; then
+    printf 'none\n'
+  elif [[ "${last}" =~ ^'## Agent'[[:space:]]*$ ]]; then
+    printf 'agent\n'
+  elif [[ "${last}" =~ ^'## User'[[:space:]]*$ ]]; then
+    printf 'user\n'
+  else
+    printf 'other\n'
+  fi
+}
+
+# Fail where file ends inside an open fenced code block,
+# which would hide what is appended, such as a heading.
+# The user may leave one open after handing the turn back.
+require_closed_fences() {
+  declare file="$1"
+  declare -i status=0
+  level_2_headings <"${file}" >/dev/null || status=$?
+  if ((status == 3)); then
+    warn "'${file}' ends inside an open fenced code block," \
+      "which would hide what is appended; the user must close it"
+    return 1
+  fi
+  return "${status}"
+}
+
+require_file() {
+  declare file="$1"
+  if ! [[ -f "${file}" ]]; then
+    warn "no chat file '${file}'"
+    return 1
+  fi
+}
+
+# Exclude .meta/ of the project root in args from git through info/exclude,
+# where the project is in a git repository and .meta/ is not ignored yet,
+# so that chat files are never committed by mistake.
+# Warn and go on where that fails: chatting works without it.
+exclude_meta() {
+  declare root="${args[1]%/}"
+  declare prefix exclude last_byte=''
+  if ! git -C "${root}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    return
+  fi
+  if git -C "${root}" check-ignore -q -- .meta/chat-file/enabled; then
+    return
+  fi
+  if ! prefix="$(git -C "${root}" rev-parse --show-prefix)" ||
+    ! exclude="$(git -C "${root}" rev-parse --path-format=absolute \
+      --git-path info/exclude)" ||
+    ! mkdir -p -- "${exclude%/*}" ||
+    ! { [[ ! -s "${exclude}" ]] || last_byte="$(tail -c 1 -- "${exclude}")"; } ||
+    ! {
+      if [[ -n "${last_byte}" ]]; then printf '\n'; fi
+      printf '/%s.meta/\n' "${prefix}"
+    } >>"${exclude}"; then
+    warn "could not exclude .meta/ from git; chat files may show as untracked"
+  fi
+}
+
+# Create the chat directory of the project root in args,
+# the file in it that turns chatting on for the project's sessions,
+# and a new chat file; print the chat file's path.
+# The file is created only where none has the name,
+# so that two sessions starting in the same second never share one.
+new_chat() {
+  declare directory="${args[1]%/}/.meta/chat-file"
+  declare file
+  mkdir -p -- "${directory}/drafts" || return
+  : >>"${directory}/enabled" || return
+  exclude_meta
+  for _ in 1 2 3; do
+    file="${directory}/$(date -u +%Y-%m-%dT%H%M%SZ).md" || return
+    if (set -C && : >"${file}") 2>/dev/null; then
+      printf '%s\n' "${file}"
+      return
+    fi
+    sleep 1 || return
+  done
+  warn "could not create a new chat file in '${directory}'"
+  return 1
+}
+
+# Append the message file in args to the chat file in args
+# in the agent's turn, starting the turn where the file has none,
+# then remove the message file, which a refusal keeps for a retry.
+# The message comes from a file, not standard input,
+# so that agents need not quote Markdown for a shell.
+# The file is appended to, never replaced,
+# so that nothing the user wrote is lost and an open editor keeps the file.
+say() {
+  declare file="${args[1]}" message_file="${args[2]}"
+  declare turn message headings last_byte text=''
+  require_file "${file}" || return
+  turn="$(whose_turn "${file}")" || return
+  case "${turn}" in
+  agent | none) ;;
+  *)
+    warn "not the agent's turn in '${file}': ${turn}"
+    return 1
+    ;;
+  esac
+  require_closed_fences "${file}" || return
+  if ! [[ -f "${message_file}" ]]; then
+    warn "no message file '${message_file}'"
+    return 1
+  fi
+  message="$(cat -- "${message_file}")" || return
+  if [[ -z "${message//[[:space:]]/}" ]]; then
+    warn "no message in '${message_file}'"
+    return 1
+  fi
+  if ! headings="$(level_2_headings <<<"${message}")"; then
+    warn "the message leaves a fenced code block open; close it"
+    return 1
+  fi
+  if [[ -n "${headings}" ]]; then
+    warn "the message has a level-2 heading; use ### or lower"
+    return 1
+  fi
+  last_byte="$(tail -c 1 -- "${file}")" || return
+  if [[ -n "${last_byte}" ]]; then
+    text+=$'\n'
+  fi
+  if [[ "${turn}" == none ]]; then
+    if [[ -s "${file}" ]]; then
+      text+=$'\n'
+    fi
+    text+=$'## Agent\n'
+  fi
+  text+=$'\n'"${message}"$'\n'
+  printf '%s' "${text}" >>"${file}" || return
+  # The message is sent: failing here would have it sent again.
+  if ! rm -f -- "${message_file}"; then
+    warn "sent, but could not remove '${message_file}'"
+  fi
+}
+
+# End the agent's turn in the chat file in args, handing it to the user.
+over() {
+  declare file="${args[1]}"
+  declare turn last_byte text=''
+  require_file "${file}" || return
+  turn="$(whose_turn "${file}")" || return
+  if [[ "${turn}" != agent ]]; then
+    warn "not the agent's turn in '${file}': ${turn}"
+    return 1
+  fi
+  require_closed_fences "${file}" || return
+  last_byte="$(tail -c 1 -- "${file}")" || return
+  if [[ -n "${last_byte}" ]]; then
+    text+=$'\n'
+  fi
+  text+=$'\n## User\n'
+  printf '%s' "${text}" >>"${file}" || return
+  # The user's editor may have saved since the check.
+  turn="$(whose_turn "${file}")" || return
+  if [[ "${turn}" != user ]]; then
+    warn "'## User' was appended to '${file}'," \
+      "but the turn is ${turn}, not the user's"
+    return 1
+  fi
+}
+
+# Print the user's message in the chat file in args:
+# the lines between the last "## User" heading and the last "## Agent",
+# outside fenced code blocks, without blank lines at either end
+# or the carriage returns of Windows line endings.
+# Print nothing where there is no "## User" section.
+read_message() {
+  declare file="${args[1]}"
+  declare turn headings number heading
+  declare -i user=0 agent=0
+  require_file "${file}" || return
+  turn="$(whose_turn "${file}")" || return
+  if [[ "${turn}" != agent ]]; then
+    warn "no message from the user in '${file}': the turn is ${turn}"
+    return 1
+  fi
+  file_headings "${file}" || return
+  while IFS=$'\t' read -r number heading; do
+    if [[ "${heading}" =~ ^'## User'[[:space:]]*$ ]]; then
+      user="${number}"
+    elif [[ "${heading}" =~ ^'## Agent'[[:space:]]*$ ]]; then
+      agent="${number}"
+    fi
+  done <<<"${headings}"
+  if ((user == 0)); then
+    return
+  fi
+  awk -v first="$((user + 1))" -v last="$((agent - 1))" '
+    NR >= first && NR <= last {
+      sub(/\r$/, "")
+      line[NR] = $0
+    }
+    END {
+      while (first <= last && line[first] ~ /^[[:space:]]*$/) first++
+      while (last >= first && line[last] ~ /^[[:space:]]*$/) last--
+      for (i = first; i <= last; i++) print line[i]
+    }
+  ' "${file}"
+}
+
+# Print how far the user is from handing the turn back in file:
+# handed_back where its last level-2 heading is "## Agent"
+# followed by one line or more, all blank;
+# waiting where it is the user's turn, there is no turn yet,
+# or nothing follows "## Agent", as while the heading is typed;
+# text_after where a line that is not blank follows "## Agent";
+# other where the last level-2 heading names neither turn.
+hand_back_state() {
+  declare file="$1"
+  declare turn headings last
+  turn="$(whose_turn "${file}")" || return
+  if [[ "${turn}" != agent ]]; then
+    case "${turn}" in
+    other) printf 'other\n' ;;
+    *) printf 'waiting\n' ;;
+    esac
+    return
+  fi
+  file_headings "${file}" || return
+  last="${headings##*$'\n'}"
+  last="${last%%$'\t'*}"
+  awk -v first="$((last + 1))" '
+    NR >= first {
+      lines++
+      if ($0 !~ /^[[:space:]]*$/) text = 1
+    }
+    END {
+      if (text) print "text_after"
+      else if (lines) print "handed_back"
+      else print "waiting"
+    }
+  ' "${file}" || return
+}
+
+# Fail where file is missing, checking again a second later,
+# since an editor saving by rename leaves no file for a moment.
+require_file_to_stay() {
+  declare file="$1"
+  if [[ -f "${file}" ]]; then
+    return
+  fi
+  sleep 1 || return
+  require_file "${file}" || return
+}
+
+# Wait until the user hands the turn back in the chat file in args,
+# as hand_back_state says,
+# confirmed by a second check a second later,
+# so that a save caught halfway does not end it.
+# Log a state that keeps the turn from being handed back
+# once it is seen twice in a row,
+# such as a misspelled "## agent" or text after "## Agent",
+# which would otherwise leave the user waiting with no sign why.
+# Fail only where the file goes.
+# The file is read again only where its modification time or size changed,
+# so that polling costs little while the user is away;
+# a file watcher would need a tool that is not always installed.
+wait_for_turn() {
+  declare file="${args[1]}"
+  declare state='' previous='' logged='' signature seen=''
+  while :; do
+    require_file_to_stay "${file}" || return
+    signature="$(stat -c '%y %s' -- "${file}" 2>/dev/null)" || signature=''
+    if [[ -z "${signature}" || "${signature}" != "${seen}" ]]; then
+      seen="${signature}"
+      # Failing to read is taken as a file being replaced; checked again.
+      state="$(hand_back_state "${file}" 2>/dev/null)" || state=unreadable
+    fi
+    if [[ "${state}" == handed_back ]]; then
+      sleep 1 || return
+      require_file_to_stay "${file}" || return
+      state="$(hand_back_state "${file}" 2>/dev/null)" || state=unreadable
+      if [[ "${state}" == handed_back ]]; then
+        return
+      fi
+      seen=''
+    fi
+    if [[ "${state}" != "${previous}" ]]; then
+      logged=''
+    elif [[ -z "${logged}" ]]; then
+      case "${state}" in
+      other)
+        log "still waiting: the last level-2 heading" \
+          "is neither '## Agent' nor '## User'"
+        ;;
+      text_after)
+        log "still waiting: only blank lines may follow the last '## Agent'"
+        ;;
+      unreadable) log "still waiting: could not read the chat file" ;;
+      esac
+      logged=1
+    fi
+    previous="${state}"
+    sleep "${CHAT_FILE_INTERVAL:-2}" || return
+  done
+}
+
+# Run the command in args: COMMAND and its OPERAND.
+# Reads CHAT_FILE_INTERVAL for wait.
+# Errors with a chat file are also logged to FILE.log beside it.
+run() {
+  declare log_file=''
+  if [[ "${args[0]}" != new ]]; then
+    log_file="${args[1]}.log"
+  fi
+  case "${args[0]}" in
+  new) new_chat || return ;;
+  say) say || return ;;
+  over) over || return ;;
+  read) read_message || return ;;
+  turn)
+    require_file "${args[1]}" || return
+    whose_turn "${args[1]}" || return
+    ;;
+  wait) wait_for_turn || return ;;
+  esac
+}
+
+main() {
+  declare script_name
+  script_name="$(basename -- "${BASH_SOURCE[0]}")" || return
+
+  declare -A kwargs=()
+  declare -a args=()
+
+  parse_arguments "$@" || return
+  if [[ -n "${kwargs[help]+defined}" ]]; then
+    __help
+    return
+  fi
+
+  run || return
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -euo pipefail
+  main "$@"
+fi

@@ -51,7 +51,8 @@ A project's own `AGENTS.md` adds to these.
   Mail is kept until handled, then only as long as convenient:
   nothing backs it up, so what matters goes into a record.
   Tools I run may keep their own configuration there too,
-  such as `.meta/dockered-claude/config`.
+  such as `.meta/dockered-claude/config`,
+  and skills their own state in `.meta/<skill-name>/`.
   Do not add other state files or directories to the project tree.
 - Do not edit tool configuration under `.meta/`;
   propose changes as a draft in `.meta/drafts/` instead.
