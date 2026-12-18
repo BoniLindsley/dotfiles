@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+
+# responsibility: Run the repo-chat version that the project's chat uses.
+# |- The version is the user's clone's, which agents cannot write;
+#    `init` runs the latest installed, as it sets up or repairs.
+
+__help() {
+  cat <<HELP
+Usage: ${script_name} [--help] COMMAND [ARGUMENT...]
+
+Run COMMAND with the repo-chat version
+that the chat of the project in the current directory uses.
+\`init\` runs the latest version installed.
+\`${script_name} COMMAND --help\` describes a command.
+
+The version is \`ai-agents.repo-chat.version\` in the Git config
+of the user's clone, ${clones_dir}/NAME,
+found through the link .meta/repo-chat/user,
+which must name it in exactly that form.
+The clone's \`ai-agents.repo-chat.project\` must be the current directory.
+
+  -h, --help              Show this help
+HELP
+}
+
+warn() {
+  printf '%s: %s\n' "${script_name}" "$*" >&2
+}
+
+parse_arguments() {
+  if (($# == 0)); then
+    warn "expected a COMMAND; see --help"
+    return 1
+  fi
+  case "$1" in
+  -h | --help) kwargs[help]=1 ;;
+  -?*)
+    warn "unknown option '$1'"
+    return 1
+    ;;
+  *) args+=("$@") ;;
+  esac
+}
+
+# The forms of a clone's name, as mailroom's mailbox names, and a version.
+name_pattern='^[a-z0-9][a-z0-9-]{0,62}$'
+version_pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
+
+# Print the highest version installed in the skill.
+latest_version() {
+  declare path
+  declare -a versions=()
+  for path in "${skill_dir}/versions/"*/; do
+    path="${path%/}"
+    if [[ "${path##*/}" =~ ${version_pattern} ]]; then
+      versions+=("${path##*/}")
+    fi
+  done
+  if ((${#versions[@]} == 0)); then
+    warn "no version installed in ${skill_dir}/versions"
+    return 1
+  fi
+  printf '%s\n' "${versions[@]}" | sort -V | tail -n 1
+}
+
+# Print the version of the current directory's chat.
+# The link is read, never followed: agents can write it.
+# Its target is used only in the one form that names a clone of the user's,
+# whose config agents cannot write, and that config names the project.
+project_version() {
+  declare project link target config clone_project version
+  project="$(pwd -P)" || return
+  link="${project}/.meta/repo-chat/user"
+  if [[ ! -L "${link}" ]]; then
+    warn "no link ${link}: run \`${script_name} init\` on the host"
+    return 1
+  fi
+  target="$(readlink -- "${link}")" || return
+  if [[ "${target%/*}" != "${clones_dir}" ]] ||
+    [[ ! "${target##*/}" =~ ${name_pattern} ]]; then
+    warn "${link} is not of the form ${clones_dir}/NAME: it is '${target}';" \
+      "run \`${script_name} init\` on the host"
+    return 1
+  fi
+  config="${target}/.git/config"
+  # --file reads that file alone, without includes or the clone's hooks.
+  clone_project="$(
+    git config --file "${config}" --get ai-agents.repo-chat.project
+  )" || clone_project=""
+  if [[ "${clone_project}" != "${project}" ]]; then
+    warn "${target} is not the clone of ${project}:" \
+      "run \`${script_name} init\` on the host"
+    return 1
+  fi
+  version="$(
+    git config --file "${config}" --get ai-agents.repo-chat.version
+  )" || version=""
+  if [[ ! "${version}" =~ ${version_pattern} ]]; then
+    warn "'${version}' in ${config} is not a version"
+    return 1
+  fi
+  printf '%s\n' "${version}"
+}
+
+# Run the version's tool with args: the latest for init, else the project's.
+# Reads skill_dir and clones_dir.
+run() {
+  declare version tool
+  if [[ "${args[0]}" == init ]]; then
+    version="$(latest_version)" || return
+  else
+    version="$(project_version)" || return
+  fi
+  tool="${skill_dir}/versions/${version}/bin/repo-chat"
+  if [[ ! -x "${tool}" ]]; then
+    warn "version ${version} is not installed in ${skill_dir}/versions"
+    return 1
+  fi
+  "${tool}" "${args[@]}" || return
+}
+
+main() {
+  declare script_name skill_dir clones_dir
+  script_name="$(basename -- "${BASH_SOURCE[0]}")" || return
+  skill_dir="$(realpath -- "${BASH_SOURCE[0]}")" || return
+  skill_dir="${skill_dir%/*/*}"
+  clones_dir="${HOME}/.local/share/ai-agents/repo-chat"
+
+  declare -A kwargs=()
+  declare -a args=()
+
+  parse_arguments "$@" || return
+  if [[ -n "${kwargs[help]+defined}" ]]; then
+    __help
+    return
+  fi
+
+  run || return
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -euo pipefail
+  main "$@"
+fi
