@@ -31,6 +31,51 @@ Records start on 2026-11-15; earlier reasons were not kept.
     whose one camelCase function stood out in a snake_case codebase:
     "Prefer `snake_case` for function and method names."
     User, 2026-11-28, agreed to the change.
+- **D-3** `[accepted]` 1.2.0: Trailing return types, labelled include groups,
+  trailing underscores on private members, member functions in alphabetical order.
+  - Change: a section "Includes":
+    groups under the comments `// Corresponding header.`,
+    `// Internal headers.`, `// External dependencies.`,
+    `// C++ standard libraries.` and `// System libraries.`, in that order,
+    sorted within each group, also inside an `#if` block,
+    with where test, C, POSIX, Windows and the project's own headers go,
+    a C header going by what the file uses it for.
+  - Change: a section "Return Types":
+    trailing return types on functions, `-> void` included,
+    not in function types;
+    on lambdas only where deduction fails or gives the wrong type.
+  - Change: in "Naming", data members declared directly
+    in a class's `private:` section end with an underscore,
+    static constants included.
+  - Change: in "Class Design", member functions in alphabetical order
+    within each access section,
+    after constructors, assignment operators and the destructor,
+    with overloads together;
+    one added to an unsorted section placed where it sorts,
+    without reordering the rest.
+  - Change: the description updated to match.
+  - Reason: user, 2026-12-18, asked which conventions a project follows
+    that agents would likely miss on a new project,
+    and chose four: trailing return types, labelled include groups,
+    trailing underscores on private data members,
+    and members in alphabetical order.
+    Then: "Add a 'System libraries' comment section for POSIX and OS libraries,
+    after the 'C++ standard libraries'."
+    The exceptions and the placement of headers came from a review
+    finding where agents would misread the rules;
+    the user agreed to them all.
+    A second review checked the rules against a codebase following them;
+    the user agreed to sorting within include groups,
+    grouping inside `#if` blocks, placing C headers by use,
+    and placing new member functions in unsorted sections where they sort;
+    on private static constants: "keep underscore for constants."
+    The user chose to sort member functions only,
+    leaving data members out of the skill:
+    that codebase does not sort them,
+    and reordering them changes the order they are initialised in.
+    Not added, at the user's choice:
+    a section of its own for each kind of member,
+    though most of that codebase's classes repeat access labels for that.
 - **D-4** `[accepted]` 1.2.0: One statement that the codebase's conventions win.
   - Change: the opening paragraph replaced by one
     saying that these are preferences for code without a convention,
