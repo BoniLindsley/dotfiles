@@ -56,6 +56,11 @@ Log events of directories and their subdirectories:
 python3 -m bonipy35 fsmonitor --recursive PATH...
 ```
 
+## Maildir reader
+
+See the [mailpeek documentation](src/bonipy35/mailpeek/README.md)
+for listing the messages of a maildir and reading them in an editor.
+
 ## tmux tray
 
 See the [tmuxtray documentation](src/bonipy35/tmuxtray/README.md)

@@ -229,6 +229,8 @@ class Screen:
         return Action.COPY_RIGHT_TO_LEFT
 
     def _move(self, offset: int) -> None:
+        # Copied in mailpeek, which pylint 4.1.5 reports.
+        # pylint: disable=duplicate-code
         if not self.rows:
             self.cursor = self.top = 0
             return
@@ -239,6 +241,7 @@ class Screen:
             self.top = self.cursor - self.page + 1
         # Fill the page when rows were removed below it.
         self.top = max(0, min(self.top, len(self.rows) - self.page))
+        # pylint: enable=duplicate-code
 
     def _expand(self) -> None:
         current = self.current()

@@ -44,6 +44,8 @@ def fixture_window(
     return window
 
 
+# Copied in test_mailpeek, which pylint 4.1.5 reports.
+# pylint: disable=duplicate-code
 class Keys:
     """Feed keys to ``App.run``, each once it waits for one."""
 
@@ -62,6 +64,9 @@ class Keys:
         self.queue.put_nowait(ord(key) if isinstance(key, str) else key)
         if key != "q":
             await self.waiting.wait()
+
+
+# pylint: enable=duplicate-code
 
 
 class Fakes:
@@ -107,11 +112,13 @@ def play(
     app = make_app(window, fakes)
 
     async def main() -> None:
+        # pylint: disable=duplicate-code
         keys = Keys()
         running = asyncio.ensure_future(app.run(keys.getch))
         await keys.waiting.wait()
         await scenario(app, keys)
         await running
+        # pylint: enable=duplicate-code
 
     asyncio_ext.run(main())
     return app
