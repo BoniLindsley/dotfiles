@@ -15,6 +15,7 @@ import unicodedata
 from typing import Dict, List, Tuple, Union
 
 # Internal modules.
+from .folders import Folder
 from .store import Summary
 
 _Row = typing.TypeVar("_Row")
@@ -26,6 +27,7 @@ class Action(enum.Enum):
     NONE = "none"
     QUIT = "quit"
     OPEN = "open"
+    BACK = "back"
 
 
 class Style(enum.Enum):
@@ -57,6 +59,10 @@ _UP = (curses.KEY_UP, ord("k"))
 _FIRST = (curses.KEY_HOME, ord("g"))
 _LAST = (curses.KEY_END, ord("G"))
 _OPEN = (curses.KEY_ENTER, ord("\n"), ord("\r"))
+_BACK = (curses.KEY_LEFT, ord("h"), curses.KEY_BACKSPACE, 127, 8)
+
+# Folder counts, as "12/340", and a space after them.
+_COUNTS_WIDTH = len("100000/100000 ")
 
 
 def char_width(char: str) -> int:
@@ -231,10 +237,28 @@ class ListScreen(typing.Generic[_Row]):
 
 
 class Screen(ListScreen[Summary]):
-    """Message summaries, newest first."""
+    """Message summaries, newest first.
+
+    With ``back``, keys can ask to go back to the folders.
+    """
 
     keys = KEYS
     empty = "No messages.  q quit"
+
+    def __init__(
+        self, *, title: str = "", height: int = 24, back: bool = False
+    ) -> None:
+        super().__init__(title=title, height=height)
+        self.back = back
+        if back:
+            self.keys = "Enter open  h back  q quit"
+            self.empty = "No messages.  h back  q quit"
+
+    def key(self, key: int) -> Action:
+        if self.back and key in _BACK:
+            self.message = ""
+            return Action.BACK
+        return super().key(key)
 
     def order(self, rows: typing.Iterable[Summary]) -> List[Summary]:
         return sorted(rows, key=_newest_first, reverse=True)
@@ -255,4 +279,23 @@ class Screen(ListScreen[Summary]):
             row.subject,
         )
         style = Style.NORMAL if "S" in row.flags else Style.UNSEEN
+        return fit(text, width), style
+
+
+class FolderScreen(ListScreen[Folder]):
+    """Folders with their unread and total messages, in the given order."""
+
+    keys = "unread/total  Enter open  q quit"
+    empty = "No folders.  q quit"
+
+    def order(self, rows: typing.Iterable[Folder]) -> List[Folder]:
+        return list(rows)
+
+    def identify(self, row: Folder) -> str:
+        return row.path
+
+    def row_line(self, row: Folder, width: int) -> Segment:
+        counts = "{}/{}".format(row.unread, row.total)
+        text = "{:>{}} {}".format(counts, _COUNTS_WIDTH - 1, row.name)
+        style = Style.UNSEEN if row.unread else Style.NORMAL
         return fit(text, width), style

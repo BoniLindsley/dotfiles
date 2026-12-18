@@ -4,15 +4,18 @@
 import curses
 import time
 
-from typing import Iterator, List, Union
+from typing import Any, Iterator, List, Union
 
 # External dependencies.
 import pytest
 
 # Internal modules.
+from bonipy35.mailpeek.folders import Folder
 from bonipy35.mailpeek.screen import (
     Action,
+    FolderScreen,
     Line,
+    ListScreen,
     Screen,
     Style,
     char_width,
@@ -69,7 +72,7 @@ def text(line: Line) -> str:
     return "".join(segment[0] for segment in line)
 
 
-def press(screen: Screen, *keys: Union[int, str]) -> List[Action]:
+def press(screen: "ListScreen[Any]", *keys: Union[int, str]) -> List[Action]:
     return [
         screen.key(ord(key) if isinstance(key, str) else key) for key in keys
     ]
@@ -233,6 +236,30 @@ class TestScreenKey:
         assert screen.cursor == 0
 
 
+class TestScreenBack:
+    @pytest.mark.parametrize(
+        "key", [curses.KEY_LEFT, "h", curses.KEY_BACKSPACE, 127, 8]
+    )
+    def test_back(self, key: Union[int, str]) -> None:
+        screen = Screen(back=True)
+        screen.message = "Hi"
+        assert press(screen, key) == [Action.BACK]
+        assert screen.message == ""
+
+    def test_not_without_folders(self) -> None:
+        assert press(Screen(), "h") == [Action.NONE]
+
+    def test_status(self) -> None:
+        screen = Screen(height=3, back=True)
+        assert text(screen.lines(40)[-1]) == fit(
+            "No messages.  h back  q quit", 40
+        )
+        screen.refresh([summary("a")])
+        assert text(screen.lines(40)[-1]) == fit(
+            "1/1  Enter open  h back  q quit", 40
+        )
+
+
 class TestScreenResize:
     def test_keeps_cursor_shown(self) -> None:
         screen = Screen(height=12)
@@ -296,3 +323,54 @@ class TestScreenLines:
     def test_status_without_messages(self) -> None:
         screen = Screen(height=3)
         assert text(screen.lines(30)[-1]) == fit("No messages.  q quit", 30)
+
+
+def folder(name: str, *, unread: int = 0, total: int = 0) -> Folder:
+    return Folder(
+        name=name, path="/Mail/." + name, unread=unread, total=total
+    )
+
+
+class TestFolderScreen:
+    def test_layout(self) -> None:
+        screen = FolderScreen(title="~/Mail", height=5)
+        screen.refresh(
+            [
+                folder("Inbox", unread=12, total=340),
+                folder("Sent", total=5),
+            ]
+        )
+        lines = screen.lines(40)
+        assert [text(line) for line in lines] == [
+            fit("~/Mail", 40),
+            fit("       12/340 Inbox", 40),
+            fit("          0/5 Sent", 40),
+            " " * 40,
+            fit("1/2  unread/total  Enter open  q quit", 40),
+        ]
+        assert [line[0][1] for line in lines[1:3]] == [
+            Style.UNSEEN,
+            Style.NORMAL,
+        ]
+
+    def test_keeps_order_and_cursor(self) -> None:
+        screen = FolderScreen()
+        screen.refresh([folder("b"), folder("a")])
+        press(screen, "j")
+        screen.refresh([folder("c"), folder("b"), folder("a")])
+        assert [row.name for row in screen.rows] == ["c", "b", "a"]
+        current = screen.current()
+        assert current is not None and current.name == "a"
+
+    def test_open_and_quit(self) -> None:
+        screen = FolderScreen()
+        screen.refresh([folder("a")])
+        assert press(screen, "\n", "h", "q") == [
+            Action.OPEN,
+            Action.NONE,
+            Action.QUIT,
+        ]
+
+    def test_status_without_folders(self) -> None:
+        screen = FolderScreen(height=3)
+        assert text(screen.lines(30)[-1]) == fit("No folders.  q quit", 30)
