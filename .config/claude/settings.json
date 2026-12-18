@@ -4,6 +4,7 @@
     "pr": "",
     "sessionUrl": false
   },
+  "effortLevel": "high",
   "enableArtifact": false,
   "feedbackDrafts": "off",
   "idleCompaction": false,
