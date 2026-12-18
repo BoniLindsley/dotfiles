@@ -27,6 +27,30 @@ Unread messages are bold.
 | Enter | Open the message in the editor |
 | `q` | Quit |
 
+## Browse folders
+
+Give the top of a Maildir++ maildir,
+as Dovecot, Courier or mbsync with `SubFolders Maildir++` keep it:
+
+```sh
+python3 -m bonipy35.mailpeek ~/Mail
+```
+
+If it has folders, such as `.Sent` or `.Archive.2025`,
+mailpeek lists them first,
+starting with the top as `Inbox`,
+and showing `.Archive.2025` as `Archive/2025`.
+Each shows its unread and total messages,
+and folders with unread messages are bold.
+The counts are updated when you return to the list.
+
+| Key | Action |
+| --- | --- |
+| Up, Down, `k`, `j`, PgUp, PgDn, Home, End | Move |
+| Enter | Show the messages of the folder |
+| Left, `h`, Backspace | From the messages, return to the folders |
+| `q` | Quit |
+
 ## Read a message
 
 Enter opens the message file itself in `$VISUAL`,
