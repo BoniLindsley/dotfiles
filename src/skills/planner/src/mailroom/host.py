@@ -44,6 +44,21 @@ def host_lock(home: str) -> Iterator[None]:
         os.close(descriptor)
 
 
+def check_user_link(link: str) -> None:
+    """Refuse a user's link other than the relative one init makes,
+    which dangles in a container that mounts only the links."""
+    try:
+        target = os.readlink(link)
+    except OSError:
+        target = ""
+    if target != common.USER_LINK:
+        raise common.MailError(
+            "{} must be a symlink to {}: run mailroom init --user".format(
+                common.clean(link), common.USER_LINK
+            )
+        )
+
+
 def project_of(link: str) -> str:
     """Return the project directory that a mailbox symlink names."""
     try:
@@ -66,11 +81,14 @@ def initialise(name: Union[None, str]) -> str:
     project = os.path.realpath(os.getcwd())
     if not name:
         name = os.path.basename(project)
-    if not common.NAME_PATTERN.match(name) or name == common.COURIER:
+    if not common.NAME_PATTERN.match(name) or name in (
+        common.COURIER,
+        common.USER,
+    ):
         raise common.MailError(
             "{!r} cannot be a mailbox name: give one to init, of lower"
-            " case letters, digits and hyphens, other than {}".format(
-                common.clean(name), common.COURIER
+            " case letters, digits and hyphens, other than {} and {}".format(
+                common.clean(name), common.COURIER, common.USER
             )
         )
     home = mailroom_home()
@@ -128,3 +146,31 @@ def initialise(name: Union[None, str]) -> str:
         "The mailbox of {} is {}.\n"
         "In a git repository, exclude /.meta/ in .git/info/exclude.\n"
     ).format(name, common.clean(project) + MAIL_SUFFIX)
+
+
+def initialise_user() -> str:
+    """Make the user's Maildir in the mailroom home, out of agents' reach,
+    and its relative link."""
+    home = mailroom_home()
+    with host_lock(home):
+        mailbox = os.path.join(home, common.USER)
+        try:
+            files.Mailbox(home, create=True, parts=(common.USER,)).close()
+        except OSError as error:
+            raise common.MailError(
+                "cannot make {}: {}; symlinks are not followed there".format(
+                    common.clean(mailbox), error.strerror
+                )
+            )
+        link = os.path.join(home, "maildirs", common.USER)
+        if not os.path.lexists(link):
+            os.symlink(common.USER_LINK, link)
+        elif not os.path.islink(link) or os.readlink(link) != common.USER_LINK:
+            raise common.MailError(
+                "{} must be a symlink to {}: remove it and run init"
+                " --user again".format(common.clean(link), common.USER_LINK)
+            )
+    return (
+        "The user's mailbox is {}.\n"
+        "Point a mail client at it; its sent folder must not be {}.\n"
+    ).format(common.clean(mailbox), common.SENT)

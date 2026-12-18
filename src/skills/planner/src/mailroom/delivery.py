@@ -17,6 +17,15 @@ from . import common, files, host, messages
 PLANNER = "planner"
 
 
+def allowed(sender: str, recipient: str) -> bool:
+    """The user with anyone, and the planner with projects."""
+    if (sender == common.USER) != (recipient == common.USER):
+        return True
+    return common.USER not in (sender, recipient) and (
+        (sender == PLANNER) != (recipient == PLANNER)
+    )
+
+
 class Log:
     """What was delivered, as the host saw it, out of agents' reach."""
 
@@ -112,10 +121,16 @@ class Courier:
             if not common.NAME_PATTERN.match(name) or name == common.COURIER:
                 self._fail(name, "not a usable mailbox name")
                 continue
-            project = ""
+            fix = ""
             try:
-                project = host.project_of(os.path.join(links, name))
-                mailbox = files.Mailbox(project)
+                if name == common.USER:
+                    fix = "run mailroom init --user"
+                    host.check_user_link(os.path.join(links, name))
+                    mailbox = files.Mailbox(self.home, parts=(common.USER,))
+                else:
+                    project = host.project_of(os.path.join(links, name))
+                    fix = "run mailroom init {} in {}".format(name, project)
+                    mailbox = files.Mailbox(project)
             except common.MailError as error:
                 self.unusable.add(name)
                 self._fail(name, str(error))
@@ -124,8 +139,7 @@ class Courier:
                 self.unusable.add(name)
                 self._fail(
                     name,
-                    "no usable mailbox ({}): run mailroom init {}"
-                    " in {}".format(error.strerror, name, project),
+                    "no usable mailbox ({}): {}".format(error.strerror, fix),
                 )
                 continue
             # With two names, one project could send as either.
@@ -168,9 +182,10 @@ class Courier:
 
     def _deliver(self, message: messages.Message) -> None:
         sender, recipient = message.sender, message.recipient
-        if (sender == PLANNER) == (recipient == PLANNER):
+        if not allowed(sender, recipient):
             raise common.Refusal(
-                "mail goes only between the planner and projects"
+                "mail goes only between the user and agents,"
+                " or the planner and projects"
             )
         base = common.file_id(sender, message.message_id)
         digest = message.digest()

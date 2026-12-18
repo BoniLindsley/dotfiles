@@ -75,6 +75,11 @@ def make_parser() -> argparse.ArgumentParser:
         " named after it by default",
     )
     init.add_argument("name", metavar="NAME", nargs="?", default="")
+    init.add_argument(
+        "--user",
+        action="store_true",
+        help="make the user's mailbox in the mailroom home instead",
+    )
     add_command(
         subparsers,
         "deliver",
