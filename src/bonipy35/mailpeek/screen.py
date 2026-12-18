@@ -17,6 +17,8 @@ from typing import Dict, List, Tuple, Union
 # Internal modules.
 from .store import Summary
 
+_Row = typing.TypeVar("_Row")
+
 
 class Action(enum.Enum):
     """What the caller should do after a key."""
@@ -105,18 +107,24 @@ def _newest_first(summary: Summary) -> Tuple[bool, float, str]:
     return summary.date is not None, summary.date or 0.0, summary.key
 
 
-class Screen:
-    """Message summaries as a scrollable list, newest first.
+class ListScreen(typing.Generic[_Row]):
+    """Rows as a scrollable list, with a title and a status line.
 
     ``height`` is the number of terminal rows;
-    one names the maildir and one is the status line.
+    one shows the title and one is the status line.
+    Subclasses say how rows are ordered, identified and drawn.
     """
+
+    # Keys shown in the status line.
+    keys = ""
+    # Status line without rows.
+    empty = ""
 
     def __init__(self, *, title: str = "", height: int = 24) -> None:
         self.title = title
         self.height = height
         self.message = ""
-        self.rows = []  # type: List[Summary]
+        self.rows = []  # type: List[_Row]
         self.cursor = 0
         self.top = 0
 
@@ -125,24 +133,37 @@ class Screen:
         """Number of rows shown at once."""
         return max(1, self.height - HEADER_ROWS - 1)
 
-    def current(self) -> Union[None, Summary]:
+    def current(self) -> Union[None, _Row]:
         return self.rows[self.cursor] if self.rows else None
 
     def cursor_row(self) -> Union[None, int]:
-        """Screen row of the cursor, or None without messages."""
+        """Screen row of the cursor, or None without rows."""
         if not self.rows:
             return None
         return self.cursor - self.top + HEADER_ROWS
 
-    def refresh(self, summaries: typing.Iterable[Summary]) -> None:
-        """Show new summaries, keeping the cursor on its message."""
+    def refresh(self, rows: typing.Iterable[_Row]) -> None:
+        """Show new rows, keeping the cursor on its row."""
         current = self.current()
-        self.rows = sorted(summaries, key=_newest_first, reverse=True)
+        self.rows = self.order(rows)
         if current is not None:
-            keys = [summary.key for summary in self.rows]
-            if current.key in keys:
-                self.cursor = keys.index(current.key)
+            identities = [self.identify(row) for row in self.rows]
+            identity = self.identify(current)
+            if identity in identities:
+                self.cursor = identities.index(identity)
         self._move(0)
+
+    def order(self, rows: typing.Iterable[_Row]) -> List[_Row]:
+        """Rows in the order to show them."""
+        raise NotImplementedError  # pragma: no cover
+
+    def identify(self, row: _Row) -> str:
+        """What stays the same when a row changes."""
+        raise NotImplementedError  # pragma: no cover
+
+    def row_line(self, row: _Row, width: int) -> Segment:
+        """A row drawn ``width`` columns wide."""
+        raise NotImplementedError  # pragma: no cover
 
     def resize(self, height: int) -> None:
         """Fit the page to a new number of terminal rows."""
@@ -193,7 +214,7 @@ class Screen:
         """Lines to draw, each ``width`` columns wide."""
         lines = [[(fit(self.title, width), Style.HEADER)]]  # type: List[Line]
         shown = self.rows[self.top : self.top + self.page]
-        lines.extend([self._row_line(row, width)] for row in shown)
+        lines.extend([self.row_line(row, width)] for row in shown)
         lines.extend(
             [(fit("", width), Style.NORMAL)]
             for _ in range(self.page - len(shown))
@@ -205,11 +226,23 @@ class Screen:
         if self.message:
             return self.message
         if not self.rows:
-            return "No messages.  q quit"
-        return "{}/{}  {}".format(self.cursor + 1, len(self.rows), KEYS)
+            return self.empty
+        return "{}/{}  {}".format(self.cursor + 1, len(self.rows), self.keys)
 
-    @staticmethod
-    def _row_line(row: Summary, width: int) -> Segment:
+
+class Screen(ListScreen[Summary]):
+    """Message summaries, newest first."""
+
+    keys = KEYS
+    empty = "No messages.  q quit"
+
+    def order(self, rows: typing.Iterable[Summary]) -> List[Summary]:
+        return sorted(rows, key=_newest_first, reverse=True)
+
+    def identify(self, row: Summary) -> str:
+        return row.key
+
+    def row_line(self, row: Summary, width: int) -> Segment:
         text_columns = width - _MARKS_WIDTH - _DATE_WIDTH - 1
         dated = text_columns >= _MIN_TEXT_WIDTH
         if not dated:

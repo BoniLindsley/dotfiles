@@ -33,6 +33,8 @@ READING = "Reading messages..."
 
 _Identity = Tuple[int, int, int]
 
+_Row = typing.TypeVar("_Row")
+
 
 def attributes() -> Dict[screen.Style, int]:
     """Curses attributes by style."""
@@ -45,7 +47,7 @@ def attributes() -> Dict[screen.Style, int]:
 
 def draw(
     window: "curses.window",
-    view: screen.Screen,
+    view: "screen.ListScreen[typing.Any]",
     styles: Dict[screen.Style, int],
 ) -> None:
     """Draw the screen, fitting it to the window first."""
@@ -89,42 +91,40 @@ def _identity(path: str) -> Union[None, _Identity]:
     return stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
-class App:
-    """Show the messages of ``maildir``, scanning again when ``changed``.
+class ListApp(typing.Generic[_Row]):
+    """Show the rows of ``view``, from ``scan``, again when ``changed``.
 
-    Scans run in an executor thread,
-    and keys are read only while no editor runs,
-    so that the editor gets them.
+    Scans run in an executor thread.
+    `act` handles what keys ask for.
     """
 
     def __init__(
         self,
         *,
-        view: screen.Screen,
+        view: screen.ListScreen[_Row],
         window: "curses.window",
-        maildir: store.Store,
-        edit: Edit,
+        scan: Callable[[threading.Event], List[_Row]],
         styles: Union[None, Dict[screen.Style, int]] = None
     ) -> None:
         self.view = view
         self.window = window
-        self.maildir = maildir
-        self.edit = edit
+        self.scan = scan
         self.styles = styles or {style: 0 for style in screen.Style}
         # Set to scan again, such as when the maildir changed.
         self.changed = asyncio.Event()
         # Set when a scan ends, such as for waiting until the list is current.
         self.scanned = asyncio.Event()
         self.stopping = threading.Event()
-        self._scanning = (
-            None
-        )  # type: Union[None, asyncio.Future[List[store.Summary]]]
+        self._scanning = None  # type: Union[None, asyncio.Future[List[_Row]]]
 
     def draw(self) -> None:
         draw(self.window, self.view, self.styles)
 
-    async def run(self, getch: Callable[[], Awaitable[int]]) -> None:
-        """Scan, then handle keys and changes until ``q``."""
+    async def run(self, getch: Callable[[], Awaitable[int]]) -> screen.Action:
+        """Scan, then handle keys and changes until `act` ends the run.
+
+        Return the action that ended it.
+        """
         self.view.message = READING
         self.changed.set()
         key = None  # type: Union[None, asyncio.Future[int]]
@@ -140,16 +140,18 @@ class App:
                 if key.done():
                     action = self.view.key(key.result())
                     key = None
-                    if action is screen.Action.QUIT:
-                        return
-                    if action is screen.Action.OPEN:
-                        await self.open()
+                    if await self.act(action):
+                        return action
         finally:
-            # A scan stops between messages, so quitting need not wait.
+            # A scan stops between rows, so quitting need not wait.
             self.stopping.set()
             for future in (key, self._scanning):
                 if future is not None:
                     future.cancel()
+
+    async def act(self, action: screen.Action) -> bool:
+        """Do what a key asked for, returning whether to end the run."""
+        return action is screen.Action.QUIT
 
     async def _wait(self, key: "asyncio.Future[int]") -> None:
         """Wait for a key, the end of a scan, or a change without a scan.
@@ -171,13 +173,11 @@ class App:
             self._scanning = None
             self._scanned(scan)
 
-    async def _scan(self) -> List[store.Summary]:
+    async def _scan(self) -> List[_Row]:
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(
-            None, self.maildir.scan, self.stopping
-        )
+        return await loop.run_in_executor(None, self.scan, self.stopping)
 
-    def _scanned(self, scan: "asyncio.Future[List[store.Summary]]") -> None:
+    def _scanned(self, scan: "asyncio.Future[List[_Row]]") -> None:
         self.scanned.set()
         try:
             self.view.refresh(scan.result())
@@ -186,6 +186,34 @@ class App:
             return
         if self.view.message == READING:
             self.view.message = ""
+
+
+class App(ListApp[store.Summary]):
+    """Show the messages of ``maildir``, opening them with ``edit``.
+
+    Keys are read only while no editor runs,
+    so that the editor gets them.
+    """
+
+    def __init__(
+        self,
+        *,
+        view: screen.Screen,
+        window: "curses.window",
+        maildir: store.Store,
+        edit: Edit,
+        styles: Union[None, Dict[screen.Style, int]] = None
+    ) -> None:
+        super().__init__(
+            view=view, window=window, scan=maildir.scan, styles=styles
+        )
+        self.maildir = maildir
+        self.edit = edit
+
+    async def act(self, action: screen.Action) -> bool:
+        if action is screen.Action.OPEN:
+            await self.open()
+        return await super().act(action)
 
     async def open(self) -> None:
         """Open the message at the cursor in the editor."""
