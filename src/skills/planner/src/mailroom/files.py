@@ -110,9 +110,15 @@ def archive_name() -> str:
 
 
 class Mailbox:
-    """The open directories of a project's Maildir."""
+    """The open directories of a project's Maildir,
+    or of one at `parts` below another trusted directory."""
 
-    def __init__(self, project: str, create: bool = False) -> None:
+    def __init__(
+        self,
+        project: str,
+        create: bool = False,
+        parts: Tuple[str, ...] = (".meta", "maildir"),
+    ) -> None:
         self._descriptors = {}  # type: Dict[Tuple[str, str], int]
         self._open = []  # type: List[int]
         self.archive = archive_name()
@@ -122,7 +128,7 @@ class Mailbox:
                 project, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
             )
             self._open.append(current)
-            for part in (".meta", "maildir"):
+            for part in parts:
                 current = self._step(current, part, create)
             self.root = current
             for folder in (
