@@ -246,7 +246,7 @@ async def run(
 def main(argv: Union[None, List[str]] = None) -> int:
     """List the messages of a maildir and open them in an editor."""
     parser = argparse.ArgumentParser(
-        prog="python -m bonipy35.mailpeek",
+        prog="mailpeek",
         description=typing.cast(str, main.__doc__),
     )
     parser.add_argument(
