@@ -23,6 +23,7 @@ from typing import Awaitable, Callable, Dict, List, Mapping, Tuple, Union
 # Internal modules.
 from .. import fsmonitor
 from ..curses_ext import input_loop
+from . import folders
 from . import screen
 from . import store
 
@@ -124,8 +125,12 @@ class ListApp(typing.Generic[_Row]):
         """Scan, then handle keys and changes until `act` ends the run.
 
         Return the action that ended it.
+        The app can run again, scanning again.
         """
-        self.view.message = READING
+        self.stopping = threading.Event()
+        # A message from before the run stays until a key.
+        if not self.view.message:
+            self.view.message = READING
         self.changed.set()
         key = None  # type: Union[None, asyncio.Future[int]]
         try:
@@ -151,7 +156,7 @@ class ListApp(typing.Generic[_Row]):
 
     async def act(self, action: screen.Action) -> bool:
         """Do what a key asked for, returning whether to end the run."""
-        return action is screen.Action.QUIT
+        return action in (screen.Action.QUIT, screen.Action.BACK)
 
     async def _wait(self, key: "asyncio.Future[int]") -> None:
         """Wait for a key, the end of a scan, or a change without a scan.
@@ -249,26 +254,125 @@ async def watch(observer: fsmonitor.Observer, changed: asyncio.Event) -> None:
         changed.set()
 
 
+class FolderApp(ListApp[folders.Folder]):
+    """Show folders, ending the run when one is chosen."""
+
+    async def act(self, action: screen.Action) -> bool:
+        if action is screen.Action.OPEN:
+            return True
+        return await super().act(action)
+
+
+async def show(
+    app: App,
+    *,
+    observer: fsmonitor.Observer,
+    getch: Callable[[], Awaitable[int]]
+) -> screen.Action:
+    """Run ``app``, scanning again when its maildir changes.
+
+    Raise `OSError` if the maildir cannot be watched.
+    """
+    watches = []  # type: List[fsmonitor.Watch]
+    try:
+        for subdir in store.SUBDIRS:
+            path = os.path.join(app.maildir.path, subdir)
+            watches.append(observer.schedule(path))
+        watcher = asyncio.ensure_future(watch(observer, app.changed))
+        try:
+            return await app.run(getch)
+        finally:
+            watcher.cancel()
+            # Only one task may await the observer at a time.
+            await asyncio.wait([watcher])
+    finally:
+        for folder_watch in watches:
+            observer.unschedule(folder_watch)
+
+
+class Browser:
+    """List the folders of the maildir at ``root``, and open them.
+
+    ``make_app`` makes the app showing the messages of a folder,
+    given its path and a title.
+    Apps are kept by folder, so that cursors stay where they were.
+    """
+
+    def __init__(
+        self,
+        *,
+        root: str,
+        window: "curses.window",
+        observer: fsmonitor.Observer,
+        make_app: Callable[[str, str], App],
+        styles: Union[None, Dict[screen.Style, int]] = None
+    ) -> None:
+        self.root = root
+        self.observer = observer
+        self.make_app = make_app
+        self.folder_app = FolderApp(
+            view=screen.FolderScreen(title=root),
+            window=window,
+            scan=folders.Folders(root).scan,
+            styles=styles,
+        )
+        self.apps = {}  # type: Dict[str, App]
+
+    async def run(self, getch: Callable[[], Awaitable[int]]) -> None:
+        """Show the folders, and the messages of chosen ones, until ``q``."""
+        while True:
+            action = await self.folder_app.run(getch)
+            folder = self.folder_app.view.current()
+            if action is screen.Action.QUIT or folder is None:
+                return
+            app = self.apps.get(folder.path)
+            if app is None:
+                title = "{}: {}".format(self.root, folder.name)
+                app = self.make_app(folder.path, title)
+                self.apps[folder.path] = app
+            try:
+                action = await show(app, observer=self.observer, getch=getch)
+            except OSError as error:
+                self.folder_app.view.message = (
+                    "Cannot watch the folder: {}".format(error)
+                )
+                continue
+            if action is screen.Action.QUIT:
+                return
+
+
 async def run(
     window: "curses.window", *, path: str, environ: Mapping[str, str]
 ) -> None:
-    """Run the app in ``window``, on an ``input_loop.EventLoop``."""
-    window_input = input_loop.WindowInput(window)
-    app = App(
-        view=screen.Screen(title=path),
-        window=window,
-        maildir=store.Store(path),
-        edit=functools.partial(run_editor, editor_command(environ)),
-        styles=attributes(),
-    )
+    """Run the app in ``window``, on an ``input_loop.EventLoop``.
+
+    A maildir with subfolders starts with a list of its folders.
+    """
+    getch = input_loop.WindowInput(window).getch
+    styles = attributes()
+    back = folders.has_subfolders(path)
+
+    def make_app(folder_path: str, title: str) -> App:
+        return App(
+            view=screen.Screen(title=title, back=back),
+            window=window,
+            maildir=store.Store(folder_path),
+            edit=functools.partial(run_editor, editor_command(environ)),
+            styles=styles,
+        )
+
     with fsmonitor.Observer() as observer:
-        for subdir in store.SUBDIRS:
-            observer.schedule(os.path.join(path, subdir))
-        watcher = asyncio.ensure_future(watch(observer, app.changed))
-        try:
-            await app.run(window_input.getch)
-        finally:
-            watcher.cancel()
+        if back:
+            browser = Browser(
+                root=path,
+                window=window,
+                observer=observer,
+                make_app=make_app,
+                styles=styles,
+            )
+            await browser.run(getch)
+        else:
+            await show(make_app(path, path), observer=observer, getch=getch)
 
 
 def main(argv: Union[None, List[str]] = None) -> int:

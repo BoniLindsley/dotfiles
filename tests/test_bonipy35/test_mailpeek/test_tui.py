@@ -6,10 +6,11 @@ import curses
 import itertools
 import os
 import pathlib
+import shutil
 import sys
 import threading
 
-from typing import Awaitable, Callable, List, Union
+from typing import Any, Awaitable, Callable, List, Union
 from unittest.mock import Mock, call
 
 # External dependencies.
@@ -19,11 +20,14 @@ import pytest
 from bonipy35 import asyncio_ext
 from bonipy35.curses_ext.input_loop import EventLoop, InputSelector
 from bonipy35.fsmonitor import Observer
-from bonipy35.mailpeek.screen import Screen, Style
+from bonipy35.mailpeek import tui
+from bonipy35.mailpeek.screen import Action, Screen, Style
 from bonipy35.mailpeek.store import Store, Summary
 from bonipy35.mailpeek.tui import (
     READING,
     App,
+    Browser,
+    ListApp,
     attributes,
     draw,
     editor_command,
@@ -153,9 +157,45 @@ def play(
     return asyncio_ext.run(main())
 
 
-async def scanned(app: App) -> None:
+async def scanned(app: "ListApp[Any]") -> None:
     await app.scanned.wait()
     app.scanned.clear()
+
+
+def make_maildir(path: pathlib.Path) -> pathlib.Path:
+    for name in ("cur", "new", "tmp"):
+        (path / name).mkdir(parents=True)
+    return path
+
+
+def browse(
+    window: Mock,
+    root: pathlib.Path,
+    scenario: Callable[[Browser, Keys], Awaitable[None]],
+) -> Browser:
+    """Run a browser with a scenario pressing keys, ending with q."""
+
+    async def main() -> Browser:
+        with Observer() as observer:
+            browser = Browser(
+                root=str(root),
+                window=window,
+                observer=observer,
+                make_app=lambda path, title: App(
+                    view=Screen(title=title, back=True),
+                    window=window,
+                    maildir=Store(path),
+                    edit=Editor().edit,
+                ),
+            )
+            keys = Keys()
+            running = asyncio.ensure_future(browser.run(keys.getch))
+            await keys.waiting.wait()
+            await scenario(browser, keys)
+            await running
+            return browser
+
+    return asyncio_ext.run(main())
 
 
 class TestAttributes:
@@ -424,6 +464,93 @@ class TestWatch:
 
 
 @linux
+class TestBrowser:
+    @pytest.fixture(name="sent")
+    def fixture_sent(self, maildir: pathlib.Path) -> pathlib.Path:
+        sent = make_maildir(maildir / ".Sent")
+        (sent / "cur" / "a:2,S").write_bytes(MESSAGE)
+        return sent
+
+    def test_opens_folder_and_goes_back(
+        self, window: Mock, maildir: pathlib.Path, sent: pathlib.Path
+    ) -> None:
+        async def scenario(browser: Browser, keys: Keys) -> None:
+            folder_app = browser.folder_app
+            await scanned(folder_app)
+            await keys.press("j")
+            await keys.press("\n")
+            app = browser.apps[str(sent)]
+            assert app.view.title == str(maildir) + ": Sent"
+            await scanned(app)
+            await keys.press("j")
+            assert [row.key for row in app.view.rows] == ["a"]
+            await keys.press("h")
+            # Scanned again, with the cursor where it was.
+            await scanned(folder_app)
+            await keys.press("j")
+            current = folder_app.view.current()
+            assert current is not None and current.name == "Sent"
+            await keys.press("\n")
+            assert list(browser.apps) == [str(sent)]
+            await keys.press("q")
+
+        browse(window, maildir, scenario)
+
+    def test_quits_from_folders(
+        self, window: Mock, maildir: pathlib.Path, sent: pathlib.Path
+    ) -> None:
+        del sent
+
+        async def scenario(browser: Browser, keys: Keys) -> None:
+            await scanned(browser.folder_app)
+            await keys.press("q")
+
+        assert not browse(window, maildir, scenario).apps
+
+    def test_folder_removed_before_open(
+        self, window: Mock, maildir: pathlib.Path, sent: pathlib.Path
+    ) -> None:
+        async def scenario(browser: Browser, keys: Keys) -> None:
+            folder_app = browser.folder_app
+            await scanned(folder_app)
+            await keys.press("j")
+            shutil.rmtree(str(sent))
+            await keys.press("\n")
+            assert folder_app.view.message.startswith(
+                "Cannot watch the folder: "
+            )
+            await scanned(folder_app)
+            assert [folder.name for folder in folder_app.view.rows] == [
+                "Inbox"
+            ]
+            await keys.press("q")
+
+        browse(window, maildir, scenario)
+
+
+class TestFolderApp:
+    def test_open_ends_run(self, window: Mock, maildir: pathlib.Path) -> None:
+        async def main() -> Action:
+            with Observer() as observer:
+                browser = Browser(
+                    root=str(maildir),
+                    window=window,
+                    observer=observer,
+                    make_app=Mock(),
+                )
+                keys = Keys()
+                running = asyncio.ensure_future(
+                    browser.folder_app.run(keys.getch)
+                )
+                await scanned(browser.folder_app)
+                await keys.press("h")
+                keys.queue.put_nowait(ord("\n"))
+                return await running
+
+        assert asyncio_ext.run(main()) is Action.OPEN
+
+
+@linux
 class TestRun:
     def test_quits(self, window: Mock, maildir: pathlib.Path) -> None:
         window.getmaxyx.return_value = (5, 200)
@@ -436,3 +563,22 @@ class TestRun:
             loop_factory=lambda: EventLoop(InputSelector(window=window)),
         )
         assert window.addstr.call_args_list[0][0][2].startswith(str(maildir))
+
+    def test_folders(
+        self,
+        window: Mock,
+        maildir: pathlib.Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        make_maildir(maildir / ".Sent")
+        browser = Mock(wraps=Browser)
+        monkeypatch.setattr(tui, "Browser", browser)
+        window.getmaxyx.return_value = (5, 200)
+        window.getch.side_effect = itertools.chain(
+            [ord("q")], itertools.repeat(-1)
+        )
+        asyncio_ext.run(
+            run(window, path=str(maildir), environ={}),
+            loop_factory=lambda: EventLoop(InputSelector(window=window)),
+        )
+        assert browser.call_args[1]["root"] == str(maildir)
