@@ -31,3 +31,20 @@ Records start on 2026-11-15; earlier reasons were not kept.
     whose one camelCase function stood out in a snake_case codebase:
     "Prefer `snake_case` for function and method names."
     User, 2026-11-28, agreed to the change.
+- **D-4** `[accepted]` 1.2.0: One statement that the codebase's conventions win.
+  - Change: the opening paragraph replaced by one
+    saying that these are preferences for code without a convention,
+    that the codebase's own convention wins,
+    and in a mixed codebase, the code nearest to the change;
+    a review of given files says where it kept the codebase's convention,
+    instead of flagging conflicts;
+    the per-section conditions removed,
+    including the stricter one in "Logical Operators",
+    which a few opposing examples were enough to block;
+    "Header Guards" now under the same condition.
+  - Reason: user, 2026-12-18, on the condition repeated in each section:
+    "Is the 'apply this only when the codebase has no opposing convention'
+    needed to be repeated everywhere?"
+    Agreed to one statement covering every section,
+    and to merging it with the opening paragraph,
+    which a review found could be read as contradicting it.

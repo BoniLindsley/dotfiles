@@ -7,13 +7,16 @@ description: >
   inline vs. translation units, build system (CMake),
   and testing framework (Catch2).
 metadata:
-  version: 1.1.0
+  version: 1.2.0
 ---
 
+These are preferences for code without a convention of its own.
+Where the codebase already follows a different one,
+follow the codebase, and where it mixes several,
+follow the code nearest to the change.
 When given file paths,
-review or rewrite them to conform to this guide.
-Flag deviations that conflict with existing codebase conventions
-rather than silently overriding them.
+review or rewrite them to conform to this guide,
+and say where the codebase's convention was kept instead.
 
 ## Header Guards
 
@@ -29,13 +32,10 @@ Do not use `#ifndef`/`#define`/`#endif` guards.
 ## Naming
 
 Name functions and methods in `snake_case`.
-Apply this only when the codebase has no opposing convention.
 
 ## Logical Operators
 
 Prefer keyword operators over symbolic equivalents.
-Apply this only when no opposing examples already exist in the codebase.
-That is, respect local consistency over this preference.
 
 | Prefer | Over |
 |--------|-------|
@@ -44,10 +44,10 @@ That is, respect local consistency over this preference.
 | `not` | `!` |
 
 ```cpp
-// Preferred
+// Preferred.
 if (is_ready and not is_locked) { ... }
 
-// Avoid (unless the codebase already uses symbols consistently).
+// Avoid.
 if (is_ready && !is_locked) { ... }
 ```
 
