@@ -15,6 +15,9 @@ from typing import Any
 
 DOMAIN = "agents.invalid"
 COURIER = "courier"
+# The user's mailbox, in the mailroom home rather than a project.
+USER = "user"
+USER_LINK = "../" + USER
 HINT = "mailroom-name"
 MAX_BODY = 256 * 1024
 # Headers and a transfer encoding made by hand need room beside the body.

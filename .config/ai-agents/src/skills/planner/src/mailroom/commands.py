@@ -25,7 +25,12 @@ def call(arguments: argparse.Namespace) -> int:
 
 
 def run_init(arguments: argparse.Namespace) -> int:
-    common.write_text(host.initialise(arguments.name))
+    if arguments.user:
+        if arguments.name:
+            raise common.MailError("init --user takes no NAME")
+        common.write_text(host.initialise_user())
+    else:
+        common.write_text(host.initialise(arguments.name))
     return 0
 
 

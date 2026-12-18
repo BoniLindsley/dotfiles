@@ -92,6 +92,7 @@ def forward(arguments: argparse.Namespace) -> argparse.Namespace:
         command.run, command.id = commands.run_status, arguments.status
     elif arguments.init is not None:
         command.run, command.name = commands.run_init, arguments.init
+        command.user = False
     else:
         command.run = commands.run_deliver
     return command
