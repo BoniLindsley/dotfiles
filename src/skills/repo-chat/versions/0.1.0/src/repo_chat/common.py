@@ -1,0 +1,69 @@
+# responsibility: Names, errors and checks shared by repo-chat,
+# and text made safe for a terminal.
+
+# Need Python 3.5 support.
+# pylint: disable=consider-using-f-string
+
+# Standard libraries.
+import os
+import re
+import sys
+import unicodedata
+
+from typing import Any
+
+# The form of a clone's name, as of mailroom's mailboxes.
+# bin/repo-chat, the launcher, checks the same.
+NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
+
+# Files that container engines make in their containers:
+# Docker's, then Podman's.
+_CONTAINER_MARKERS = ("/.dockerenv", "/run/.containerenv")
+
+# Unicode general categories, as unicodedata.category names them.
+_UNSAFE_CATEGORIES = frozenset(
+    (
+        "Cc",  # Control, such as escape and newline.
+        "Cs",  # Surrogate, as from bytes that are not UTF-8.
+        "Zl",  # Line separator.
+        "Zp",  # Paragraph separator.
+    )
+)
+# Bidirectional controls can make text display as something else.
+_BIDI = frozenset(
+    "؜‎‏‪‫‬‭‮"
+    "⁦⁧⁨⁩"
+)
+
+
+class ChatError(Exception):
+    """Something the caller can fix, as its text says."""
+
+
+def in_container() -> bool:
+    return any(os.path.exists(marker) for marker in _CONTAINER_MARKERS)
+
+
+def clean(text: str, keep: str = "") -> str:
+    """Replace characters that could control a terminal."""
+    return "".join(
+        character
+        if character in keep
+        or (
+            unicodedata.category(character) not in _UNSAFE_CATEGORIES
+            and character not in _BIDI
+        )
+        else "�"  # Replacement character.
+        for character in text
+    )
+
+
+def write_text(text: str, stream: Any = None) -> None:
+    stream = sys.stdout if stream is None else stream
+    # The locale may be ASCII, where Python 3.5 would fail on other text.
+    if hasattr(stream, "buffer"):
+        stream.flush()
+        stream.buffer.write(text.encode("utf-8", "replace"))
+        stream.buffer.flush()
+    else:
+        stream.write(text)

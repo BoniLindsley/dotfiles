@@ -9,10 +9,18 @@
 import argparse
 import sys
 
-from typing import List, Union
+from typing import Any, Callable, List, Union
 
 # Internal modules.
-from . import VERSION
+from . import VERSION, commands
+
+
+def add_command(
+    subparsers: Any, name: str, run: Callable[..., int], text: str
+) -> argparse.ArgumentParser:
+    command = subparsers.add_parser(name, help=text, allow_abbrev=False)
+    command.set_defaults(run=run)
+    return command
 
 
 def make_parser() -> argparse.ArgumentParser:
@@ -25,15 +33,35 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version", action="version", version="repo-chat " + VERSION
     )
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+    # Python 3.5 has no such argument to add_subparsers.
+    subparsers.required = True
+    init = add_command(
+        subparsers,
+        "init",
+        commands.run_init,
+        "on the host: set up the chat of the project"
+        " in the current directory, or repair it",
+    )
+    init.add_argument(
+        "name",
+        metavar="NAME",
+        nargs="?",
+        default="",
+        help="the name of the user's clone, of lower case letters,"
+        " digits and hyphens: by default the name in use,"
+        " else the directory's",
+    )
     return parser
 
 
 def main(argv: Union[None, List[str]] = None) -> int:
-    """Parse command line arguments."""
+    """Parse command line arguments and call `commands.call`."""
     if argv is None:
         argv = sys.argv
-    make_parser().parse_args(argv[1:])
-    return 0
+    arguments = make_parser().parse_args(argv[1:])
+    arguments.program = "repo-chat"
+    return commands.call(arguments)
 
 
 if __name__ == "__main__":
