@@ -50,8 +50,8 @@ class LauncherTest(unittest.TestCase):
     def make_repository(
         self, name: str = "flipbot", version: str = "0.2.0", project: str = ""
     ) -> str:
-        repository = os.path.join(self.repositories, name)
-        subprocess.check_call(["git", "init", "-q", repository])
+        repository = os.path.join(self.repositories, name + ".git")
+        subprocess.check_call(["git", "init", "-q", "--bare", repository])
         for key, value in (
             ("version", version),
             ("project", project or self.project),
@@ -61,7 +61,7 @@ class LauncherTest(unittest.TestCase):
                     "git",
                     "config",
                     "--file",
-                    os.path.join(repository, ".git", "config"),
+                    os.path.join(repository, "config"),
                     "ai-agents.repo-chat." + key,
                     value,
                 ]
@@ -121,10 +121,12 @@ class LauncherTest(unittest.TestCase):
         for target in (
             os.path.relpath(repository, os.path.join(self.project, ".meta")),
             repository + "/",
-            os.path.join(self.repositories, ".", "flipbot"),
-            os.path.join(self.repositories, "x", "..", "flipbot"),
-            os.path.join(self.root, "elsewhere", "flipbot"),
-            os.path.join(self.repositories, "Flipbot"),
+            os.path.join(self.repositories, ".", "flipbot.git"),
+            os.path.join(self.repositories, "x", "..", "flipbot.git"),
+            os.path.join(self.root, "elsewhere", "flipbot.git"),
+            os.path.join(self.repositories, "Flipbot.git"),
+            os.path.join(self.repositories, "flipbot"),
+            os.path.join(self.repositories, ".git"),
         ):
             with self.subTest(target=target):
                 self.link(target)
@@ -137,13 +139,13 @@ class LauncherTest(unittest.TestCase):
         self.link(
             self.make_repository(project=os.path.join(self.root, "other"))
         )
-        self.assert_refuses(["pull"], "is not the clone of")
+        self.assert_refuses(["pull"], "is not the repository of")
 
     def test_refuses_a_repository_without_a_version(self) -> None:
-        repository = os.path.join(self.repositories, "flipbot")
-        subprocess.check_call(["git", "init", "-q", repository])
+        repository = os.path.join(self.repositories, "flipbot.git")
+        subprocess.check_call(["git", "init", "-q", "--bare", repository])
         self.link(repository)
-        self.assert_refuses(["pull"], "is not the clone of")
+        self.assert_refuses(["pull"], "is not the repository of")
 
     def test_refuses_a_version_not_installed(self) -> None:
         self.link(self.make_repository(version="0.3.0"))

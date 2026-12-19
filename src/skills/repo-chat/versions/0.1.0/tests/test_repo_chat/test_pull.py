@@ -1,5 +1,5 @@
 # responsibility: `pull` takes the agent's bundles into the user's repository,
-# |- fast-forwarding sessions, and drops, keeps aside or leaves the rest.
+# |- fast-forwarding sessions, and drops or keeps aside the rest.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -16,6 +16,7 @@ from typing import List, Tuple, Union
 
 # Internal modules.
 import repo_chat.files
+import repo_chat.git
 
 from . import base
 
@@ -24,17 +25,13 @@ BRANCH = base.BRANCH
 PULLED_REF = "refs/remotes/ai-agents/repo-chat/" + SESSION
 # base.NOW, as pull names what it keeps aside.
 STAMP = "20261219T233000Z"
-# A sequence editor that makes a rebase stop at once.
-BREAK_EDITOR = "#!/bin/sh\nprintf 'break\\n' >\"$1\"\n"
 
 
 class PullTest(base.SessionTest):
     def setUp(self) -> None:
         super().setUp()
-        self.incoming = os.path.join(
-            self.user, ".git", "repo-chat", "incoming"
-        )
-        self.refused = os.path.join(self.user, ".git", "repo-chat", "refused")
+        self.incoming = os.path.join(self.user, "repo-chat", "incoming")
+        self.refused = os.path.join(self.user, "repo-chat", "refused")
         self.kept = os.path.join(
             self.refused, "{}.{}.bundle".format(SESSION, STAMP)
         )
@@ -93,13 +90,6 @@ class PullTest(base.SessionTest):
         os.unlink(path)
         return data
 
-    def stopping_editor(self) -> str:
-        path = self.path("break-editor")
-        with open(path, "w") as file:
-            file.write(BREAK_EDITOR)
-        os.chmod(path, 0o755)
-        return path
-
     def interrupt(self, suffix: str) -> None:
         """Move the bundle into incoming/ under the session's name and suffix,
         as a pull stopped after taking it would have left it."""
@@ -140,12 +130,12 @@ class PullTest(base.SessionTest):
             self.git(self.user, "show", BRANCH + ":chat.md"),
             "## Agent\n\nFirst.",
         )
-        # The user's working tree is left alone.
-        self.assertEqual(
-            self.git(self.user, "symbolic-ref", "HEAD"), "refs/heads/main"
-        )
-        self.assertEqual(self.git(self.user, "status", "--porcelain"), "")
         self.assert_private_directory(self.incoming)
+        # The user reads it in their clone, after git pull.
+        self.git(self.clone, "pull", "-q")
+        self.git(self.clone, "checkout", "-q", BRANCH)
+        with open(os.path.join(self.clone, "chat.md")) as file:
+            self.assertEqual(file.read(), "## Agent\n\nFirst.\n")
 
     def test_pulls_every_session(self) -> None:
         first = self.send("First.\n")
@@ -177,136 +167,6 @@ class PullTest(base.SessionTest):
             self.git(self.user, "rev-parse", second + "^"), reply
         )
 
-    def test_moves_a_checked_out_branch_with_its_working_tree(self) -> None:
-        self.send("First.\n")
-        self.ok("pull")
-        self.git(self.user, "checkout", "-q", BRANCH)
-        # A change that the message leaves alone is carried over.
-        with open(os.path.join(self.user, "notes.txt"), "w") as file:
-            file.write("The user's.\n")
-        second = self.send("Second.\n")
-        self.ok("pull")
-        self.assert_pulled(second)
-        self.assertEqual(self.git(self.user, "rev-parse", "HEAD"), second)
-        self.assertEqual(
-            self.git(self.user, "symbolic-ref", "HEAD"),
-            "refs/heads/" + BRANCH,
-        )
-        with open(os.path.join(self.user, "chat.md")) as file:
-            self.assertEqual(
-                file.read(), "## Agent\n\nFirst.\n\n## Agent\n\nSecond.\n"
-            )
-        self.assertEqual(
-            self.git(self.user, "status", "--porcelain"), "?? notes.txt"
-        )
-
-    def test_moves_a_branch_checked_out_in_a_linked_worktree(self) -> None:
-        self.send("First.\n")
-        self.ok("pull")
-        worktree = self.path("worktree")
-        self.git(self.user, "worktree", "add", "-q", worktree, BRANCH)
-        second = self.send("Second.\n")
-        self.ok("pull")
-        self.assert_pulled(second)
-        self.assertEqual(self.git(worktree, "rev-parse", "HEAD"), second)
-        self.assertEqual(self.git(worktree, "status", "--porcelain"), "")
-
-    def test_leaves_a_session_whose_draft_the_message_would_overwrite(
-        self,
-    ) -> None:
-        first = self.send("First.\n")
-        self.ok("pull")
-        self.git(self.user, "checkout", "-q", BRANCH)
-        chat = os.path.join(self.user, "chat.md")
-        with open(chat, "a") as file:
-            file.write("\n## User\n\nA draft.\n")
-        second = self.send("Second.\n")
-        data = self.read_bytes(self.bundle())
-        out = self.ok("pull")
-        self.assertTrue(
-            out.startswith(
-                "Left {} for the next pull: git merge --ff-only refused"
-                " to move {} in {}, where it is checked out.\n  ".format(
-                    SESSION, BRANCH, self.user
-                )
-            ),
-            out,
-        )
-        # As git says it.
-        self.assertIn("chat.md", out)
-        self.assertEqual(self.user_refs(), (first, first))
-        self.assertEqual(self.read_bytes(self.bundle()), data)
-        self.assertEqual(self.entries(self.incoming), [])
-        with open(chat) as file:
-            self.assertTrue(file.read().endswith("A draft.\n"))
-        # The draft set aside, the next pull moves the branch.
-        self.git(self.user, "stash", "-q")
-        self.ok("pull")
-        self.assert_pulled(second)
-
-    def test_leaves_a_branch_being_rebased(self) -> None:
-        first = self.send("First.\n")
-        self.ok("pull")
-        subprocess.run(
-            ["git", "-C", self.user, "rebase", "-q", "-i", "main", BRANCH],
-            env=dict(os.environ, GIT_SEQUENCE_EDITOR=self.stopping_editor()),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        self.assertTrue(
-            os.path.exists(
-                os.path.join(self.user, ".git", "rebase-merge", "head-name")
-            )
-        )
-        self.send("Second.\n")
-        self.assertEqual(
-            self.ok("pull"),
-            "Left {} for the next pull: {} is being rebased in {}.\n".format(
-                SESSION, BRANCH, self.user
-            ),
-        )
-        self.assertEqual(self.user_refs(), (first, first))
-        self.assertTrue(os.path.exists(self.bundle()))
-
-    def test_leaves_a_branch_being_rebased_in_a_linked_worktree(self) -> None:
-        first = self.send("First.\n")
-        self.ok("pull")
-        worktree = self.path("worktree")
-        self.git(self.user, "worktree", "add", "-q", "--detach", worktree)
-        subprocess.run(
-            ["git", "-C", worktree, "rebase", "-q", "-i", "main", BRANCH],
-            env=dict(os.environ, GIT_SEQUENCE_EDITOR=self.stopping_editor()),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        self.send("Second.\n")
-        self.assertEqual(
-            self.ok("pull"),
-            "Left {} for the next pull: {} is being rebased in {}.\n".format(
-                SESSION, BRANCH, worktree
-            ),
-        )
-        self.assertEqual(self.user_refs(), (first, first))
-
-    def test_leaves_a_branch_being_bisected(self) -> None:
-        first = self.send("First.\n")
-        self.ok("pull")
-        reply = self.reply("\n## User\n\nYes.\n")
-        self.git(self.user, "checkout", "-q", BRANCH)
-        self.git(self.user, "bisect", "start", BRANCH, "main")
-        self.assertEqual(
-            self.git(self.user, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD"
-        )
-        self.read_reply()
-        self.send("Second.\n")
-        self.assertEqual(
-            self.ok("pull"),
-            "Left {} for the next pull: {} is being bisected in {}.\n".format(
-                SESSION, BRANCH, self.user
-            ),
-        )
-        self.assertEqual(self.user_refs(), (reply, first))
-
     def test_removes_a_bundle_not_building_on_the_branch(self) -> None:
         first = self.send("First.\n")
         self.ok("pull")
@@ -325,6 +185,34 @@ class PullTest(base.SessionTest):
         self.assertEqual(self.entries(self.chat("bundles")), [])
         self.assertEqual(self.entries(self.incoming), [])
         self.assertEqual(self.entries(self.refused), [])
+
+    def test_removes_a_bundle_when_a_push_lands_as_it_pulls(self) -> None:
+        first = self.send("First.\n")
+        self.ok("pull")
+        self.send("Second.\n")
+        output = repo_chat.git.output
+        replies = []  # type: List[str]
+
+        def pushing(
+            arguments: List[str], *rest: object, **keywords: object
+        ) -> object:
+            # The user replies just before pull moves the branch.
+            if "update-ref" in arguments and not replies:
+                replies.append(self.reply("\n## User\n\nYes.\n"))
+            return output(arguments, *rest, **keywords)  # type: ignore
+
+        with unittest.mock.patch("repo_chat.git.output", pushing):
+            self.assertEqual(
+                self.ok("pull"),
+                "Removed the bundle of {}: it does not build on {},"
+                " which has moved since the agent sent it,"
+                " so the agent's messages in it are not delivered.\n".format(
+                    SESSION, BRANCH
+                ),
+            )
+        self.assertEqual(self.user_refs(), (replies[0], first))
+        self.assertEqual(self.entries(self.chat("bundles")), [])
+        self.assertEqual(self.entries(self.incoming), [])
 
     def test_removes_a_bundle_not_building_on_its_ref(self) -> None:
         first = self.send("First.\n")
@@ -358,7 +246,7 @@ class PullTest(base.SessionTest):
         tip = self.send("First.\n")
         data = self.read_bytes(self.bundle())
         self.ok("pull")
-        # As if a pull had stopped between moving the branch and the ref.
+        # As if pull's ref had been deleted by hand.
         self.git(self.user, "update-ref", "-d", PULLED_REF)
         self.write_bundle(data)
         self.assertEqual(
@@ -607,21 +495,6 @@ class PullTest(base.SessionTest):
         self.ok("pull")
         self.assert_pulled(tip)
 
-    def test_leaves_a_bundle_an_interrupted_pull_took_once(self) -> None:
-        first = self.send("First.\n")
-        self.ok("pull")
-        self.git(self.user, "checkout", "-q", BRANCH)
-        with open(os.path.join(self.user, "chat.md"), "a") as file:
-            file.write("\n## User\n\nA draft.\n")
-        self.send("Second.\n")
-        data = self.read_bytes(self.bundle())
-        self.interrupt(".bundle")
-        out = self.ok("pull")
-        self.assertEqual(out.count("Left {}".format(SESSION)), 1, out)
-        self.assertEqual(self.read_bytes(self.bundle()), data)
-        self.assertEqual(self.entries(self.incoming), [])
-        self.assertEqual(self.user_refs(), (first, first))
-
     def test_takes_a_newer_bundle_after_one_an_interrupted_pull_left(
         self,
     ) -> None:
@@ -636,23 +509,6 @@ class PullTest(base.SessionTest):
             ),
         )
         self.assert_pulled(second)
-
-    def test_leaves_the_newer_of_two_bundles_for_the_next_pull(self) -> None:
-        first = self.send("First.\n")
-        self.ok("pull")
-        self.git(self.user, "checkout", "-q", BRANCH)
-        with open(os.path.join(self.user, "chat.md"), "a") as file:
-            file.write("\n## User\n\nA draft.\n")
-        self.send("Second.\n")
-        self.interrupt(".bundle")
-        self.send("Third.\n")
-        newer = self.read_bytes(self.bundle())
-        out = self.ok("pull")
-        left = "Left {} for the next pull".format(SESSION)
-        self.assertEqual(out.count(left), 2)
-        self.assertEqual(self.read_bytes(self.bundle()), newer)
-        self.assertEqual(self.entries(self.incoming), [])
-        self.assertEqual(self.user_refs(), (first, first))
 
     def test_runs_on_the_host_only(self) -> None:
         self.send("First.\n")
@@ -687,6 +543,12 @@ class PullTest(base.SessionTest):
         self.assertIn("on one filesystem", err)
         self.assertTrue(os.path.exists(self.bundle()))
         self.assertEqual(self.user_refs(), (None, None))
+
+    def test_works_with_safe_bare_repository_explicit(self) -> None:
+        tip = self.send("First.\n")
+        with self.explicit_bare_repositories():
+            self.ok("pull")
+        self.assert_pulled(tip)
 
     def test_ignores_variables_naming_another_repository(self) -> None:
         tip = self.send("First.\n")

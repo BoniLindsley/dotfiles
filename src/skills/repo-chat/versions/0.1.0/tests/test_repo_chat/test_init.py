@@ -9,6 +9,7 @@ import fcntl
 import os
 import shutil
 import stat
+import subprocess
 
 from typing import Tuple
 
@@ -21,7 +22,7 @@ from . import base
 # A git that fails to commit, as it does without the user's name.
 FAILING_GIT = """#!/bin/sh
 for argument in "$@"; do
-  if [ "$argument" = commit ]; then
+  if [ "$argument" = commit-tree ]; then
     echo "planned failure" >&2
     exit 1
   fi
@@ -33,14 +34,22 @@ exec '{git}' "$@"
 class InitTest(base.ChatTest):
     def state(self) -> Tuple[object, ...]:
         """What a run that changes nothing leaves as it was."""
+        with open(os.path.join(self.repository_path(), "config")) as file:
+            config = file.read()
         return (
             self.read_config(),
             os.lstat(self.chat("user")).st_ino,
             sorted(os.listdir(self.chat())),
             sorted(os.listdir(self.repositories)),
-            self.git(self.repository_path(), "rev-parse", "HEAD"),
-            self.git(self.repository_path(), "status", "--porcelain"),
+            self.git(self.repository_path(), "for-each-ref"),
+            config,
         )
+
+    def clone(self) -> str:
+        """Clone the user's repository, as the user does to reply."""
+        clone = self.path("clone")
+        self.git(self.root, "clone", "-q", self.repository_path(), clone)
+        return clone
 
     def test_sets_up_the_chat(self) -> None:
         self.write_config(base.CONFIG)
@@ -51,22 +60,33 @@ class InitTest(base.ChatTest):
             {"version": repo_chat.VERSION, "project": self.project},
         )
         self.assertEqual(
-            self.git(repository, "symbolic-ref", "HEAD"), "refs/heads/main"
+            self.git(repository, "rev-parse", "--is-bare-repository"), "true"
         )
         self.assertEqual(
-            self.git(repository, "rev-list", "--count", "HEAD"), "1"
+            self.git(repository, "symbolic-ref", "HEAD"), "refs/heads/main"
         )
-        self.assertEqual(self.git(repository, "status", "--porcelain"), "")
+        # One empty commit: the root that both sides' commits share.
+        self.assertEqual(
+            self.git(repository, "log", "--format=%T %s", "main"),
+            self.git(repository, "hash-object", "-t", "tree", os.devnull)
+            + " Start the chat of flipbot",
+        )
+        for key in ("receive.denyNonFastForwards", "receive.denyDeletes"):
+            self.assertEqual(
+                self.git(repository, "config", "--get", key), "true"
+            )
         # The one form of target that bin/repo-chat accepts.
         self.assertEqual(
             os.readlink(self.chat("user")),
-            os.environ["HOME"] + "/.local/share/ai-agents/repo-chat/flipbot",
+            os.environ["HOME"]
+            + "/.local/share/ai-agents/repo-chat/flipbot.git",
         )
         for path in (repository, self.chat("agent"), self.chat("bundles")):
             self.assert_private_directory(path)
         self.assertEqual(self.read_config(), base.CONFIG + self.mount_line())
         self.assertIn(repository, out)
         self.assertIn(".git/info/exclude", out)
+        self.assertTrue(out.endswith("git clone {}\n".format(repository)))
 
     def test_makes_a_missing_config(self) -> None:
         self.ok("init")
@@ -88,7 +108,7 @@ class InitTest(base.ChatTest):
         self.assertFalse(os.path.lexists(self.meta()))
 
     def test_names(self) -> None:
-        for name in ("Flipbot", "-x", ".x", "a_b", "a/b", "x" * 64):
+        for name in ("Flipbot", "-x", ".x", "a_b", "a/b", "x.git", "x" * 64):
             with self.subTest(name=name):
                 self.assertIn("NAME", self.bad("init", "--", name))
         self.assertFalse(os.path.lexists(self.path("home")))
@@ -116,16 +136,49 @@ class InitTest(base.ChatTest):
     def test_running_again_changes_nothing(self) -> None:
         self.write_config(base.CONFIG)
         self.ok("init")
-        repository = self.repository_path()
-        # The user's work in their repository.
-        self.git(repository, "commit", "-q", "--allow-empty", "-m", "Hello")
-        with open(os.path.join(repository, "draft.md"), "w") as file:
-            file.write("Draft.\n")
+        # The user's work, pushed from their clone.
+        clone = self.clone()
+        self.git(clone, "commit", "-q", "--allow-empty", "-m", "Hello")
+        self.git(clone, "push", "-q", "origin", "main")
         before = self.state()
         out = self.ok("init")
         self.assertIn("Nothing to repair", out)
         self.assertNotIn(".git/info/exclude", out)
+        self.assertNotIn("git clone", out)
         self.assertEqual(self.state(), before)
+
+    def test_takes_only_pushes_adding_to_what_is_there(self) -> None:
+        self.ok("init")
+        clone = self.clone()
+        self.git(clone, "commit", "-q", "--allow-empty", "-m", "Hello")
+        self.git(clone, "push", "-q", "origin", "main", "main:chat/x")
+        hello = self.git(clone, "rev-parse", "HEAD")
+        self.git(clone, "commit", "-q", "--amend", "--allow-empty", "-m", "Hi")
+        for arguments in (
+            ("--force", "origin", "main"),
+            ("origin", ":chat/x"),
+        ):
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    ["git", "-C", clone, "push", "-q"] + list(arguments),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+                self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            self.git(self.repository_path(), "rev-parse", "main", "chat/x"),
+            hello + "\n" + hello,
+        )
+
+    def test_leaves_the_settings_to_the_user_once_made(self) -> None:
+        self.ok("init")
+        repository = self.repository_path()
+        self.git(repository, "config", "receive.denyDeletes", "false")
+        self.assertIn("Nothing to repair", self.ok("init"))
+        self.assertEqual(
+            self.git(repository, "config", "--get", "receive.denyDeletes"),
+            "false",
+        )
 
     def test_keeps_the_name_in_use(self) -> None:
         self.ok("init", "chat-x")
@@ -166,7 +219,9 @@ class InitTest(base.ChatTest):
     def test_makes_a_missing_repository_again(self) -> None:
         self.ok("init")
         shutil.rmtree(self.repository_path())
-        self.assertIn("Made the user's clone", self.ok("init"))
+        out = self.ok("init")
+        self.assertIn("Made the user's repository", out)
+        self.assertIn("git clone", out)
         self.assertEqual(
             self.keys(self.repository_path())["project"], self.project
         )
@@ -180,7 +235,8 @@ class InitTest(base.ChatTest):
         for target in (
             os.path.relpath(repository, self.chat()),
             repository + "/",
-            os.path.join(self.repositories, ".", "flipbot"),
+            os.path.join(self.repositories, ".", "flipbot.git"),
+            os.path.join(self.repositories, "flipbot"),
             victim,
             self.repository_path("other"),
             "\x1b[31m",
@@ -345,5 +401,13 @@ class InitTest(base.ChatTest):
         self.assertEqual(
             self.keys(self.repository_path())["project"], self.project
         )
-        self.assertEqual(self.keys(decoy), {})
+        self.assertEqual(self.keys(os.path.join(decoy, ".git")), {})
         self.assertEqual(self.git(decoy, "rev-list", "--all"), "")
+
+    def test_works_with_safe_bare_repository_explicit(self) -> None:
+        with self.explicit_bare_repositories():
+            self.ok("init")
+            self.assertIn("Nothing to repair", self.ok("init"))
+        self.assertEqual(
+            self.keys(self.repository_path())["project"], self.project
+        )

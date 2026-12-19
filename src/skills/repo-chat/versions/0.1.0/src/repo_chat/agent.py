@@ -251,8 +251,8 @@ def new(project: str, slug: str) -> str:
         start = repository.commit(USER_REFS + user_repository.BRANCH)
         if start is None:
             raise common.ChatError(
-                "the user's clone {} has no branch {} to start sessions from:"
-                " ask the user to make one".format(
+                "the user's repository {} has no branch {}"
+                " to start sessions from: ask the user to make one".format(
                     common.clean(user), user_repository.BRANCH
                 )
             )

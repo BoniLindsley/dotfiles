@@ -117,7 +117,12 @@ class NewTest(base.ChatTest):
     def test_refuses_a_repository_of_another_project(self) -> None:
         self.set_key(self.repository_path(), "project", self.path("elsewhere"))
         err = self.bad("new", "first-question")
-        self.assertIn("is not the clone of " + self.project, err)
+        self.assertIn("is not the repository of " + self.project, err)
+
+    def test_works_with_safe_bare_repository_explicit(self) -> None:
+        with self.explicit_bare_repositories():
+            self.ok("new", "first-question")
+        self.agent_git("rev-parse", "chat/" + SESSION)
 
     def test_refuses_a_repository_of_another_version(self) -> None:
         self.set_key(self.repository_path(), "version", "0.0.9")

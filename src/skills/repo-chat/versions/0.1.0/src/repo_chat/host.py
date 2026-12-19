@@ -6,6 +6,7 @@
 
 # Standard libraries.
 import os
+import shlex
 import stat
 
 from typing import Iterator, List, Tuple, Union
@@ -27,8 +28,8 @@ def initialise(project: str, name: str) -> Iterator[str]:
     yielding a line for each change and each thing left to the user."""
     if common.in_container():
         raise common.ChatError(
-            "init runs on the host only, where it can write the user's clone:"
-            " run it there"
+            "init runs on the host only,"
+            " where it can write the user's repository: run it there"
         )
     if name:
         _check_name(name)
@@ -42,7 +43,7 @@ def initialise(project: str, name: str) -> Iterator[str]:
             changed = True
             yield line
         if not changed:
-            yield "Nothing to repair: the chat's clone is {}.".format(
+            yield "Nothing to repair: the chat's repository is {}.".format(
                 common.clean(chat.repository)
             )
         yield from chat.notes()
@@ -51,10 +52,9 @@ def initialise(project: str, name: str) -> Iterator[str]:
 def _check_name(name: str) -> None:
     if not common.NAME_PATTERN.match(name):
         raise common.ChatError(
-            "{!r} cannot name a clone: give init a NAME of lower case letters,"
-            " digits and hyphens, starting with a letter or digit".format(
-                common.clean(name)
-            )
+            "{!r} cannot name a repository: give init a NAME"
+            " of lower case letters, digits and hyphens,"
+            " starting with a letter or digit".format(common.clean(name))
         )
 
 
@@ -78,7 +78,7 @@ class _Chat:
         if not name:
             name = self._name_in_use() or os.path.basename(project)
             _check_name(name)
-        self.repository = os.path.join(repositories, name)
+        self.repository = user_repository.path(repositories, name)
         self.repository_found = self._check_repository()
         self.config = self._read_config()
 
@@ -105,7 +105,7 @@ class _Chat:
         name = user_repository.name_in(self.link or "", self.repositories)
         if name:
             keys = user_repository.read_keys(
-                os.path.join(self.repositories, name)
+                user_repository.path(self.repositories, name)
             )
             if keys.get("project") == self.project:
                 return name
@@ -120,14 +120,14 @@ class _Chat:
         shown = common.clean(self.repository)
         if "project" not in keys or "version" not in keys:
             raise common.ChatError(
-                "{} is not a clone made by init: it lacks the keys"
+                "{} is not a repository made by init: it lacks the keys"
                 " {}project and .version; give init another NAME".format(
                     shown, user_repository.KEY_PREFIX
                 )
             )
         if keys["project"] != self.project:
             raise common.ChatError(
-                "{} is the clone of {}: give init another NAME".format(
+                "{} is the repository of {}: give init another NAME".format(
                     shown, common.clean(keys["project"])
                 )
             )
@@ -166,7 +166,7 @@ class _Chat:
     def repair(self) -> Iterator[str]:
         if not self.repository_found:
             user_repository.make(self.repository, self.project)
-            yield "Made the user's clone {}, on branch {}.".format(
+            yield "Made the user's repository {}, on branch {}.".format(
                 common.clean(self.repository), user_repository.BRANCH
             )
         with files.directory(self.project, common.CHAT, create=True) as chat:
@@ -201,7 +201,7 @@ class _Chat:
             files.append_file(directory, _CONFIG, data)
         return (
             "Added {!r} to {}: containers started from now on"
-            " mount the clone, read-only.".format(
+            " mount the repository, read-only.".format(
                 common.clean(line), files.shown(_CONFIG)
             )
         )
@@ -210,8 +210,15 @@ class _Chat:
         """Yield what is left to the user."""
         for number, line in self._mounts()[1]:
             yield (
-                "Left line {} of {}, {!r}, which mounts another chat's clone:"
-                " remove it unless this project's agents need that clone."
+                "Left line {} of {}, {!r},"
+                " which mounts another chat's repository: remove it"
+                " unless this project's agents need that repository."
             ).format(number, files.shown(_CONFIG), common.clean(line))
         if not self.chat_found:
             yield "In a git repository, exclude /.meta/ in .git/info/exclude."
+        if not self.repository_found:
+            # The user's clone is theirs: no tool needs to know where.
+            yield (
+                "Reply in a clone of the repository, wherever you like:"
+                " git clone {}"
+            ).format(shlex.quote(common.clean(self.repository)))

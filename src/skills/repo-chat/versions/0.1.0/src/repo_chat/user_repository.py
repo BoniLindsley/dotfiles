@@ -1,6 +1,8 @@
 # responsibility: The user's repositories of chats on the host:
 # where they are, which link names one, what keys they hold.
 # |- Agents cannot write there: a container mounts a repository read-only.
+# |- Each is bare: the user replies in a clone of it and pushes,
+#    so that the clone's drafts never show to agents.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -21,6 +23,8 @@ from . import VERSION, common, files, git
 KEY_PREFIX = "ai-agents.repo-chat."
 BRANCH = "main"
 LOCK = ".lock"
+# A repository's directory is its name and this, as bare ones usually are.
+SUFFIX = ".git"
 # What an agent is to do about a missing or wrong link or repository.
 ASK_FOR_INIT = (
     "ask the user to run `repo-chat init` in the project, on the host"
@@ -43,11 +47,21 @@ def repositories_directory() -> str:
     return home + "/.local/share/ai-agents/repo-chat"
 
 
+def path(repositories: str, name: str) -> str:
+    """Return the path of the repository of that name."""
+    return os.path.join(repositories, name + SUFFIX)
+
+
 def name_in(target: str, repositories: str) -> str:
     """Return the name in a link's target of the one form,
-    repositories/NAME, or "" for any other."""
-    parent, _, name = target.rpartition("/")
-    if parent == repositories and common.NAME_PATTERN.match(name):
+    repositories/NAME.git, or "" for any other."""
+    parent, _, base = target.rpartition("/")
+    name = base[: -len(SUFFIX)]
+    if (
+        parent == repositories
+        and base.endswith(SUFFIX)
+        and common.NAME_PATTERN.match(name)
+    ):
         return name
     return ""
 
@@ -57,7 +71,7 @@ def read_keys(repository: str) -> Dict[str, str]:
     keys = {}
     for key in ("version", "project"):
         value = git.config_value(
-            os.path.join(repository, ".git", "config"), KEY_PREFIX + key
+            os.path.join(repository, "config"), KEY_PREFIX + key
         )
         if value is not None:
             keys[key] = value
@@ -81,18 +95,19 @@ def linked(project: str, fix: str = ASK_FOR_INIT) -> str:
     name = name_in(target, repositories)
     if not name:
         raise common.ChatError(
-            "{} is not a link to the user's clone, of the form {}/NAME:"
-            " {}".format(
+            "{} is not a link to the user's repository,"
+            " of the form {}/NAME{}: {}".format(
                 files.shown(common.CHAT + (common.USER,)),
                 common.clean(repositories),
+                SUFFIX,
                 fix,
             )
         )
-    repository = os.path.join(repositories, name)
+    repository = path(repositories, name)
     keys = read_keys(repository)
     if keys.get("project") != project:
         raise common.ChatError(
-            "{} is not the clone of {}: {}".format(
+            "{} is not the repository of {}: {}".format(
                 common.clean(repository), common.clean(project), fix
             )
         )
@@ -100,7 +115,7 @@ def linked(project: str, fix: str = ASK_FOR_INIT) -> str:
         raise common.ChatError(
             "{} is of repo-chat {}, and this is {}:"
             " run the skill's bin/repo-chat,"
-            " which runs the clone's version".format(
+            " which runs the repository's version".format(
                 common.clean(repository),
                 common.clean(keys.get("version", "unknown")),
                 VERSION,
@@ -131,36 +146,39 @@ def lock(repositories: str) -> Iterator[None]:
 
 
 def make(repository: str, project: str) -> None:
-    """Make the user's repository of the project's chat,
+    """Make the user's repository of the project's chat, bare,
     whose branch holds one empty commit:
     the root that commits on both sides are to share."""
-    parent, name = os.path.split(repository)
+    parent, base = os.path.split(repository)
     # Made beside the repository and renamed into place,
     # so that a failure leaves no repository without its keys.
-    temporary = tempfile.mkdtemp(prefix=".{}.".format(name), dir=parent)
+    temporary = tempfile.mkdtemp(prefix=".{}.".format(base), dir=parent)
     try:
-        git.run(["init", "-q", temporary])
+        git.run(["init", "-q", "--bare", temporary])
+        # Named, never searched for: safe.bareRepository=explicit,
+        # which some users set, refuses a bare repository found so.
+        git_dir = ["--git-dir=" + temporary]
         # Whatever init.defaultBranch the user has.
-        git.run(
-            ["-C", temporary, "symbolic-ref", "HEAD", "refs/heads/" + BRANCH]
-        )
-        config = os.path.join(temporary, ".git", "config")
-        git.run(["config", "--file", config, KEY_PREFIX + "version", VERSION])
-        git.run(["config", "--file", config, KEY_PREFIX + "project", project])
-        # The user's hooks, such as on the form of messages,
-        # are for their own commits.
-        git.run(
-            [
-                "-C",
-                temporary,
-                "commit",
-                "-q",
-                "--allow-empty",
-                "--no-verify",
-                "-m",
-                "Start the chat of {}".format(name),
-            ]
-        )
+        git.run(git_dir + ["symbolic-ref", "HEAD", "refs/heads/" + BRANCH])
+        config = os.path.join(temporary, "config")
+        for key, value in (
+            (KEY_PREFIX + "version", VERSION),
+            (KEY_PREFIX + "project", project),
+            # Pushes only add to what is there,
+            # so that replies build on what pull brought in;
+            # the user may change these after.
+            ("receive.denyNonFastForwards", "true"),
+            ("receive.denyDeletes", "true"),
+        ):
+            git.run(["config", "--file", config, key, value])
+        # Without a working tree, and without the user's hooks,
+        # which are for their own commits: commit-tree runs none.
+        tree = git.run(git_dir + ["mktree"], data=b"").strip()
+        message = "Start the chat of {}".format(base[: -len(SUFFIX)])
+        commit = git.run(
+            git_dir + ["commit-tree", "-m", message, tree]
+        ).strip()
+        git.run(git_dir + ["update-ref", "refs/heads/" + BRANCH, commit, ""])
         os.rename(temporary, repository)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)

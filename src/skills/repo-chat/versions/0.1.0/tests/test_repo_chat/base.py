@@ -17,7 +17,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, Iterator, Tuple
 
 # Internal modules.
 import repo_chat.__main__
@@ -85,7 +85,7 @@ class ChatTest(unittest.TestCase):
         return self.meta("repo-chat", *parts, project=project)
 
     def repository_path(self, name: str = "flipbot") -> str:
-        return os.path.join(self.repositories, name)
+        return os.path.join(self.repositories, name + ".git")
 
     def config_path(self) -> str:
         return self.meta("dockered-claude", "config")
@@ -122,11 +122,27 @@ class ChatTest(unittest.TestCase):
                 "git",
                 "config",
                 "--file",
-                os.path.join(repository, ".git", "config"),
+                os.path.join(repository, "config"),
                 KEY_PREFIX + key,
                 value,
             ]
         )
+
+    @contextlib.contextmanager
+    def explicit_bare_repositories(self) -> Iterator[None]:
+        """Have git refuse a bare repository it finds by searching,
+        as safe.bareRepository=explicit makes it, which some users set."""
+        # Where git config --global writes.
+        os.makedirs(os.environ["HOME"], exist_ok=True)
+        subprocess.check_call(
+            ["git", "config", "--global", "safe.bareRepository", "explicit"]
+        )
+        try:
+            yield
+        finally:
+            subprocess.check_call(
+                ["git", "config", "--global", "--unset", "safe.bareRepository"]
+            )
 
     def fix_clock(self) -> None:
         """Make it NOW for the rest of the test, as time.time tells."""
@@ -142,7 +158,7 @@ class ChatTest(unittest.TestCase):
                     "git",
                     "config",
                     "--file",
-                    os.path.join(repository, ".git", "config"),
+                    os.path.join(repository, "config"),
                     "--get",
                     KEY_PREFIX + key,
                 ],
@@ -156,21 +172,12 @@ class ChatTest(unittest.TestCase):
     def make_repository(
         self, name: str = "flipbot", version: str = "", project: str = ""
     ) -> str:
-        """Make a repository as by hand, with keys given."""
+        """Make a bare repository as by hand, with keys given."""
         repository = self.repository_path(name)
-        subprocess.check_call(["git", "init", "-q", repository])
+        subprocess.check_call(["git", "init", "-q", "--bare", repository])
         for key, value in (("version", version), ("project", project)):
             if value:
-                subprocess.check_call(
-                    [
-                        "git",
-                        "config",
-                        "--file",
-                        os.path.join(repository, ".git", "config"),
-                        KEY_PREFIX + key,
-                        value,
-                    ]
-                )
+                self.set_key(repository, key, value)
         return repository
 
     def assert_private_directory(self, path: str) -> None:

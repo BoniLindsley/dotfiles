@@ -14,10 +14,11 @@ that the chat of the project in the current directory uses.
 \`${script_name} COMMAND --help\` describes a command.
 
 The version is \`ai-agents.repo-chat.version\` in the Git config
-of the user's clone, ${repositories_dir}/NAME,
+of the user's repository, ${repositories_dir}/NAME.git,
 found through the link .meta/repo-chat/user,
 which must name it in exactly that form.
-The clone's \`ai-agents.repo-chat.project\` must be the current directory.
+The repository's \`ai-agents.repo-chat.project\`
+must be the current directory.
 
   -h, --help              Show this help
 HELP
@@ -43,7 +44,7 @@ parse_arguments() {
 }
 
 # The forms of a user's repository's name, as mailroom's mailbox names,
-# and of a version.
+# before its suffix .git, and of a version.
 name_pattern='^[a-z0-9][a-z0-9-]{0,62}$'
 version_pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
 
@@ -70,7 +71,7 @@ latest_version() {
 # that names a repository of the user's,
 # whose config agents cannot write, and that config names the project.
 project_version() {
-  declare project link target config repository_project version
+  declare project link target base config repository_project version
   project="$(pwd -P)" || return
   link="${project}/.meta/repo-chat/user"
   if [[ ! -L "${link}" ]]; then
@@ -78,20 +79,22 @@ project_version() {
     return 1
   fi
   target="$(readlink -- "${link}")" || return
+  base="${target##*/}"
   if [[ "${target%/*}" != "${repositories_dir}" ]] ||
-    [[ ! "${target##*/}" =~ ${name_pattern} ]]; then
-    warn "${link} is not of the form ${repositories_dir}/NAME:" \
+    [[ "${base}" != *.git ]] ||
+    [[ ! "${base%.git}" =~ ${name_pattern} ]]; then
+    warn "${link} is not of the form ${repositories_dir}/NAME.git:" \
       "it is '${target}';" \
       "run \`${script_name} init\` on the host"
     return 1
   fi
-  config="${target}/.git/config"
+  config="${target}/config"
   # --file reads that file alone, without includes or the repository's hooks.
   repository_project="$(
     git config --file "${config}" --get ai-agents.repo-chat.project
   )" || repository_project=""
   if [[ "${repository_project}" != "${project}" ]]; then
-    warn "${target} is not the clone of ${project}:" \
+    warn "${target} is not the repository of ${project}:" \
       "run \`${script_name} init\` on the host"
     return 1
   fi

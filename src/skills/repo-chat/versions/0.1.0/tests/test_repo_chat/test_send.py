@@ -274,6 +274,11 @@ class SendTest(base.SessionTest):
         self.assertIn("ask the user to run `repo-chat init`", err)
         self.assert_unchanged(self.start, path)
 
+    def test_works_with_safe_bare_repository_explicit(self) -> None:
+        with self.explicit_bare_repositories():
+            self.ok("send", SESSION, self.message("First.\n"))
+        self.assert_bundled(self.start)
+
     def test_changes_nothing_if_the_bundle_cannot_be_kept(self) -> None:
         path = self.message("Hello.\n")
         with unittest.mock.patch("repo_chat.common.BUNDLE_LIMIT", 100):

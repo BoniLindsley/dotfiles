@@ -1,5 +1,7 @@
 # responsibility: The host's `pull`: the agent's bundles taken into the user's
 # repository, checked, and fast-forwarded onto the sessions' branches.
+# |- The repository is bare: pull moves only refs,
+#    and the user takes the messages into their clone with git pull.
 # |- A bundle is moved out of the agent's reach, then copied:
 #    git reads only the copy, which an agent holding the bundle open
 #    cannot change.
@@ -20,10 +22,10 @@ from typing import Dict, Iterator, List, Tuple, Union
 # Internal modules.
 from . import common, files, git, user_repository
 
-# Below the user's repository: where pull takes bundles,
-# and where it keeps those it refuses.
-INCOMING = (".git", "repo-chat", "incoming")
-REFUSED = (".git", "repo-chat", "refused")
+# Below the user's repository, beside git's files:
+# where pull takes bundles, and where it keeps those it refuses.
+INCOMING = ("repo-chat", "incoming")
+REFUSED = ("repo-chat", "refused")
 # pull's ref of each session is this prefix and the session's name,
 # under the namespace of the user's tools.
 PULLED_REFS = "refs/remotes/ai-agents/repo-chat/"
@@ -41,8 +43,8 @@ def pull_bundles(project: str) -> Iterator[str]:
     yielding a line for each bundle and each thing left to the user."""
     if common.in_container():
         raise common.ChatError(
-            "pull runs on the host only, where it can write the user's clone:"
-            " run it there"
+            "pull runs on the host only,"
+            " where it can write the user's repository: run it there"
         )
     project = os.path.realpath(project)
     with user_repository.lock(user_repository.repositories_directory()):
@@ -84,15 +86,6 @@ def _with_details(line: str, details: str) -> str:
 
 def _text(data: bytes) -> str:
     return data.decode("utf-8", "replace")
-
-
-def _read_line(path: str) -> Union[None, str]:
-    """Return the first line of the file at path, or None if it is missing."""
-    try:
-        with open(path, encoding="utf-8", errors="replace") as file:
-            return file.readline().strip()
-    except FileNotFoundError:
-        return None
 
 
 class _Pull:
@@ -178,8 +171,9 @@ class _Pull:
             if error.errno != errno.EXDEV:
                 raise
             raise common.ChatError(
-                "pull cannot move bundles from {} into the user's clone {},"
-                " on another filesystem: keep the project and the clone"
+                "pull cannot move bundles from {}"
+                " into the user's repository {}, on another filesystem:"
+                " keep the project and the repository"
                 " on one filesystem".format(
                     files.shown(_BUNDLES), common.clean(self.user)
                 )
@@ -220,10 +214,9 @@ class _Pull:
 
     def _apply(self, session: str, data: bytes) -> Iterator[str]:
         """Check the copy of the session's bundle, whose content is data,
-        then fast-forward the session to it, or drop, keep or leave it."""
+        then fast-forward the session to it, or drop or keep it."""
         copy = session + _COPY_SUFFIX
         branch = _HEADS + common.BRANCH_PREFIX + session
-        ref = PULLED_REFS + session
         try:
             tip = self._check(
                 os.path.join(self.user, *(INCOMING + (copy,))), data, branch
@@ -231,15 +224,24 @@ class _Pull:
         except _Refusal as refusal:
             yield self._keep(session, copy, refusal)
             return
+        line = None  # type: Union[None, str]
+        while line is None:
+            line = self._fast_forward(session, tip)
+        os.unlink(copy, dir_fd=self.incoming)
+        yield line
+
+    def _fast_forward(self, session: str, tip: str) -> Union[None, str]:
+        """Fast-forward the session's branch and pull's ref to tip,
+        or neither where tip holds nothing new or does not build on them,
+        and return the line reporting it;
+        None where a push moved the branch as this was at work."""
+        branch = _HEADS + common.BRANCH_PREFIX + session
+        ref = PULLED_REFS + session
         old_branch, old_ref = self._commit(branch), self._commit(ref)
         if old_ref is not None and self._contains(old_ref, tip):
-            os.unlink(copy, dir_fd=self.incoming)
-            yield "Removed the bundle of {}: it holds nothing new.".format(
+            return "Removed the bundle of {}: it holds nothing new.".format(
                 session
             )
-            return
-        # Only fast-forwards, but a branch that holds the agent's message,
-        # such as after a pull stopped between the two refs, is not moved.
         moved = ""
         if old_ref is not None and not self._contains(tip, old_ref):
             moved = ref[len(_REMOTES) :]
@@ -250,24 +252,26 @@ class _Pull:
         ):
             moved = branch[len(_HEADS) :]
         if moved:
-            os.unlink(copy, dir_fd=self.incoming)
-            yield (
+            return (
                 "Removed the bundle of {}: it does not build on {},"
                 " which has moved since the agent sent it,"
                 " so the agent's messages in it are not delivered.".format(
                     session, moved
                 )
             )
-            return
-        if old_branch is not None and self._contains(old_branch, tip):
-            self._update([(ref, tip, old_ref)])
-        else:
-            left = self._move_branch(branch, tip, old_branch, ref, old_ref)
-            if left is not None:
-                yield self._leave(session, *left)
-                return
-        os.unlink(copy, dir_fd=self.incoming)
-        yield "Pulled {}, at commit {}.".format(session, tip[:12])
+        # Only fast-forwards: a branch that holds the agent's message,
+        # as where pull's ref was deleted, stays where it is.
+        updates = [(ref, tip, old_ref)]
+        if old_branch is None or not self._contains(old_branch, tip):
+            updates.insert(0, (branch, tip, old_branch))
+        if not self._update(updates):
+            return None
+        return "Pulled {}, at commit {}.".format(session, tip[:12])
+
+    def _arguments(self, arguments: List[str]) -> List[str]:
+        # Named, never searched for: safe.bareRepository=explicit,
+        # which some users set, refuses a bare repository found so.
+        return ["--git-dir=" + self.user] + arguments
 
     def _check(self, path: str, data: bytes, branch: str) -> str:
         """Return the commit that the bundle at path, holding data,
@@ -276,12 +280,12 @@ class _Pull:
         whose objects pass git's checks."""
         # Whatever git's version, as git fetch checks a bundle's objects
         # only in recent ones, even with fetch.fsckObjects set.
-        result = git.attempt(["-C", self.user, "bundle", "verify", path])
+        result = git.attempt(self._arguments(["bundle", "verify", path]))
         if result.returncode != 0:
             raise _Refusal(
                 "git bundle verify refused it", _text(result.stderr)
             )
-        heads = git.run(["-C", self.user, "bundle", "list-heads", path])
+        heads = git.run(self._arguments(["bundle", "list-heads", path]))
         lines = heads.splitlines()
         refs = [line.partition(" ")[2] for line in lines]
         if refs != [branch]:
@@ -295,8 +299,9 @@ class _Pull:
         end = data.find(b"\n\n")
         pack = data[end + 2 :] if end >= 0 else b""
         result = git.attempt(
-            ["-C", self.user, "index-pack"]
-            + ["--stdin", "--fix-thin", "--strict"],
+            self._arguments(
+                ["index-pack", "--stdin", "--fix-thin", "--strict"]
+            ),
             data=pack,
         )
         if result.returncode != 0:
@@ -304,7 +309,7 @@ class _Pull:
                 "git index-pack --strict refused its objects",
                 _text(result.stderr),
             )
-        kind = git.run(["-C", self.user, "cat-file", "-t", tip]).strip()
+        kind = git.run(self._arguments(["cat-file", "-t", tip])).strip()
         if kind != "commit":
             raise _Refusal(
                 "its branch is at a {}, not a commit".format(
@@ -313,122 +318,43 @@ class _Pull:
             )
         return tip
 
-    def _move_branch(
-        self,
-        branch: str,
-        tip: str,
-        old_branch: Union[None, str],
-        ref: str,
-        old_ref: Union[None, str],
-    ) -> Union[None, Tuple[str, str]]:
-        """Fast-forward the session's branch and ref to tip;
-        return why the session is left, and what git said, if it is."""
-        in_use = self._in_use(branch)
-        short = branch[len(_HEADS) :]
-        if in_use is None:
-            self._update([(branch, tip, old_branch), (ref, tip, old_ref)])
-            return None
-        state, worktree = in_use
-        if state != "checked out":
-            return (
-                "{} is being {} in {}.".format(
-                    short, state, common.clean(worktree)
-                ),
-                "",
-            )
-        # Its working tree moves with it, and changes the message leaves
-        # alone are carried over; git refuses to write into others.
-        result = git.attempt(
-            [
-                "-C",
-                worktree,
-                "-c",
-                "merge.autoStash=false",
-                "merge",
-                "--ff-only",
-                "-q",
-                tip,
-            ]
-        )
-        if result.returncode != 0:
-            return (
-                "git merge --ff-only refused to move {} in {},"
-                " where it is checked out.".format(
-                    short, common.clean(worktree)
-                ),
-                _text(result.stderr),
-            )
-        self._update([(ref, tip, old_ref)])
-        return None
-
-    def _in_use(self, branch: str) -> Union[None, Tuple[str, str]]:
-        """Return how a worktree of the user's repository uses the branch,
-        "checked out", "rebased" or "bisected", and its path;
-        None if none does.
-        A rebase or a bisect detaches HEAD, so that git worktree list
-        does not name its branch: its state is read as git reads it
-        before moving a branch, since git update-ref does not."""
-        listed = git.run(["-C", self.user, "worktree", "list", "--porcelain"])
-        detached = []  # type: List[str]
-        for block in listed.split("\n\n"):
-            # Lines of a key, a space and a value, such as a path.
-            fields = {
-                key: value
-                for key, _, value in (
-                    line.partition(" ") for line in block.split("\n")
-                )
-            }
-            if "worktree" not in fields:
-                continue
-            if fields.get("branch") == branch:
-                return "checked out", fields["worktree"]
-            if "detached" in fields:
-                detached.append(fields["worktree"])
-        for worktree in detached:
-            # A worktree whose directory has gone holds no state to read.
-            if not os.path.isdir(worktree):
-                continue
-            # Relative for the main worktree.
-            directory = os.path.join(
-                worktree,
-                git.run(["-C", worktree, "rev-parse", "--git-dir"]).strip(),
-            )
-            for state, value, kind in (
-                ("rebase-merge/head-name", branch, "rebased"),
-                ("rebase-apply/head-name", branch, "rebased"),
-                # Where it started, without refs/heads/.
-                ("BISECT_START", branch[len(_HEADS) :], "bisected"),
-            ):
-                if _read_line(os.path.join(directory, state)) == value:
-                    return kind, worktree
-        return None
-
     def _update(
         self, updates: List[Tuple[str, str, Union[None, str]]]
-    ) -> None:
+    ) -> bool:
         """Move each ref to its new value, all or none,
-        each only from the old value it was read at, or if missing."""
+        each only from the old value it was read at, or if missing;
+        return False where one has moved since, as a push moves one."""
         lines = "".join(
             "update {} {} {}\n".format(ref, new, old or "0" * len(new))
             for ref, new, old in updates
         )
-        git.output(
-            ["-C", self.user, "update-ref", "-m", "repo-chat pull", "--stdin"],
-            data=lines.encode("utf-8"),
-        )
+        try:
+            git.output(
+                self._arguments(
+                    ["update-ref", "-m", "repo-chat pull", "--stdin"]
+                ),
+                data=lines.encode("utf-8"),
+            )
+        except common.ChatError:
+            if all(self._commit(ref) == old for ref, _, old in updates):
+                raise
+            return False
+        return True
 
     def _commit(self, ref: str) -> Union[None, str]:
         """Return the commit that ref names in the user's repository,
         or None."""
         found = git.run_or_none(
-            ["-C", self.user, "rev-parse", "--verify", "-q", ref + "^{commit}"]
+            self._arguments(
+                ["rev-parse", "--verify", "-q", ref + "^{commit}"]
+            )
         )
         return None if found is None else found.strip()
 
     def _contains(self, commit: str, other: str) -> bool:
         """Return whether commit is other or builds on it."""
         found = git.run_or_none(
-            ["-C", self.user, "merge-base", "--is-ancestor", other, commit]
+            self._arguments(["merge-base", "--is-ancestor", other, commit])
         )
         return found is not None
 
@@ -453,23 +379,4 @@ class _Pull:
                 refusal.reason,
             ),
             refusal.details,
-        )
-
-    def _leave(self, session: str, reason: str, details: str) -> str:
-        """Put the copy of the session's bundle back for the next pull,
-        unless send has put a newer one, and return the line reporting it."""
-        copy = session + _COPY_SUFFIX
-        try:
-            os.link(
-                copy,
-                session + common.BUNDLE_SUFFIX,
-                src_dir_fd=self.incoming,
-                dst_dir_fd=self.bundles,
-            )
-        except FileExistsError:
-            # The newer one holds the same messages and more.
-            pass
-        os.unlink(copy, dir_fd=self.incoming)
-        return _with_details(
-            "Left {} for the next pull: {}".format(session, reason), details
         )
