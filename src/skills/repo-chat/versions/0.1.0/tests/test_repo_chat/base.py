@@ -28,6 +28,9 @@ CONFIG = (
     "tools = shfmt shellcheck\n"
 )
 KEY_PREFIX = "ai-agents.repo-chat."
+# 23:30 UTC on 2026-12-19, which is already the next day east of London.
+NOW = 1797723000.0
+TODAY = "2026-12-19"
 
 
 class ChatTest(unittest.TestCase):
@@ -100,6 +103,31 @@ class ChatTest(unittest.TestCase):
             ["git", "-C", directory] + list(arguments),
             universal_newlines=True,
         ).strip()
+
+    def agent_git(self, *arguments: str) -> str:
+        """Run git on the agent's repository, which is bare."""
+        return subprocess.check_output(
+            ["git", "--git-dir=" + self.chat("agent")] + list(arguments),
+            universal_newlines=True,
+        ).strip()
+
+    def set_key(self, clone: str, key: str, value: str) -> None:
+        subprocess.check_call(
+            [
+                "git",
+                "config",
+                "--file",
+                os.path.join(clone, ".git", "config"),
+                KEY_PREFIX + key,
+                value,
+            ]
+        )
+
+    def fix_clock(self) -> None:
+        """Make it NOW for the rest of the test, as time.time tells."""
+        patch = unittest.mock.patch("time.time", return_value=NOW)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def keys(self, clone: str) -> Dict[str, str]:
         found = {}

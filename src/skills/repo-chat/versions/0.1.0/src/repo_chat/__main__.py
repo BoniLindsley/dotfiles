@@ -52,6 +52,20 @@ def make_parser() -> argparse.ArgumentParser:
         " digits and hyphens: by default the name in use,"
         " else the directory's",
     )
+    new = add_command(
+        subparsers,
+        "new",
+        commands.run_new,
+        "start a session, on a branch chat/SESSION of the agent's repository"
+        " from the user's main, and print its name, SESSION:"
+        " today's date in UTC, a hyphen and SLUG",
+    )
+    new.add_argument(
+        "slug",
+        metavar="SLUG",
+        help="what the session is about, in up to 63 lower case letters,"
+        " digits and hyphens, starting with a letter or digit",
+    )
     return parser
 
 

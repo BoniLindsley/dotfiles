@@ -10,12 +10,13 @@ import contextlib
 import fcntl
 import os
 import shutil
+import stat
 import tempfile
 
 from typing import Dict, Iterator
 
 # Internal modules.
-from . import VERSION, common, git
+from . import VERSION, common, files, git
 
 KEY_PREFIX = "ai-agents.repo-chat."
 BRANCH = "main"
@@ -57,6 +58,51 @@ def read_keys(clone: str) -> Dict[str, str]:
         if value is not None:
             keys[key] = value
     return keys
+
+
+def linked(project: str) -> str:
+    """Return the user's clone that the project's user link names,
+    refusing a link of another form,
+    and a clone of another project or of another version than this one.
+    The link is read, never followed, as agents can write it."""
+    clones = clones_directory()
+    target = ""
+    with files.directory(project, common.CHAT) as chat:
+        if (
+            chat is not None
+            and files.file_type(chat, common.USER) == stat.S_IFLNK
+        ):
+            target = os.readlink(common.USER, dir_fd=chat)
+    name = name_in(target, clones)
+    if not name:
+        raise common.ChatError(
+            "{} is not a link to the user's clone, of the form {}/NAME:"
+            " ask the user to run `repo-chat init`"
+            " in the project, on the host".format(
+                files.shown(common.CHAT + (common.USER,)),
+                common.clean(clones),
+            )
+        )
+    clone = os.path.join(clones, name)
+    keys = read_keys(clone)
+    if keys.get("project") != project:
+        raise common.ChatError(
+            "{} is not the clone of {}: ask the user to run `repo-chat init`"
+            " in the project, on the host".format(
+                common.clean(clone), common.clean(project)
+            )
+        )
+    if keys.get("version") != VERSION:
+        raise common.ChatError(
+            "{} is of repo-chat {}, and this is {}:"
+            " run the skill's bin/repo-chat,"
+            " which runs the clone's version".format(
+                common.clean(clone),
+                common.clean(keys.get("version", "unknown")),
+                VERSION,
+            )
+        )
+    return clone
 
 
 @contextlib.contextmanager
