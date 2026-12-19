@@ -46,6 +46,13 @@ def run_new(arguments: argparse.Namespace) -> int:
 
 def run_send(arguments: argparse.Namespace) -> int:
     common.write_text(
-        agent.send(os.getcwd(), arguments.session, arguments.file) + "\n"
+        agent.send(
+            os.getcwd(),
+            arguments.session,
+            arguments.file,
+            arguments.documents,
+            arguments.remove,
+        )
+        + "\n"
     )
     return 0

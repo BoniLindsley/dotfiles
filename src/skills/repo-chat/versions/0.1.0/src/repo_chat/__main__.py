@@ -79,8 +79,9 @@ def make_parser() -> argparse.ArgumentParser:
         "send",
         commands.run_send,
         "send the message in FILE: append it to the session's chat.md"
-        " under '## Agent', commit it, and leave the session's bundle"
-        " for the user to pull; then remove FILE",
+        " under '## Agent', with any documents beside it,"
+        " commit it all at once, and leave the session's bundle"
+        " for the user to pull; then remove FILE and the DOC files",
     )
     send.add_argument(
         "session", metavar="SESSION", help="the session's name, as new prints"
@@ -89,7 +90,27 @@ def make_parser() -> argparse.ArgumentParser:
         "file",
         metavar="FILE",
         help="the message, in UTF-8 Markdown, starting with a line"
-        " that sums it up, with headings at level 3 or below",
+        " that sums it up, with headings at level 3 or below:"
+        " it says which documents to look at, and why",
+    )
+    send.add_argument(
+        "documents",
+        metavar="DOC",
+        nargs="*",
+        help="a document, in UTF-8 Markdown, a question each, named"
+        " by its file's name: up to 63 lower case letters, digits"
+        " and hyphens, starting with a letter or digit, then .md;"
+        " made as written where the session lacks it,"
+        " else added at its end under '## Agent'",
+    )
+    send.add_argument(
+        "--remove",
+        metavar="NAME",
+        action="append",
+        default=[],
+        help="remove the session's document NAME, as settled,"
+        " FILE saying where it went; given before SESSION"
+        " or after the DOC files, as often as needed",
     )
     return parser
 

@@ -4,6 +4,9 @@
 #    sessions share no working tree or index, and contend for nothing.
 # |- It keeps the user's branches, as last fetched from the user's clone,
 #    under refs/remotes/user/: what bundles leave out.
+# |- A session holds chat.md and documents beside it, a question each:
+#    the agent appends to them, never changing the user's text,
+#    and removes those settled.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -12,11 +15,12 @@
 import contextlib
 import fcntl
 import os
+import re
 import stat
 import time
 import uuid
 
-from typing import Callable, Dict, Iterator, List, Tuple, Union
+from typing import Callable, Dict, Iterator, List, Sequence, Tuple, Union
 
 # Internal modules.
 from . import clone, common, files, git
@@ -24,7 +28,10 @@ from . import clone, common, files, git
 USER_REMOTE = "user"
 USER_REFS = "refs/remotes/{}/".format(USER_REMOTE)
 CHAT_FILE = "chat.md"
+# The form of a document's name: a file at the top of the session.
+DOCUMENT_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\.md\Z")
 HEADING = "## Agent"
+# The most that a message or a document may hold.
 MESSAGE_LIMIT = 1024 * 1024
 SUBJECT_PREFIX = "agent: "
 SUBJECT_LIMIT = 72
@@ -325,15 +332,124 @@ def _appended(old: bytes, text: str) -> bytes:
     return old + "{}\n\n{}".format(HEADING, text).encode("utf-8")
 
 
-def send(project: str, session: str, path: str) -> str:
+def _check_document_name(name: str) -> None:
+    """Refuse a name that cannot name a document."""
+    if name == CHAT_FILE:
+        raise common.ChatError(
+            "{} is the session's chat, not a document:"
+            " the message goes there, and it stays".format(CHAT_FILE)
+        )
+    if not DOCUMENT_PATTERN.match(name):
+        raise common.ChatError(
+            "{!r} cannot name a document: name its file with up to 63"
+            " lower case letters, digits and hyphens,"
+            " starting with a letter or digit, then .md".format(
+                common.clean(name)
+            )
+        )
+
+
+def _document_names(
+    path: str, documents: Sequence[str], removed: Sequence[str]
+) -> List[str]:
+    """Return the names of the documents in the files at the paths given,
+    each its file's name, refusing names not of a document's form
+    and any document given twice, or both sent and removed."""
+    names = []  # type: List[str]
+    message = os.path.realpath(path)
+    for document in documents:
+        name = os.path.basename(document)
+        _check_document_name(name)
+        if name in names:
+            raise common.ChatError(
+                "two documents are named {}: send each once".format(name)
+            )
+        if os.path.realpath(document) == message:
+            raise common.ChatError(
+                "{} is both the message and a document:"
+                " give each in a file of its own".format(
+                    common.clean(document)
+                )
+            )
+        names.append(name)
+    for count, name in enumerate(removed):
+        _check_document_name(name)
+        if name in removed[:count]:
+            raise common.ChatError(
+                "{} is to be removed twice: name it once".format(name)
+            )
+        if name in names:
+            raise common.ChatError(
+                "{} is both sent and removed: do one or the other".format(name)
+            )
+    return names
+
+
+def _document_change(text: str) -> _Change:
+    """Return the change that makes a document of text,
+    or adds it to the document there."""
+
+    def change(old: Union[None, bytes]) -> bytes:
+        return text.encode("utf-8") if old is None else _appended(old, text)
+
+    return change
+
+
+def _removal(name: str) -> _Change:
+    """Return the change that removes a document, refusing if it is missing."""
+
+    def change(old: Union[None, bytes]) -> None:
+        if old is None:
+            raise common.ChatError(
+                "the session has no document {} to remove:"
+                " name one that it has".format(name)
+            )
+        return None
+
+    return change
+
+
+def _remove_sent(session: str, paths: Sequence[str]) -> None:
+    """Remove the files sent, refusing if any is left."""
+    left = []  # type: List[str]
+    for path in paths:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            left.append("{} ({})".format(common.clean(path), error.strerror))
+    if left:
+        raise common.ChatError(
+            "sent to {}, but these files are still there: remove them,"
+            " not to send them again: {}".format(session, "; ".join(left))
+        )
+
+
+def send(
+    project: str,
+    session: str,
+    path: str,
+    documents: Sequence[str] = (),
+    removed: Sequence[str] = (),
+) -> str:
     """Send the message in the file at path to the session,
-    then remove the file, returning what to tell the agent."""
+    with the documents in the files at the paths in documents,
+    removing the documents named in removed;
+    then remove the files, returning what to tell the agent."""
     if not common.SESSION_PATTERN.match(session):
         raise common.ChatError(
             "{!r} is not a session's name,"
             " such as `repo-chat new` prints".format(common.clean(session))
         )
+    names = _document_names(path, documents, removed)
     message = _read_text(path, "message")
+    changes = {}  # type: Dict[str, _Change]
+    changes[CHAT_FILE] = lambda old: _appended(old or b"", message)
+    for name, document in zip(names, documents):
+        changes[name] = _document_change(_read_text(document, "document"))
+    for name in removed:
+        changes[name] = _removal(name)
     project = os.path.realpath(project)
     user = clone.linked(project)
     branch = "refs/heads/" + common.BRANCH_PREFIX + session
@@ -353,11 +469,7 @@ def send(project: str, session: str, path: str) -> str:
                 " read it with `repo-chat wait {0}`,"
                 " then send again".format(session)
             )
-        commit = repository.make_commit(
-            tip,
-            {CHAT_FILE: lambda old: _appended(old or b"", message)},
-            _subject(message),
-        )
+        commit = repository.make_commit(tip, changes, _subject(message))
         repository.git(["update-ref", branch, commit, tip])
         try:
             repository.bundle(project, session)
@@ -365,13 +477,5 @@ def send(project: str, session: str, path: str) -> str:
             # Sent with its bundle or not at all, so that it can be sent again.
             repository.git(["update-ref", branch, tip, commit])
             raise
-    try:
-        os.unlink(path)
-    except OSError as error:
-        raise common.ChatError(
-            "sent to {}, but {} is still there: remove it,"
-            " not to send it again ({})".format(
-                session, common.clean(path), error.strerror
-            )
-        ) from None
+    _remove_sent(session, [path] + list(documents))
     return "Sent to {}, as commit {}.".format(session, commit[:12])

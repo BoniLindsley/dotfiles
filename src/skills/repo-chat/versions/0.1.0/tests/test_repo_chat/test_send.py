@@ -1,4 +1,5 @@
-# responsibility: `send` appends a message to a session's chat.md, commits it
+# responsibility: `send` appends a message to a session's chat.md,
+# makes, appends to or removes documents beside it, commits it all
 # |- and bundles what the user's clone lacks, or changes nothing.
 
 # Need Python 3.5 support.
@@ -10,7 +11,7 @@ import shutil
 import subprocess
 import unittest.mock
 
-from typing import List, Tuple
+from typing import Callable, List, Tuple
 
 # Internal modules.
 from . import base
@@ -56,10 +57,47 @@ class SendTest(base.SessionTest):
         )
         os.unlink(self.bundle())
 
-    def assert_unchanged(self, tip: str, path: str) -> None:
+    def assert_unchanged(self, tip: str, *paths: str) -> None:
         self.assertEqual(self.tip(), tip)
-        self.assertTrue(os.path.exists(path))
+        for path in paths:
+            self.assertTrue(os.path.exists(path), path)
         self.assertEqual(os.listdir(self.chat("bundles")), [])
+
+    def document(self, name: str, text: str) -> str:
+        """Write a document's file, outside the project, as an agent may."""
+        directory = self.path("documents")
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(directory, name)
+        with open(path, "wb") as file:
+            file.write(text.encode("utf-8"))
+        return path
+
+    def session_files(self) -> List[str]:
+        return self.agent_git("ls-tree", "--name-only", BRANCH).split("\n")
+
+    def edit(self, name: str, change: Callable[[str], str]) -> str:
+        """Commit the user's change to a file of the session,
+        returning the commit."""
+        self.git(self.clone, "checkout", "-q", BRANCH)
+        path = os.path.join(self.clone, name)
+        with open(path, encoding="utf-8") as file:
+            text = file.read()
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(change(text))
+        self.git(self.clone, "commit", "-q", "-am", "Reply")
+        commit = self.git(self.clone, "rev-parse", "HEAD")
+        self.git(self.clone, "checkout", "-q", "main")
+        return commit
+
+    def send_layout(self) -> None:
+        """Send a question in a document, layout.md, and pull it."""
+        self.ok(
+            "send",
+            SESSION,
+            self.message("See layout.md.\n"),
+            self.document("layout.md", "# Layout\n\nA branch each?\n"),
+        )
+        self.pull()
 
     def test_sends_the_first_message(self) -> None:
         path = self.message(
@@ -236,3 +274,189 @@ class SendTest(base.SessionTest):
             err = self.bad("send", SESSION, path)
         self.assertIn("over the 100 bytes", err)
         self.assert_unchanged(self.start, path)
+
+    def test_sends_new_documents_as_written(self) -> None:
+        path = self.message("Two questions: see layout.md and names.md.\n")
+        layout = self.document(
+            "layout.md", "\n# Layout\n\nOne branch, or a branch each?\n\n"
+        )
+        names = self.document("names.md", "# Names\n\nWhich form?\n")
+        out = self.ok("send", SESSION, path, layout, names)
+        tip = self.tip()
+        self.assertEqual(
+            out, "Sent to {}, as commit {}.\n".format(SESSION, tip[:12])
+        )
+        self.assertEqual(
+            self.chat_text(),
+            "## Agent\n\nTwo questions: see layout.md and names.md.\n",
+        )
+        # Trimmed of blank lines around it, as a message is.
+        self.assertEqual(
+            self.text("layout.md"),
+            "# Layout\n\nOne branch, or a branch each?\n",
+        )
+        self.assertEqual(self.text("names.md"), "# Names\n\nWhich form?\n")
+        # In one commit, its subject from the message.
+        self.assertEqual(self.agent_git("rev-parse", tip + "^"), self.start)
+        self.assertEqual(
+            self.agent_git("log", "-1", "--format=%s", tip),
+            "agent: Two questions: see layout.md and names.md.",
+        )
+        for sent in (path, layout, names):
+            self.assertFalse(os.path.lexists(sent), sent)
+        self.assert_bundled(self.start)
+
+    def test_appends_to_a_document_under_the_heading(self) -> None:
+        self.send_layout()
+        # The user answers inline, under the question.
+        reply = self.edit(
+            "layout.md",
+            lambda text: text.replace("each?\n", "each?\n\nA branch each.\n"),
+        )
+        self.read_reply()
+        self.ok(
+            "send",
+            SESSION,
+            self.message("Answered in layout.md.\n"),
+            self.document("layout.md", "Agreed: a branch each.\n"),
+        )
+        self.assertEqual(
+            self.text("layout.md"),
+            "# Layout\n\nA branch each?\n\nA branch each.\n\n"
+            "## Agent\n\nAgreed: a branch each.\n",
+        )
+        self.assertEqual(
+            self.chat_text(),
+            "## Agent\n\nSee layout.md.\n\n"
+            "## Agent\n\nAnswered in layout.md.\n",
+        )
+        self.assert_bundled(reply)
+
+    def test_removes_documents_settled(self) -> None:
+        self.ok(
+            "send",
+            SESSION,
+            self.message("See all three.\n"),
+            self.document("layout.md", "# Layout\n"),
+            self.document("names.md", "# Names\n"),
+            self.document("bundles.md", "# Bundles\n"),
+        )
+        names = self.document("names.md", "Still open.\n")
+        # Options before the session, or after the documents.
+        self.ok(
+            "send",
+            "--remove",
+            "layout.md",
+            SESSION,
+            self.message("layout.md and bundles.md are settled.\n"),
+            names,
+            "--remove",
+            "bundles.md",
+        )
+        self.assertEqual(self.session_files(), ["chat.md", "names.md"])
+        self.assertEqual(
+            self.text("names.md"), "# Names\n\n## Agent\n\nStill open.\n"
+        )
+        self.assertEqual(
+            self.chat_text(),
+            "## Agent\n\nSee all three.\n\n"
+            "## Agent\n\nlayout.md and bundles.md are settled.\n",
+        )
+        self.assertFalse(os.path.lexists(names))
+        self.assert_bundled(self.start)
+
+    def test_refuses_a_name_not_of_a_document(self) -> None:
+        for name in (
+            "Layout.md",
+            "layout.txt",
+            "lay_out.md",
+            "layout.md.md",
+            "a" * 64 + ".md",
+        ):
+            with self.subTest(name=name):
+                path = self.message("See it.\n")
+                document = self.document(name, "# Layout\n")
+                err = self.bad("send", SESSION, path, document)
+                self.assertIn(
+                    "{!r} cannot name a document".format(name), err
+                )
+                self.assert_unchanged(self.start, path, document)
+                err = self.bad("send", "--remove", name, SESSION, path)
+                self.assertIn(
+                    "{!r} cannot name a document".format(name), err
+                )
+                self.assert_unchanged(self.start, path)
+
+    def test_refuses_chat_md_as_a_document(self) -> None:
+        path = self.message("See it.\n")
+        document = self.document("chat.md", "More.\n")
+        err = self.bad("send", SESSION, path, document)
+        self.assertIn("chat.md is the session's chat", err)
+        err = self.bad("send", "--remove", "chat.md", SESSION, path)
+        self.assertIn("chat.md is the session's chat", err)
+        self.assert_unchanged(self.start, path, document)
+
+    def test_refuses_a_document_given_twice(self) -> None:
+        path = self.message("See it.\n")
+        first = self.document("layout.md", "# Layout\n")
+        second = self.path("layout.md")
+        shutil.copy(first, second)
+        err = self.bad("send", SESSION, path, first, second)
+        self.assertIn("two documents are named layout.md", err)
+        err = self.bad(
+            "send",
+            "--remove",
+            "layout.md",
+            SESSION,
+            path,
+            "--remove",
+            "layout.md",
+        )
+        self.assertIn("layout.md is to be removed twice", err)
+        err = self.bad("send", "--remove", "layout.md", SESSION, path, first)
+        self.assertIn("layout.md is both sent and removed", err)
+        # The message's own file, named as a document may be.
+        err = self.bad("send", SESSION, path, path)
+        self.assertIn("is both the message and a document", err)
+        self.assert_unchanged(self.start, path, first, second)
+
+    def test_refuses_removing_a_document_the_session_lacks(self) -> None:
+        self.send_layout()
+        tip = self.tip()
+        path = self.message("names.md is settled.\n")
+        err = self.bad("send", "--remove", "names.md", SESSION, path)
+        self.assertIn("the session has no document names.md to remove", err)
+        self.assert_unchanged(tip, path)
+
+    def test_refuses_a_document_that_is_not_plain_text(self) -> None:
+        path = self.message("See it.\n")
+        for text, problem in (
+            ("Red \x1b[31mtext\x1b[0m.\n", "holds U+001B"),
+            ("\n \n", "holds no document"),
+        ):
+            with self.subTest(text=text):
+                document = self.document("layout.md", text)
+                err = self.bad("send", SESSION, path, document)
+                self.assertIn(problem, err)
+                self.assert_unchanged(self.start, path, document)
+        err = self.bad("send", SESSION, path, self.path("missing.md"))
+        self.assertIn("is not there: write the document in it", err)
+        self.assert_unchanged(self.start, path)
+
+    def test_refuses_a_document_in_the_session_not_a_file(self) -> None:
+        self.send_layout()
+        self.git(self.clone, "checkout", "-q", BRANCH)
+        os.unlink(os.path.join(self.clone, "layout.md"))
+        os.symlink("chat.md", os.path.join(self.clone, "layout.md"))
+        self.git(self.clone, "commit", "-q", "-am", "Linked")
+        self.git(self.clone, "checkout", "-q", "main")
+        self.read_reply()
+        tip = self.tip()
+        path = self.message("See it.\n")
+        document = self.document("layout.md", "More.\n")
+        err = self.bad("send", SESSION, path, document)
+        self.assertIn("layout.md in the session is not a regular file", err)
+        self.assert_unchanged(tip, path, document)
+        err = self.bad("send", "--remove", "layout.md", SESSION, path)
+        self.assertIn("layout.md in the session is not a regular file", err)
+        self.assert_unchanged(tip, path)
