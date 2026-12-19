@@ -66,6 +66,23 @@ def make_parser() -> argparse.ArgumentParser:
         help="what the session is about, in up to 63 lower case letters,"
         " digits and hyphens, starting with a letter or digit",
     )
+    send = add_command(
+        subparsers,
+        "send",
+        commands.run_send,
+        "send the message in FILE: append it to the session's chat.md"
+        " under '## Agent', commit it, and leave the session's bundle"
+        " for the user to pull; then remove FILE",
+    )
+    send.add_argument(
+        "session", metavar="SESSION", help="the session's name, as new prints"
+    )
+    send.add_argument(
+        "file",
+        metavar="FILE",
+        help="the message, in UTF-8 Markdown, starting with a line"
+        " that sums it up, with headings at level 3 or below",
+    )
     return parser
 
 

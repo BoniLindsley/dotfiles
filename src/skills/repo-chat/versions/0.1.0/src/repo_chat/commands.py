@@ -36,3 +36,10 @@ def run_init(arguments: argparse.Namespace) -> int:
 def run_new(arguments: argparse.Namespace) -> int:
     common.write_text(agent.new(os.getcwd(), arguments.slug) + "\n")
     return 0
+
+
+def run_send(arguments: argparse.Namespace) -> int:
+    common.write_text(
+        agent.send(os.getcwd(), arguments.session, arguments.file) + "\n"
+    )
+    return 0

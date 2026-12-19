@@ -1,9 +1,9 @@
 # responsibility: The agent's side of a project's chat:
-# sessions on branches of a repository of its own.
+# sessions on branches of a repository of its own, sent by bundle.
 # |- The repository, .meta/repo-chat/agent, is bare:
 #    sessions share no working tree or index, and contend for nothing.
 # |- It keeps the user's branches, as last fetched from the user's clone,
-#    under refs/remotes/user/.
+#    under refs/remotes/user/: what bundles leave out.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -12,18 +12,38 @@
 import contextlib
 import fcntl
 import os
+import stat
 import time
+import uuid
 
-from typing import Iterator, List, Union
+from typing import Dict, Iterator, List, Union
 
 # Internal modules.
 from . import clone, common, files, git
 
 # A session's branch, in both repositories, is this prefix and its name.
 BRANCH_PREFIX = "chat/"
-USER_REFS = "refs/remotes/user/"
+USER_REMOTE = "user"
+USER_REFS = "refs/remotes/{}/".format(USER_REMOTE)
+CHAT_FILE = "chat.md"
+HEADING = "## Agent"
+MESSAGE_LIMIT = 1024 * 1024
+SUBJECT_PREFIX = "agent: "
+SUBJECT_LIMIT = 72
 
 _REPOSITORY = common.CHAT + (common.AGENT,)
+_BUNDLES = common.CHAT + (common.BUNDLES,)
+# Who commits the agent's messages,
+# over any identity that the environment or git's configuration gives.
+_IDENTITY = {
+    "GIT_AUTHOR_NAME": "Agent",
+    "GIT_AUTHOR_EMAIL": "agent@repo-chat.invalid",
+    "GIT_COMMITTER_NAME": "Agent",
+    "GIT_COMMITTER_EMAIL": "agent@repo-chat.invalid",
+}
+# The modes of a regular file in a tree, as git ls-tree shows them.
+_FILE_MODES = ("100644", "100755")
+_ELLIPSIS = "..."
 
 
 class _Repository:
@@ -37,8 +57,13 @@ class _Repository:
         # a search would find the project's own repository.
         return ["--git-dir=" + self.path] + arguments
 
-    def git(self, arguments: List[str]) -> str:
-        return git.run(self._arguments(arguments))
+    def git(
+        self,
+        arguments: List[str],
+        data: Union[None, bytes] = None,
+        environment: Union[None, Dict[str, str]] = None,
+    ) -> str:
+        return git.run(self._arguments(arguments), data, environment)
 
     def commit(self, ref: str) -> Union[None, str]:
         """Return the commit that ref names, or None if there is none."""
@@ -46,6 +71,13 @@ class _Repository:
             self._arguments(["rev-parse", "--verify", "-q", ref + "^{commit}"])
         )
         return None if found is None else found.strip()
+
+    def contains(self, commit: str, other: str) -> bool:
+        """Return whether commit is other or builds on it."""
+        found = git.run_or_none(
+            self._arguments(["merge-base", "--is-ancestor", other, commit])
+        )
+        return found is not None
 
     def fetch(self, user: str) -> None:
         """Bring the user's branches up to date from the user's clone."""
@@ -59,6 +91,77 @@ class _Repository:
                 "+refs/heads/*:{}*".format(USER_REFS),
             ]
         )
+
+    def append(self, parent: str, message: str) -> str:
+        """Make a commit on parent with the message appended to chat.md,
+        and return it, moving no branch."""
+        entries = []  # type: List[str]
+        mode, chat = _FILE_MODES[0], b""
+        for entry in self.git(["ls-tree", "-z", parent]).split("\0")[:-1]:
+            details, _, name = entry.partition("\t")
+            if name != CHAT_FILE:
+                entries.append(entry)
+                continue
+            mode, kind, blob = details.split(" ")
+            if kind != "blob" or mode not in _FILE_MODES:
+                raise common.ChatError(
+                    "{} in the session is not a regular file:"
+                    " ask the user to make it one".format(CHAT_FILE)
+                )
+            chat = git.output(self._arguments(["cat-file", "blob", blob]))
+        blob = self.git(
+            ["hash-object", "-w", "--stdin"], data=_appended(chat, message)
+        ).strip()
+        entries.append("{} blob {}\t{}".format(mode, blob, CHAT_FILE))
+        tree = self.git(
+            ["mktree", "-z"],
+            data=b"".join(os.fsencode(entry) + b"\0" for entry in entries),
+        ).strip()
+        return self.git(
+            [
+                "commit-tree",
+                "--no-gpg-sign",
+                "-p",
+                parent,
+                "-m",
+                _subject(message),
+                tree,
+            ],
+            environment=_IDENTITY,
+        ).strip()
+
+    def bundle(self, project: str, session: str) -> None:
+        """Write the session's bundle for the user, replacing any waiting:
+        its branch, less what the user's branches hold."""
+        name = session + common.BUNDLE_SUFFIX
+        # Starting with a dot, unlike a session's name: pull leaves it.
+        temporary = ".{}.{}".format(name, uuid.uuid4().hex)
+        with files.directory(project, _BUNDLES, create=True) as bundles:
+            try:
+                self.git(
+                    [
+                        "bundle",
+                        "create",
+                        os.path.join(project, *(_BUNDLES + (temporary,))),
+                        "refs/heads/" + BRANCH_PREFIX + session,
+                        "--not",
+                        "--remotes=" + USER_REMOTE,
+                    ]
+                )
+                size = os.stat(temporary, dir_fd=bundles).st_size
+                if size > common.BUNDLE_LIMIT:
+                    raise common.ChatError(
+                        "the bundle of the messages the user has not pulled"
+                        " would be {} bytes, over the {} bytes that"
+                        " `repo-chat pull` takes: ask the user to pull,"
+                        " then send again".format(size, common.BUNDLE_LIMIT)
+                    )
+                os.rename(
+                    temporary, name, src_dir_fd=bundles, dst_dir_fd=bundles
+                )
+            finally:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(temporary, dir_fd=bundles)
 
 
 @contextlib.contextmanager
@@ -94,7 +197,7 @@ def _repository(project: str, create: bool) -> Iterator[_Repository]:
 
 
 def _bundle_waiting(project: str, session: str) -> bool:
-    with files.directory(project, common.CHAT + (common.BUNDLES,)) as bundles:
+    with files.directory(project, _BUNDLES) as bundles:
         return (
             bundles is not None
             and files.file_type(bundles, session + common.BUNDLE_SUFFIX)
@@ -139,3 +242,122 @@ def new(project: str, slug: str) -> str:
         # An empty old value: only if the branch is not there.
         repository.git(["update-ref", "refs/heads/" + branch, start, ""])
     return session
+
+
+def _read_message(path: str) -> str:
+    """Return the message in the file at path, without blank lines around it,
+    refusing one that is empty, too long or not plain UTF-8 text."""
+    shown = common.clean(path)
+    not_a_file = common.ChatError(
+        "{} is not a regular file: write the message in one".format(shown)
+    )
+    try:
+        file = open(path, "rb")
+    except FileNotFoundError:
+        raise common.ChatError(
+            "{} is not there: write the message in it".format(shown)
+        ) from None
+    except IsADirectoryError:
+        raise not_a_file from None
+    with file:
+        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+            raise not_a_file
+        data = file.read(MESSAGE_LIMIT + 1)
+    if len(data) > MESSAGE_LIMIT:
+        raise common.ChatError(
+            "{} is over {} bytes: send a shorter message".format(
+                shown, MESSAGE_LIMIT
+            )
+        )
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise common.ChatError(
+            "{} is not UTF-8 text: write the message in UTF-8".format(shown)
+        ) from None
+    # The user reads it as it is, not made safe for a terminal.
+    unsafe = [
+        character
+        for character in text
+        if character not in "\t\n" and common.clean(character) != character
+    ]
+    if unsafe:
+        raise common.ChatError(
+            "{} holds U+{:04X}, which can control a terminal or hide text:"
+            " write the message without it".format(shown, ord(unsafe[0]))
+        )
+    lines = text.rstrip().split("\n")
+    while lines and not lines[0].strip():
+        del lines[0]
+    if not lines:
+        raise common.ChatError("{} holds no message".format(shown))
+    return "\n".join(lines) + "\n"
+
+
+def _subject(message: str) -> str:
+    """Return the subject of the message's commit: its first line,
+    shortened to fit, at the end of a word where one ends."""
+    subject = SUBJECT_PREFIX + " ".join(message.split("\n", 1)[0].split())
+    if len(subject) <= SUBJECT_LIMIT:
+        return subject
+    end = SUBJECT_LIMIT - len(_ELLIPSIS)
+    space = subject.rfind(" ", len(SUBJECT_PREFIX), end + 1)
+    return subject[: space if space > 0 else end] + _ELLIPSIS
+
+
+def _appended(chat: bytes, message: str) -> bytes:
+    """Return the text of chat.md with the message under its heading,
+    a blank line after the text before it."""
+    if chat and not chat.endswith(b"\n"):
+        chat += b"\n"
+    if chat and not chat.endswith(b"\n\n"):
+        chat += b"\n"
+    return chat + "{}\n\n{}".format(HEADING, message).encode("utf-8")
+
+
+def send(project: str, session: str, path: str) -> str:
+    """Send the message in the file at path to the session,
+    then remove the file, returning what to tell the agent."""
+    if not common.SESSION_PATTERN.match(session):
+        raise common.ChatError(
+            "{!r} is not a session's name,"
+            " such as `repo-chat new` prints".format(common.clean(session))
+        )
+    message = _read_message(path)
+    project = os.path.realpath(project)
+    user = clone.linked(project)
+    branch = "refs/heads/" + BRANCH_PREFIX + session
+    with _repository(project, create=False) as repository:
+        tip = repository.commit(branch)
+        if tip is None:
+            raise common.ChatError(
+                "the agent has no session {}:"
+                " start one with `repo-chat new SLUG`".format(session)
+            )
+        repository.fetch(user)
+        reply = repository.commit(USER_REFS + BRANCH_PREFIX + session)
+        if reply is not None and not repository.contains(tip, reply):
+            raise common.ChatError(
+                "the user has written in the session {0}"
+                " since the agent last read it:"
+                " read it with `repo-chat wait {0}`,"
+                " then send again".format(session)
+            )
+        commit = repository.append(tip, message)
+        repository.git(["update-ref", branch, commit, tip])
+        try:
+            repository.bundle(project, session)
+        except BaseException:
+            # Sent with its bundle or not at all, so that it can be sent again.
+            repository.git(["update-ref", branch, tip, commit])
+            raise
+    try:
+        os.unlink(path)
+    except OSError as error:
+        raise common.ChatError(
+            "sent to {}, but {} is still there: remove it,"
+            " not to send it again ({})".format(
+                session, common.clean(path), error.strerror
+            )
+        ) from None
+    return "Sent to {}, as commit {}.".format(session, commit[:12])

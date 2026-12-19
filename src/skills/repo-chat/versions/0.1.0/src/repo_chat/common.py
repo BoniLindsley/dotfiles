@@ -22,6 +22,9 @@ SESSION_PATTERN = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,62}\Z"
 )
 BUNDLE_SUFFIX = ".bundle"
+# The most a bundle may hold: chat text is small,
+# but files beside chat.md may not be.
+BUNDLE_LIMIT = 16 * 1024 * 1024
 
 # The chat's directory below a project, and what init makes in it:
 # the link to the user's clone,

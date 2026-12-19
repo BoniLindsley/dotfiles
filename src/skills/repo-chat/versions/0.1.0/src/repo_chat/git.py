@@ -9,7 +9,7 @@ import os
 import shlex
 import subprocess
 
-from typing import Dict, List, Union
+from typing import Any, Dict, List, Union
 
 # Internal modules.
 from . import common
@@ -43,13 +43,23 @@ def _environment() -> Dict[str, str]:
     }
 
 
-def _run(arguments: List[str]) -> "subprocess.CompletedProcess[bytes]":
+def _run(
+    arguments: List[str],
+    data: Union[None, bytes] = None,
+    environment: Union[None, Dict[str, str]] = None,
+) -> "subprocess.CompletedProcess[bytes]":
+    variables = _environment()
+    variables.update(environment or {})
+    # subprocess.run refuses stdin beside input, even as None.
+    streams = (
+        {"stdin": subprocess.DEVNULL} if data is None else {"input": data}
+    )  # type: Dict[str, Any]
     return subprocess.run(
         ["git"] + arguments,
-        env=_environment(),
-        stdin=subprocess.DEVNULL,
+        env=variables,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        **streams
     )
 
 
@@ -64,13 +74,28 @@ def _failure(
     )
 
 
-def run(arguments: List[str]) -> str:
-    """Run git and return its output, raising ChatError if it fails."""
-    result = _run(arguments)
+def output(
+    arguments: List[str],
+    data: Union[None, bytes] = None,
+    environment: Union[None, Dict[str, str]] = None,
+) -> bytes:
+    """Run git with data as its input, if given,
+    and with variables added to its environment,
+    returning its output; raising ChatError if it fails."""
+    result = _run(arguments, data, environment)
     if result.returncode != 0:
         raise _failure(arguments, result)
+    return result.stdout
+
+
+def run(
+    arguments: List[str],
+    data: Union[None, bytes] = None,
+    environment: Union[None, Dict[str, str]] = None,
+) -> str:
+    """Run git as output does, returning its output as text."""
     # As paths are decoded, so that values that are paths compare equal.
-    return os.fsdecode(result.stdout)
+    return os.fsdecode(output(arguments, data, environment))
 
 
 def run_or_none(arguments: List[str]) -> Union[None, str]:
