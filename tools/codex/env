@@ -1,0 +1,3 @@
+# Codex's home, its default too,
+# set because the home file persists that path.
+CODEX_HOME=~/.codex

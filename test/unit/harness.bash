@@ -208,3 +208,19 @@ test_links_outside_the_tools_persisted_directories_are_refused() {
       "${errors}"
   done
 }
+
+test_each_harness_file_of_the_launcher_reads_as_its_tools_harness() {
+  reset_harness
+  project_directory="${repository}"
+  declare file
+  for file in "${repository}"/tools/*/harness; do
+    harness="${file%/harness}"
+    harness="${harness##*/}"
+    mounted_tools=("${harness}")
+    harness_command=''
+    capture read_harness_files
+    assert_status 0
+    [[ "${harness_command}" == "/opt/tools/${harness}/"?* ]] ||
+      fail "expected a command of ${harness}: ${harness_command}"
+  done
+}

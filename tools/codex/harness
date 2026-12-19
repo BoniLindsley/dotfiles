@@ -1,0 +1,10 @@
+# Codex as a harness: what the launcher starts and sets up for it.
+command = bin/codex
+# TODO: Check that Codex reads it; a login with codex login is kept anyway.
+environment = OPENAI_API_KEY
+# Configuration managed on the host, such as config.toml,
+# linked into ~/.codex, which stays writable state.
+# A link there to ../../.agents/AGENTS.md
+# gives Codex the instructions in ~/.agents/AGENTS.md.
+config = .config/codex .codex/
+# Codex reads ~/.agents/skills itself, so it needs no skills line.

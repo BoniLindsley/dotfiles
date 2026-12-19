@@ -391,6 +391,7 @@ Examples:
   ${script_name} -p 'run the tests'
   ${script_name} run 'fix the failing test'
   ${script_name} --tool rclone --tool typescript
+  ${script_name} --harness codex
   ${script_name} --mount ~/src/library --mount ~/notes:rw
   ${script_name} --no-save --mount ~/Downloads
   ${script_name} --no-mounts
