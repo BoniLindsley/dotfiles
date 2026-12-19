@@ -224,17 +224,21 @@ class SessionTest(ChatTest):
     def tip(self) -> str:
         return self.agent_git("rev-parse", BRANCH)
 
-    def chat_text(self) -> str:
+    def text(self, name: str) -> str:
+        """Return the text of a file of the session, on the agent's branch."""
         return subprocess.check_output(
             [
                 "git",
                 "--git-dir=" + self.chat("agent"),
                 "cat-file",
                 "blob",
-                BRANCH + ":chat.md",
+                "{}:{}".format(BRANCH, name),
             ],
             universal_newlines=True,
         )
+
+    def chat_text(self) -> str:
+        return self.text("chat.md")
 
     def bundle(self) -> str:
         return self.chat("bundles", SESSION + ".bundle")
