@@ -43,11 +43,14 @@ def _environment() -> Dict[str, str]:
     }
 
 
-def _run(
+def attempt(
     arguments: List[str],
     data: Union[None, bytes] = None,
     environment: Union[None, Dict[str, str]] = None,
 ) -> "subprocess.CompletedProcess[bytes]":
+    """Run git with data as its input, if given,
+    and with variables added to its environment,
+    returning its result, whatever its status."""
     variables = _environment()
     variables.update(environment or {})
     # subprocess.run refuses stdin beside input, even as None.
@@ -79,10 +82,9 @@ def output(
     data: Union[None, bytes] = None,
     environment: Union[None, Dict[str, str]] = None,
 ) -> bytes:
-    """Run git with data as its input, if given,
-    and with variables added to its environment,
-    returning its output; raising ChatError if it fails."""
-    result = _run(arguments, data, environment)
+    """Run git as attempt does, returning its output;
+    raising ChatError if it fails."""
+    result = attempt(arguments, data, environment)
     if result.returncode != 0:
         raise _failure(arguments, result)
     return result.stdout
@@ -101,7 +103,7 @@ def run(
 def run_or_none(arguments: List[str]) -> Union[None, str]:
     """Run git and return its output, or None if it exits with status 1,
     as for something it does not find; raising ChatError if it fails."""
-    result = _run(arguments)
+    result = attempt(arguments)
     if result.returncode == 1:
         return None
     if result.returncode != 0:
