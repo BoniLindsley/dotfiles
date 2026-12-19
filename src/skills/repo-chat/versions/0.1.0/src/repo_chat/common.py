@@ -21,6 +21,8 @@ NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
 SESSION_PATTERN = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,62}\Z"
 )
+# A session's branch, in both repositories, is this prefix and its name.
+BRANCH_PREFIX = "chat/"
 BUNDLE_SUFFIX = ".bundle"
 # The most a bundle may hold: chat text is small,
 # but files beside chat.md may not be.

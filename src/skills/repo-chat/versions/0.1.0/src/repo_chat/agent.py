@@ -21,8 +21,6 @@ from typing import Dict, Iterator, List, Union
 # Internal modules.
 from . import clone, common, files, git
 
-# A session's branch, in both repositories, is this prefix and its name.
-BRANCH_PREFIX = "chat/"
 USER_REMOTE = "user"
 USER_REFS = "refs/remotes/{}/".format(USER_REMOTE)
 CHAT_FILE = "chat.md"
@@ -143,7 +141,7 @@ class _Repository:
                         "bundle",
                         "create",
                         os.path.join(project, *(_BUNDLES + (temporary,))),
-                        "refs/heads/" + BRANCH_PREFIX + session,
+                        "refs/heads/" + common.BRANCH_PREFIX + session,
                         "--not",
                         "--remotes=" + USER_REMOTE,
                     ]
@@ -219,7 +217,7 @@ def new(project: str, slug: str) -> str:
         )
     project = os.path.realpath(project)
     user = clone.linked(project)
-    branch = BRANCH_PREFIX + session
+    branch = common.BRANCH_PREFIX + session
     with _repository(project, create=True) as repository:
         repository.fetch(user)
         if (
@@ -326,7 +324,7 @@ def send(project: str, session: str, path: str) -> str:
     message = _read_message(path)
     project = os.path.realpath(project)
     user = clone.linked(project)
-    branch = "refs/heads/" + BRANCH_PREFIX + session
+    branch = "refs/heads/" + common.BRANCH_PREFIX + session
     with _repository(project, create=False) as repository:
         tip = repository.commit(branch)
         if tip is None:
@@ -335,7 +333,7 @@ def send(project: str, session: str, path: str) -> str:
                 " start one with `repo-chat new SLUG`".format(session)
             )
         repository.fetch(user)
-        reply = repository.commit(USER_REFS + BRANCH_PREFIX + session)
+        reply = repository.commit(USER_REFS + common.BRANCH_PREFIX + session)
         if reply is not None and not repository.contains(tip, reply):
             raise common.ChatError(
                 "the user has written in the session {0}"
