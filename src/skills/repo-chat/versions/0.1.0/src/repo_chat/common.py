@@ -44,10 +44,13 @@ _UNSAFE_CATEGORIES = frozenset(
         "Zp",  # Paragraph separator.
     )
 )
-# Bidirectional controls can make text display as something else.
+# Bidirectional controls can make text display as something else:
+# the Arabic letter mark, the left-to-right and right-to-left marks,
+# embeddings and overrides, then isolates.
+# Written as escapes, as they are invisible.
 _BIDI = frozenset(
-    "؜‎‏‪‫‬‭‮"
-    "⁦⁧⁨⁩"
+    "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e"
+    "\u2066\u2067\u2068\u2069"
 )
 
 
