@@ -1,0 +1,5 @@
+# Claude Code keeps its configuration file in its persisted ~/.claude
+# rather than in ~/.claude.json, outside it.
+CLAUDE_CONFIG_DIR=~/.claude
+# The tool's volume is read-only, so Claude Code cannot update itself.
+DISABLE_AUTOUPDATER=1

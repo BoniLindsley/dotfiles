@@ -135,6 +135,20 @@ test_claude_code_alone_follows_the_image_path() {
     "${docker_args[-1]}"
 }
 
+test_claude_codes_env_file_keeps_its_configuration_in_its_state() {
+  reset_container
+  project_directory="${repository}"
+  mounted_tools=(claude-code)
+  capture add_tool_arguments
+  assert_status 0
+  assert_array docker_args \
+    --mount type=volume,src=dockered-claude-tool-default-claude-code-2.1.328,dst=/opt/tools/claude-code,readonly \
+    --env-file "${repository}/tools/claude-code/env" \
+    --env CLAUDE_CONFIG_DIR=/home/claude/.claude
+  grep -qx DISABLE_AUTOUPDATER=1 -- "${repository}/tools/claude-code/env" ||
+    fail "expected the auto-updater disabled"
+}
+
 test_claude_code_is_always_mounted_and_last() {
   set_launcher_paths
   declare -ga mounted_tools=()
@@ -375,7 +389,6 @@ test_persisted_paths_are_mounted_from_the_state_over_a_cache_tmpfs() {
   )
   capture_run_container
   assert_status 0
-  assert_contains "${output}" "CLAUDE_CONFIG_DIR=${home}/.claude"
   assert_contains "${output}" "--tmpfs
 ${home}/.cache:rw,exec,nosuid,nodev,uid=1000,gid=1001,mode=0700"
   assert_contains "${output}" "--mount

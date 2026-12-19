@@ -2314,8 +2314,7 @@ ensure_packages_image() {
 }
 
 # The docker run arguments of Claude Code's container,
-# started from the claude-code tool, whatever the profile's entry point,
-# without its auto-updater, since the tool's volume is read-only.
+# started from the claude-code tool, whatever the profile's entry point.
 # SYS_PTRACE is only usable through the file capability on gdb in the image,
 # which no-new-privileges would ignore,
 # so that option is not set.
@@ -2325,7 +2324,6 @@ add_base_arguments() {
     --cap-add SYS_PTRACE
     --cap-drop ALL
     --entrypoint /opt/tools/claude-code/bin/claude
-    --env DISABLE_AUTOUPDATER=1
     --env "TERM=${TERM:-xterm-256color}"
     --init
     --interactive
@@ -2773,7 +2771,6 @@ run_container() {
   add_managed_settings_arguments || return
   add_path_argument || return
   docker_args+=(
-    --env "CLAUDE_CONFIG_DIR=${home}/.claude"
     --env "HOME=${home}"
     --tmpfs "${home}/.cache:rw,exec,nosuid,nodev,uid=${uid_host},gid=${gid_host},mode=0700"
     --mount "type=bind,src=${workdir},dst=${workdir}"
