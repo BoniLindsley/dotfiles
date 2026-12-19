@@ -16,7 +16,7 @@ import stat
 import time
 import uuid
 
-from typing import Dict, Iterator, List, Union
+from typing import Callable, Dict, Iterator, List, Tuple, Union
 
 # Internal modules.
 from . import clone, common, files, git
@@ -42,6 +42,9 @@ _IDENTITY = {
 # The modes of a regular file in a tree, as git ls-tree shows them.
 _FILE_MODES = ("100644", "100755")
 _ELLIPSIS = "..."
+# A change to a file: given its text, or None where it is missing,
+# it returns the new text, or None to leave the file out.
+_Change = Callable[[Union[None, bytes]], Union[None, bytes]]
 
 
 class _Repository:
@@ -90,27 +93,35 @@ class _Repository:
             ]
         )
 
-    def append(self, parent: str, message: str) -> str:
-        """Make a commit on parent with the message appended to chat.md,
-        and return it, moving no branch."""
+    def make_commit(
+        self, parent: str, changes: Dict[str, _Change], subject: str
+    ) -> str:
+        """Make a commit on parent with the files at the top of its tree
+        that changes names changed, and return it, moving no branch."""
         entries = []  # type: List[str]
-        mode, chat = _FILE_MODES[0], b""
+        olds = {}  # type: Dict[str, Tuple[str, bytes]]
         for entry in self.git(["ls-tree", "-z", parent]).split("\0")[:-1]:
             details, _, name = entry.partition("\t")
-            if name != CHAT_FILE:
+            if name not in changes:
                 entries.append(entry)
                 continue
             mode, kind, blob = details.split(" ")
             if kind != "blob" or mode not in _FILE_MODES:
                 raise common.ChatError(
                     "{} in the session is not a regular file:"
-                    " ask the user to make it one".format(CHAT_FILE)
+                    " ask the user to make it one".format(common.clean(name))
                 )
-            chat = git.output(self._arguments(["cat-file", "blob", blob]))
-        blob = self.git(
-            ["hash-object", "-w", "--stdin"], data=_appended(chat, message)
-        ).strip()
-        entries.append("{} blob {}\t{}".format(mode, blob, CHAT_FILE))
+            olds[name] = (
+                mode,
+                git.output(self._arguments(["cat-file", "blob", blob])),
+            )
+        for name, change in sorted(changes.items()):
+            mode, old = olds.get(name, (_FILE_MODES[0], None))
+            new = change(old)
+            if new is None:
+                continue
+            blob = self.git(["hash-object", "-w", "--stdin"], data=new).strip()
+            entries.append("{} blob {}\t{}".format(mode, blob, name))
         tree = self.git(
             ["mktree", "-z"],
             data=b"".join(os.fsencode(entry) + b"\0" for entry in entries),
@@ -122,7 +133,7 @@ class _Repository:
                 "-p",
                 parent,
                 "-m",
-                _subject(message),
+                subject,
                 tree,
             ],
             environment=_IDENTITY,
@@ -242,18 +253,19 @@ def new(project: str, slug: str) -> str:
     return session
 
 
-def _read_message(path: str) -> str:
-    """Return the message in the file at path, without blank lines around it,
-    refusing one that is empty, too long or not plain UTF-8 text."""
+def _read_text(path: str, what: str) -> str:
+    """Return the text in the file at path, without blank lines around it,
+    refusing one that is empty, too long or not plain UTF-8 text;
+    what names the text in messages, such as "message"."""
     shown = common.clean(path)
     not_a_file = common.ChatError(
-        "{} is not a regular file: write the message in one".format(shown)
+        "{} is not a regular file: write the {} in one".format(shown, what)
     )
     try:
         file = open(path, "rb")
     except FileNotFoundError:
         raise common.ChatError(
-            "{} is not there: write the message in it".format(shown)
+            "{} is not there: write the {} in it".format(shown, what)
         ) from None
     except IsADirectoryError:
         raise not_a_file from None
@@ -263,15 +275,15 @@ def _read_message(path: str) -> str:
         data = file.read(MESSAGE_LIMIT + 1)
     if len(data) > MESSAGE_LIMIT:
         raise common.ChatError(
-            "{} is over {} bytes: send a shorter message".format(
-                shown, MESSAGE_LIMIT
+            "{} is over {} bytes: send a shorter {}".format(
+                shown, MESSAGE_LIMIT, what
             )
         )
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         raise common.ChatError(
-            "{} is not UTF-8 text: write the message in UTF-8".format(shown)
+            "{} is not UTF-8 text: write the {} in UTF-8".format(shown, what)
         ) from None
     # The user reads it as it is, not made safe for a terminal.
     unsafe = [
@@ -282,13 +294,13 @@ def _read_message(path: str) -> str:
     if unsafe:
         raise common.ChatError(
             "{} holds U+{:04X}, which can control a terminal or hide text:"
-            " write the message without it".format(shown, ord(unsafe[0]))
+            " write the {} without it".format(shown, ord(unsafe[0]), what)
         )
     lines = text.rstrip().split("\n")
     while lines and not lines[0].strip():
         del lines[0]
     if not lines:
-        raise common.ChatError("{} holds no message".format(shown))
+        raise common.ChatError("{} holds no {}".format(shown, what))
     return "\n".join(lines) + "\n"
 
 
@@ -321,7 +333,7 @@ def send(project: str, session: str, path: str) -> str:
             "{!r} is not a session's name,"
             " such as `repo-chat new` prints".format(common.clean(session))
         )
-    message = _read_message(path)
+    message = _read_text(path, "message")
     project = os.path.realpath(project)
     user = clone.linked(project)
     branch = "refs/heads/" + common.BRANCH_PREFIX + session
@@ -341,7 +353,11 @@ def send(project: str, session: str, path: str) -> str:
                 " read it with `repo-chat wait {0}`,"
                 " then send again".format(session)
             )
-        commit = repository.append(tip, message)
+        commit = repository.make_commit(
+            tip,
+            {CHAT_FILE: lambda old: _appended(old or b"", message)},
+            _subject(message),
+        )
         repository.git(["update-ref", branch, commit, tip])
         try:
             repository.bundle(project, session)
