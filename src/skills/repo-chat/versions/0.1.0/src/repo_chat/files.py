@@ -137,6 +137,23 @@ def read_file(
         os.close(descriptor)
 
 
+def write_new_file(parent: int, name: str, data: bytes) -> None:
+    """Write data to a new regular file name in parent,
+    private to the user, and sync it to disk."""
+    descriptor = os.open(
+        name,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | _FILE_FLAGS,
+        0o600,
+        dir_fd=parent,
+    )
+    try:
+        while data:
+            data = data[os.write(descriptor, data) :]
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def append_file(parent: int, parts: Tuple[str, ...], data: bytes) -> None:
     """Append to the regular file parts[-1] in parent,
     made private to the user if missing."""

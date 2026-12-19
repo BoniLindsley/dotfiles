@@ -52,6 +52,14 @@ def make_parser() -> argparse.ArgumentParser:
         " digits and hyphens: by default the name in use,"
         " else the directory's",
     )
+    add_command(
+        subparsers,
+        "pull",
+        commands.run_pull,
+        "on the host: take the agent's bundles into the user's clone,"
+        " fast-forwarding the sessions' branches,"
+        " and say what is left to the user",
+    )
     new = add_command(
         subparsers,
         "new",

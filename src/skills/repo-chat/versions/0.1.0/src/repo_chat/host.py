@@ -1,5 +1,5 @@
-# responsibility: The host's side of a project's chat:
-# `init`, which sets it up or repairs it.
+# responsibility: The host's `init`,
+# which sets up a project's chat or repairs it.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string

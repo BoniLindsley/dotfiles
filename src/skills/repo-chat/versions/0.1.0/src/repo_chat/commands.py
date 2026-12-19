@@ -10,7 +10,7 @@ import os
 import sys
 
 # Internal modules.
-from . import agent, common, host
+from . import agent, common, host, pull
 
 
 def call(arguments: argparse.Namespace) -> int:
@@ -29,6 +29,12 @@ def call(arguments: argparse.Namespace) -> int:
 
 def run_init(arguments: argparse.Namespace) -> int:
     for line in host.initialise(os.getcwd(), arguments.name):
+        common.write_text(line + "\n")
+    return 0
+
+
+def run_pull(arguments: argparse.Namespace) -> int:
+    for line in pull.pull_bundles(os.getcwd()):
         common.write_text(line + "\n")
     return 0
 
