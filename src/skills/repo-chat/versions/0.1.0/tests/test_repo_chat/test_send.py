@@ -15,47 +15,11 @@ from typing import List, Tuple
 # Internal modules.
 from . import base
 
-SESSION = base.TODAY + "-first-question"
-BRANCH = "chat/" + SESSION
+SESSION = base.SESSION
+BRANCH = base.BRANCH
 
 
-class SendTest(base.ChatTest):
-    def setUp(self) -> None:
-        super().setUp()
-        self.ok("init")
-        self.fix_clock()
-        self.ok("new", "first-question")
-        self.clone = self.clone_path()
-        self.start = self.git(self.clone, "rev-parse", "main")
-
-    def message(self, text: str) -> str:
-        return self.message_data(text.encode("utf-8"))
-
-    def message_data(self, data: bytes) -> str:
-        """Write a message file, outside the project, as an agent may."""
-        path = self.path("message.md")
-        with open(path, "wb") as file:
-            file.write(data)
-        return path
-
-    def tip(self) -> str:
-        return self.agent_git("rev-parse", BRANCH)
-
-    def chat_text(self) -> str:
-        return subprocess.check_output(
-            [
-                "git",
-                "--git-dir=" + self.chat("agent"),
-                "cat-file",
-                "blob",
-                BRANCH + ":chat.md",
-            ],
-            universal_newlines=True,
-        )
-
-    def bundle(self) -> str:
-        return self.chat("bundles", SESSION + ".bundle")
-
+class SendTest(base.SessionTest):
     def bundle_header(self) -> Tuple[List[str], List[str]]:
         """Return the commits that the bundle requires, and its refs."""
         with open(self.bundle(), "rb") as file:
@@ -91,32 +55,6 @@ class SendTest(base.ChatTest):
             self.clone, "fetch", "-q", self.bundle(), "{0}:{0}".format(BRANCH)
         )
         os.unlink(self.bundle())
-
-    def reply(self, text: str, extra: str = "") -> str:
-        """Commit the user's reply, and a file named extra if given,
-        returning the reply's commit."""
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        with open(os.path.join(self.clone, "chat.md"), "a") as file:
-            file.write(text)
-        if extra:
-            with open(os.path.join(self.clone, extra), "w") as file:
-                file.write("Drawn by the user.\n")
-        self.git(self.clone, "add", "-A")
-        self.git(self.clone, "commit", "-q", "-m", "Reply")
-        reply = self.git(self.clone, "rev-parse", "HEAD")
-        self.git(self.clone, "checkout", "-q", "main")
-        return reply
-
-    def read_reply(self) -> None:
-        """Move the agent's branch to the user's, as reading it does."""
-        user = "refs/remotes/user/" + BRANCH
-        self.agent_git(
-            "fetch",
-            "-q",
-            self.clone,
-            "+refs/heads/{}:{}".format(BRANCH, user),
-        )
-        self.agent_git("update-ref", "refs/heads/" + BRANCH, user)
 
     def assert_unchanged(self, tip: str, path: str) -> None:
         self.assertEqual(self.tip(), tip)

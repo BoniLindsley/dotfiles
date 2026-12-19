@@ -1,5 +1,6 @@
 # responsibility: A project and a home for each test,
 # with repo-chat run in-process.
+# |- SessionTest adds a chat that init has set up, with a session started.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -31,6 +32,9 @@ KEY_PREFIX = "ai-agents.repo-chat."
 # 23:30 UTC on 2026-12-19, which is already the next day east of London.
 NOW = 1797723000.0
 TODAY = "2026-12-19"
+# The session that SessionTest starts.
+SESSION = TODAY + "-first-question"
+BRANCH = "chat/" + SESSION
 
 
 class ChatTest(unittest.TestCase):
@@ -194,3 +198,69 @@ class ChatTest(unittest.TestCase):
         code, out, err = self.command(*arguments, project=project)
         self.assertEqual((code, out), (2, ""), err)
         return err
+
+
+class SessionTest(ChatTest):
+    """A chat that init has set up, with a session started."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ok("init")
+        self.fix_clock()
+        self.ok("new", "first-question")
+        self.clone = self.clone_path()
+        self.start = self.git(self.clone, "rev-parse", "main")
+
+    def message(self, text: str) -> str:
+        return self.message_data(text.encode("utf-8"))
+
+    def message_data(self, data: bytes) -> str:
+        """Write a message file, outside the project, as an agent may."""
+        path = self.path("message.md")
+        with open(path, "wb") as file:
+            file.write(data)
+        return path
+
+    def tip(self) -> str:
+        return self.agent_git("rev-parse", BRANCH)
+
+    def chat_text(self) -> str:
+        return subprocess.check_output(
+            [
+                "git",
+                "--git-dir=" + self.chat("agent"),
+                "cat-file",
+                "blob",
+                BRANCH + ":chat.md",
+            ],
+            universal_newlines=True,
+        )
+
+    def bundle(self) -> str:
+        return self.chat("bundles", SESSION + ".bundle")
+
+    def reply(self, text: str, extra: str = "") -> str:
+        """Commit the user's reply, and a file named extra if given,
+        returning the reply's commit."""
+        self.git(self.clone, "checkout", "-q", BRANCH)
+        with open(os.path.join(self.clone, "chat.md"), "a") as file:
+            file.write(text)
+        if extra:
+            with open(os.path.join(self.clone, extra), "w") as file:
+                file.write("Drawn by the user.\n")
+        self.git(self.clone, "add", "-A")
+        self.git(self.clone, "commit", "-q", "-m", "Reply")
+        reply = self.git(self.clone, "rev-parse", "HEAD")
+        self.git(self.clone, "checkout", "-q", "main")
+        return reply
+
+    def read_reply(self) -> None:
+        """Move the agent's branch to the user's, as reading it does."""
+        user = "refs/remotes/user/" + BRANCH
+        self.agent_git(
+            "fetch",
+            "-q",
+            self.clone,
+            "+refs/heads/{}:{}".format(BRANCH, user),
+        )
+        self.agent_git("update-ref", "refs/heads/" + BRANCH, user)
