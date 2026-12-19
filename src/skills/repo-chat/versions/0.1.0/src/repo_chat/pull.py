@@ -3,8 +3,8 @@
 # |- A bundle is moved out of the agent's reach, then copied:
 #    git reads only the copy, which an agent holding the bundle open
 #    cannot change.
-# |- refs/remotes/agent/chat/SESSION marks the agent's latest commit pulled,
-#    from which the agent's side reads the user's reply.
+# |- refs/remotes/ai-agents/repo-chat/SESSION marks the agent's latest
+#    commit pulled, from which the agent's side reads the user's reply.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -24,8 +24,9 @@ from . import common, files, git, user_repository
 # and where it keeps those it refuses.
 INCOMING = (".git", "repo-chat", "incoming")
 REFUSED = (".git", "repo-chat", "refused")
-# pull's ref of each session is this prefix and the session's branch.
-AGENT_REFS = "refs/remotes/agent/"
+# pull's ref of each session is this prefix and the session's name,
+# under the namespace of the user's tools.
+PULLED_REFS = "refs/remotes/ai-agents/repo-chat/"
 # A bundle taken keeps its name until copied; its copy takes this suffix.
 _COPY_SUFFIX = ".copy"
 # The most entries of other names reported one by one.
@@ -222,7 +223,7 @@ class _Pull:
         then fast-forward the session to it, or drop, keep or leave it."""
         copy = session + _COPY_SUFFIX
         branch = _HEADS + common.BRANCH_PREFIX + session
-        ref = AGENT_REFS + common.BRANCH_PREFIX + session
+        ref = PULLED_REFS + session
         try:
             tip = self._check(
                 os.path.join(self.user, *(INCOMING + (copy,))), data, branch

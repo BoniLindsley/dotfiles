@@ -21,7 +21,7 @@ from . import base
 
 SESSION = base.SESSION
 BRANCH = base.BRANCH
-AGENT_REF = "refs/remotes/agent/" + BRANCH
+PULLED_REF = "refs/remotes/ai-agents/repo-chat/" + SESSION
 # base.NOW, as pull names what it keeps aside.
 STAMP = "20261219T233000Z"
 # A sequence editor that makes a rebase stop at once.
@@ -59,7 +59,7 @@ class PullTest(base.SessionTest):
         and pull's ref."""
         return (
             self.user_commit("refs/heads/" + BRANCH),
-            self.user_commit(AGENT_REF),
+            self.user_commit(PULLED_REF),
         )
 
     def read_bytes(self, path: str) -> bytes:
@@ -333,10 +333,11 @@ class PullTest(base.SessionTest):
         other = self.git(
             self.user, "commit-tree", "-m", "Other", "main^{tree}"
         )
-        self.git(self.user, "update-ref", AGENT_REF, other)
+        self.git(self.user, "update-ref", PULLED_REF, other)
         self.send("Second.\n")
         self.assertIn(
-            "it does not build on agent/{}".format(BRANCH), self.ok("pull")
+            "it does not build on ai-agents/repo-chat/{}".format(SESSION),
+            self.ok("pull"),
         )
         self.assertEqual(self.user_refs(), (first, other))
 
@@ -358,7 +359,7 @@ class PullTest(base.SessionTest):
         data = self.read_bytes(self.bundle())
         self.ok("pull")
         # As if a pull had stopped between moving the branch and the ref.
-        self.git(self.user, "update-ref", "-d", AGENT_REF)
+        self.git(self.user, "update-ref", "-d", PULLED_REF)
         self.write_bundle(data)
         self.assertEqual(
             self.ok("pull"),
