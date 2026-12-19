@@ -73,15 +73,22 @@ def run(arguments: List[str]) -> str:
     return os.fsdecode(result.stdout)
 
 
-def config_value(path: str, key: str) -> Union[None, str]:
-    """Return the value of a key in a config file, or None if it has none.
-    The file is read alone, without the files it includes."""
-    arguments = ["config", "--file", path, "--get", key]
+def run_or_none(arguments: List[str]) -> Union[None, str]:
+    """Run git and return its output, or None if it exits with status 1,
+    as for something it does not find; raising ChatError if it fails."""
     result = _run(arguments)
-    # Also for a file that is missing.
     if result.returncode == 1:
         return None
     if result.returncode != 0:
         raise _failure(arguments, result)
-    value = os.fsdecode(result.stdout)
+    return os.fsdecode(result.stdout)
+
+
+def config_value(path: str, key: str) -> Union[None, str]:
+    """Return the value of a key in a config file, or None if it has none.
+    The file is read alone, without the files it includes."""
+    # Also None for a file that is missing.
+    value = run_or_none(["config", "--file", path, "--get", key])
+    if value is None:
+        return None
     return value[:-1] if value.endswith("\n") else value
