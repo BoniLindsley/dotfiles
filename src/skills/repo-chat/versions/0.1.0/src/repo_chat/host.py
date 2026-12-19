@@ -13,12 +13,10 @@ from typing import Iterator, List, Tuple, Union
 # Internal modules.
 from . import VERSION, clone, common, files
 
-_CHAT = (".meta", "repo-chat")
-_USER = "user"
 # For the agent's repository and its bundles for the user.
 # Only the directories are made on the host:
 # git run there would obey configuration that agents can write.
-_AGENT_DIRECTORIES = ("agent", "bundles")
+_AGENT_DIRECTORIES = (common.AGENT, common.BUNDLES)
 _CONFIG = (".meta", "dockered-claude", "config")
 # Far more than options need.
 _CONFIG_LIMIT = 64 * 1024
@@ -87,19 +85,19 @@ class _Chat:
     def _inspect_chat(self) -> Tuple[bool, Union[None, str]]:
         """Return whether the chat's directory is there,
         and the target of the user link, if there is one."""
-        with files.directory(self.project, _CHAT) as chat:
+        with files.directory(self.project, common.CHAT) as chat:
             if chat is None:
                 return False, None
             for name in _AGENT_DIRECTORIES:
                 if files.file_type(chat, name) not in (None, stat.S_IFDIR):
-                    raise _left(_CHAT + (name,), "is not a directory")
-            kind = files.file_type(chat, _USER)
+                    raise _left(common.CHAT + (name,), "is not a directory")
+            kind = files.file_type(chat, common.USER)
             if kind is None:
                 return True, None
             if kind != stat.S_IFLNK:
-                raise _left(_CHAT + (_USER,), "is not a symlink")
+                raise _left(common.CHAT + (common.USER,), "is not a symlink")
             # Read, never followed.
-            return True, os.readlink(_USER, dir_fd=chat)
+            return True, os.readlink(common.USER, dir_fd=chat)
 
     def _name_in_use(self) -> str:
         """Return the name in the user link, in the one form,
@@ -169,21 +167,21 @@ class _Chat:
             yield "Made the user's clone {}, on branch {}.".format(
                 common.clean(self.clone), clone.BRANCH
             )
-        with files.directory(self.project, _CHAT, create=True) as chat:
+        with files.directory(self.project, common.CHAT, create=True) as chat:
             for name in _AGENT_DIRECTORIES:
-                if files.make_directory(chat, _CHAT + (name,)):
-                    yield "Made {}.".format(files.shown(_CHAT + (name,)))
+                if files.make_directory(chat, common.CHAT + (name,)):
+                    yield "Made {}.".format(files.shown(common.CHAT + (name,)))
             yield from self._link(chat)
         if not self._mounts()[0]:
             yield self._mount()
 
     def _link(self, chat: int) -> Iterator[str]:
-        shown = files.shown(_CHAT + (_USER,))
+        shown = files.shown(common.CHAT + (common.USER,))
         if self.link is None:
-            os.symlink(self.clone, _USER, dir_fd=chat)
+            os.symlink(self.clone, common.USER, dir_fd=chat)
             yield "Linked {} to {}.".format(shown, common.clean(self.clone))
         elif self.link != self.clone:
-            files.replace_link(chat, _USER, self.clone)
+            files.replace_link(chat, common.USER, self.clone)
             yield "Replaced {}, a link to {!r}, with a link to {}.".format(
                 shown, common.clean(self.link), common.clean(self.clone)
             )

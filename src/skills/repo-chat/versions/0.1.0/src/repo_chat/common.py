@@ -16,6 +16,14 @@ from typing import Any
 # bin/repo-chat, the launcher, checks the same.
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
 
+# The chat's directory below a project, and what init makes in it:
+# the link to the user's clone,
+# and the directories of the agent's repository and of its bundles.
+CHAT = (".meta", "repo-chat")
+USER = "user"
+AGENT = "agent"
+BUNDLES = "bundles"
+
 # Files that container engines make in their containers:
 # Docker's, then Podman's.
 _CONTAINER_MARKERS = ("/.dockerenv", "/run/.containerenv")
