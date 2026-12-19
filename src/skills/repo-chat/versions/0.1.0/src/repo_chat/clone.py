@@ -21,6 +21,10 @@ from . import VERSION, common, files, git
 KEY_PREFIX = "ai-agents.repo-chat."
 BRANCH = "main"
 LOCK = ".lock"
+# What an agent is to do about a missing or wrong link or clone.
+ASK_FOR_INIT = (
+    "ask the user to run `repo-chat init` in the project, on the host"
+)
 
 
 def clones_directory() -> str:
@@ -60,10 +64,11 @@ def read_keys(clone: str) -> Dict[str, str]:
     return keys
 
 
-def linked(project: str) -> str:
+def linked(project: str, fix: str = ASK_FOR_INIT) -> str:
     """Return the user's clone that the project's user link names,
     refusing a link of another form,
-    and a clone of another project or of another version than this one.
+    and a clone of another project or of another version than this one;
+    fix says what to do about a link or clone so refused.
     The link is read, never followed, as agents can write it."""
     clones = clones_directory()
     target = ""
@@ -77,19 +82,18 @@ def linked(project: str) -> str:
     if not name:
         raise common.ChatError(
             "{} is not a link to the user's clone, of the form {}/NAME:"
-            " ask the user to run `repo-chat init`"
-            " in the project, on the host".format(
+            " {}".format(
                 files.shown(common.CHAT + (common.USER,)),
                 common.clean(clones),
+                fix,
             )
         )
     clone = os.path.join(clones, name)
     keys = read_keys(clone)
     if keys.get("project") != project:
         raise common.ChatError(
-            "{} is not the clone of {}: ask the user to run `repo-chat init`"
-            " in the project, on the host".format(
-                common.clean(clone), common.clean(project)
+            "{} is not the clone of {}: {}".format(
+                common.clean(clone), common.clean(project), fix
             )
         )
     if keys.get("version") != VERSION:
