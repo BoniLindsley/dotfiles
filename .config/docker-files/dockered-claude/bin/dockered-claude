@@ -2,12 +2,12 @@
 
 __help() {
   cat <<HELP
-Usage: ${script_name} [run] [--profile NAME]
+Usage: ${script_name} [run] [--profile NAME] [--harness NAME[:GENERATION]]
                          [--tool NAME[:GENERATION] | --no-tools]...
                          [--package NAME | --no-packages]...
                          [--mount PATH[:rw] | --no-mounts]...
                          [--publish PORT | --no-publish]... [--no-save]
-                         [--] [claude arguments...]
+                         [--] [harness arguments...]
        ${script_name} build [--no-cache]
        ${script_name} profile list
        ${script_name} profile build [--no-cache] NAME...
@@ -19,13 +19,14 @@ Usage: ${script_name} [run] [--profile NAME]
        ${script_name} migrate
        ${script_name} --help
 
-Run Claude Code in an isolated Docker container.
+Run Claude Code, or another harness, in an isolated Docker container.
 
 Commands:
-  run                     Run Claude Code; the default when there are no
+  run                     Run the harness, Claude Code unless another is
+                          chosen; the default when there are no
                           arguments or the first is an option. The first
                           argument that is not one of the options below,
-                          and every argument after it, go to Claude Code,
+                          and every argument after it, go to the harness,
                           so a prompt is given as: run 'PROMPT'
   build                   Rebuild the image of the project's profile, and
                           the packages image of the project's packages
@@ -83,13 +84,18 @@ Options of clean:
 Options of run:
   -h, --help              Show this help (also after any command)
   --profile NAME          Use profile NAME (saved for the project)
+  --harness NAME[:GENERATION]
+                          Start tool NAME, which has a harness file (see
+                          Tools), rather than claude-code (saved for the
+                          project). With GENERATION, use that generation
+                          of its volume rather than the newest
   -t, --tool NAME[:GENERATION]
                           Make tool NAME available (repeatable; saved for the
-                          project); claude-code is always available. With
+                          project); the harness is always available. With
                           GENERATION, use that generation of its volume
                           rather than the newest
-  --no-tools              Make no tools available but claude-code (saved for
-                          the project)
+  --no-tools              Make no tools available but the harness (saved
+                          for the project)
   --package NAME          Add Debian package NAME to the image (repeatable;
                           saved for the project)
   --no-packages           Use the base image without extra packages (saved
@@ -104,11 +110,14 @@ Options of run:
                           must listen on 0.0.0.0 in the container
   --no-publish            Publish no ports (saved for the project)
   --no-save               Use these options for this run only
-  --                      Pass remaining arguments directly to Claude Code
+  --                      Pass remaining arguments directly to the harness
 
 Environment:
   DOCKERED_CLAUDE_PROFILE Profile to use when neither --profile nor the
                           project configuration gives one (default: default)
+  DOCKERED_CLAUDE_HARNESS Harness to use, as --harness takes it, when
+                          neither --harness nor the project configuration
+                          gives one (default: claude-code)
   DOCKERED_CLAUDE_HOME    Host state directory, STATE above (default:
                           \$XDG_STATE_HOME/dockered-claude or
                           \$HOME/.local/state/dockered-claude), holding the
@@ -118,20 +127,25 @@ Environment:
   DOCKERED_CLAUDE_TOOLS   Space-separated tools to use when neither --tool nor
                           the project configuration gives any
 
-  Passed through when set: ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN,
-  ANTHROPIC_BASE_URL, ANTHROPIC_MODEL
+  Passed through when set and not empty: the variables that the harness
+  files of the mounted tools name (see Tools), for claude-code
+  ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_BASE_URL and
+  ANTHROPIC_MODEL
 
 Skills:
   ~/.config/ai-agents is mounted read-only. When ~/.agents leads to its
   src, the container's ~/.agents is a link to .config/ai-agents/src;
   otherwise ~/.agents is mounted read-only. Claude Code does not read
-  ~/.agents/skills, so each skill there is symlinked into the container's
-  ~/.claude/skills, which stays writable for skills synced from claude.ai.
+  ~/.agents/skills, so each skill there is symlinked into the directory
+  that a harness file names (see Tools), for claude-code ~/.claude/skills,
+  which stays writable for skills synced from claude.ai.
 
 Configuration:
-  ~/.config/claude is mounted read-only, and each entry in it is symlinked
-  into the container's ~/.claude (e.g. settings.json), so the configuration
-  is managed on the host while the rest of ~/.claude stays writable state.
+  The configuration directories that harness files name (see Tools), for
+  claude-code ~/.config/claude, are mounted read-only, and each entry in
+  one is symlinked into the directory named with it, for claude-code the
+  container's ~/.claude (e.g. settings.json), so the configuration is
+  managed on the host while the rest of ~/.claude stays writable state.
   ~/.config/git is mounted read-only, so git uses the host's configuration.
 
 Home:
@@ -177,7 +191,9 @@ Managed settings:
   where Claude Code reads managed settings, which outrank every settings
   file a session can edit, such as .claude/settings.local.json. Rules
   from both apply; where both set a single value, the user's wins. A file
-  that is not a JSON object stops Claude Code from starting.
+  that is not a JSON object stops Claude Code from starting. They are
+  mounted with another harness too, for Claude Code run as a tool, but
+  that harness ignores them, so a run with it warns when there are any.
 
 Project configuration:
   ${project_config_path} holds options for a project as "KEY = VALUE"
@@ -185,17 +201,19 @@ Project configuration:
   in the working directory and its parents below \$HOME, then in the main
   worktree of the git repository.
 
-  --profile, --tool, --no-tools, --package, --no-packages, --mount,
-  --no-mounts, --publish and --no-publish are saved to it, replacing the
-  line for their key (all mount lines, for mounts) and keeping all other
-  lines; packages are saved only once their image has been built. When
-  there is no file yet, it is created in the main worktree, or else in
-  the working directory. .meta/ is excluded from git through info/exclude unless it is
+  --profile, --harness, --tool, --no-tools, --package, --no-packages,
+  --mount, --no-mounts, --publish and --no-publish are saved to it,
+  replacing the line for their key (all mount lines, for mounts) and
+  keeping all other lines; packages are saved only once their image has
+  been built. When there is no file yet, it is created in the main
+  worktree, or else in the working directory. .meta/ is excluded from git through info/exclude unless it is
   ignored already. The directory is mounted read-only in the container,
   since the launcher reads it on the host. Tool builds (tool build)
   neither read nor save it.
 
   profile = NAME          Profile to use when no --profile is given
+  harness = NAME[:GENERATION]
+                          Harness to use when no --harness is given
   tools = NAME[:GENERATION]...
                           Tools to use when no --tool is given, each pinned
                           to GENERATION when given
@@ -330,10 +348,11 @@ Tools:
   paths it persists (see Home), one per line, with blank lines and #
   comments; they are mounted only when the tool is selected.
 
-  The tool claude-code, Claude Code itself, is always mounted, even with
-  --no-tools, and its bin/ goes last on PATH, after the image's. Claude
-  Code starts from it, with its auto-updater disabled, since its volume is
-  read-only. Update it with: ${script_name} tool build claude-code
+  The harness, the tool claude-code, Claude Code itself, unless --harness
+  chooses another, is always mounted, even with --no-tools, and its bin/
+  goes last on PATH, after the image's. The container starts the command
+  of its harness file. Claude Code's auto-updater is disabled, since its
+  volume is read-only. Update it with: ${script_name} tool build claude-code
   (for each profile; with --profile NAME for others than the default).
 
   A tool may also have an env file in its directory, in docker's --env-file
@@ -341,6 +360,28 @@ Tools:
   A value starting with ~/ is expanded to the container's home (e.g.
   VCPKG_DOWNLOADS=~/.cache/vcpkg/downloads). It must not set PATH. The
   first tool selected wins on name collisions here too.
+
+  A tool may also have a harness file, harness, which makes it a program
+  the launcher can start, as claude-code is. It holds "KEY = VALUE" lines
+  and # comments, read as data and never run:
+
+    command = PATH        The program to start, relative to the tool's
+                          directory (e.g. bin/claude)
+    environment = NAME... Host variables to pass, when set and not empty
+    config = SOURCE TARGET
+                          A host directory, ~/SOURCE, mounted read-only at
+                          the same path in the container's home, whose
+                          entries are symlinked into ~/TARGET
+                          (e.g. .config/claude .claude/)
+    skills = PATH         A home directory each skill in ~/.agents/skills
+                          is symlinked into (e.g. .claude/skills/)
+
+  Each key but command may be given more than once. The links are made in
+  the tool's state, so each directory they go into must be in or at one
+  that its home file persists. Links whose file or skill is gone are
+  removed, and what else is there is kept, with a warning for each link
+  that would replace it. The variables and links of each mounted tool
+  with a harness file are set up, but only the harness gives the command.
 
 Examples:
   ${script_name}
@@ -350,6 +391,7 @@ Examples:
   ${script_name} -p 'run the tests'
   ${script_name} run 'fix the failing test'
   ${script_name} --tool rclone --tool typescript
+  ${script_name} --harness codex
   ${script_name} --mount ~/src/library --mount ~/notes:rw
   ${script_name} --no-save --mount ~/Downloads
   ${script_name} --no-mounts
@@ -405,14 +447,14 @@ parse_arguments() {
     ;;
   *)
     warn "unknown command '$1';" \
-      "to give Claude Code a prompt, use: ${script_name} run PROMPT"
+      "to give the harness a prompt, use: ${script_name} run PROMPT"
     return 1
     ;;
   esac
 }
 
 # Parse the options of run into kwargs, tools, packages, mounts and ports,
-# and the arguments for Claude Code into args:
+# and the arguments for the harness into args:
 # the first argument that is not an option of run, and all after it.
 parse_run_arguments() {
   declare argument
@@ -428,6 +470,15 @@ parse_run_arguments() {
       fi
       validate_profile_name "$1" || return
       kwargs[profile]="$1"
+      shift
+      ;;
+    --harness)
+      if (($# == 0)); then
+        warn "${argument} requires a tool name"
+        return 1
+      fi
+      validate_tool_spec "$1" || return
+      kwargs[harness]="$1"
       shift
       ;;
     -t | --tool)
@@ -705,7 +756,6 @@ resolve_paths() {
   persists_home="${state_dir}/persists${home}"
   agents_dir="${HOME:?}/.agents"
   ai_agents_dir="${HOME:?}/.config/ai-agents"
-  config_dir="${HOME:?}/.config/claude"
   git_config_dir="${HOME:?}/.config/git"
   # Resolved, to compare with the resolved paths of writable mounts.
   user_config="$(realpath -m -- "${HOME:?}/.config/dockered-claude/config")" ||
@@ -774,18 +824,33 @@ select_tools() {
   done
 }
 
-# Set mounted_tools to the names of the selected tools, without claude-code,
-# and then claude-code, which is always mounted,
-# and tool_pins, by name, to the generations pinned.
+# Choose the harness, the tool whose command the container starts,
+# from --harness, else from the project configuration,
+# else from DOCKERED_CLAUDE_HARNESS, else claude-code,
+# and set harness to its name and harness_pin to its generation, if pinned.
+select_harness() {
+  declare spec="${kwargs[harness]:-${project_options[harness]:-${DOCKERED_CLAUDE_HARNESS:-claude-code}}}"
+  validate_tool_spec "${spec}" || return
+  harness="${spec%%:*}"
+  harness_pin=''
+  [[ "${spec}" != *:* ]] || harness_pin="${spec#*:}"
+  check_tool_defined "${harness}"
+}
+
+# Set mounted_tools to the names of the selected tools, without the harness,
+# and then the harness, which is always mounted,
+# and tool_pins, by name, to the generations pinned,
+# that of the harness from harness_pin when it has one.
 select_mounted_tools() {
   declare spec tool
   mounted_tools=()
   for spec in "${tools[@]}"; do
     tool="${spec%%:*}"
     [[ "${spec}" != *:* ]] || tool_pins[${tool}]="${spec#*:}"
-    [[ "${tool}" == claude-code ]] || mounted_tools+=("${tool}")
+    [[ "${tool}" == "${harness}" ]] || mounted_tools+=("${tool}")
   done
-  mounted_tools+=(claude-code)
+  mounted_tools+=("${harness}")
+  [[ -z "${harness_pin}" ]] || tool_pins[${harness}]="${harness_pin}"
 }
 
 # Tool names become path components on the host and in the container.
@@ -803,6 +868,139 @@ validate_tool_name() {
     warn "invalid tool name '${name}'"
     return 1
   fi
+}
+
+# Read the harness file of each tool in mounted_tools that has one,
+# tools/<tool>/harness, "KEY = VALUE" lines and # comments,
+# read as data and never run.
+# Set harness_command to the command of the tool harness,
+# made absolute under /opt/tools/<harness>,
+# and add, for every tool with a harness file,
+# the host variables named by environment lines that are set and not empty
+# to harness_variables,
+# config lines to harness_config_tools, harness_config_sources
+# and harness_config_targets,
+# and skills lines to harness_skills_tools and harness_skills_targets.
+# Only the selected harness gives the command,
+# but another harness mounted as a tool still gets its variables and links.
+read_harness_files() {
+  declare tool file
+  declare -A seen=()
+  for tool in "${mounted_tools[@]}"; do
+    [[ -z "${seen[${tool}]+defined}" ]] || continue
+    seen[${tool}]=1
+    file="${project_directory}/tools/${tool}/harness"
+    if [[ ! -f "${file}" ]]; then
+      if [[ "${tool}" == "${harness}" ]]; then
+        warn "no harness '${tool}': ${file} is missing"
+        return 1
+      fi
+      continue
+    fi
+    read_harness_file "${tool}" "${file}" || return
+  done
+  if [[ -z "${harness_command}" ]]; then
+    warn "${project_directory}/tools/${harness}/harness gives no command"
+    return 1
+  fi
+}
+
+# Read FILE, the harness file of TOOL, as read_harness_files says.
+# command is a normalized path relative to the tool's directory;
+# environment, a list of variable names;
+# config, a host directory and the directory its entries are linked into,
+# and skills, the directory the skills in ~/.agents/skills are linked into,
+# both home paths, as persisted home paths are given.
+read_harness_file() {
+  declare tool="$1" file="$2"
+  declare line key value name source target extra home_path home_kind
+  declare -i number=0
+  declare -a names
+  declare skip='^[[:space:]]*(#|$)'
+  declare setting='^[[:space:]]*([a-z]+)[[:space:]]*=[[:space:]]*(.*[^[:space:]])?[[:space:]]*$'
+
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    number+=1
+    [[ "${line}" =~ ${skip} ]] && continue
+    if [[ ! "${line}" =~ ${setting} ]]; then
+      warn "${file}:${number}: expected KEY = VALUE"
+      return 1
+    fi
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    case "${key}" in
+    command)
+      if ! validate_home_path "${value}" 2>/dev/null ||
+        [[ "${home_kind}" == directory ]]; then
+        warn "${file}:${number}: invalid command '${value}':" \
+          "it must be a normalized path relative to the tool's directory"
+        return 1
+      fi
+      [[ "${tool}" != "${harness}" ]] ||
+        harness_command="/opt/tools/${tool}/${home_path}"
+      ;;
+    environment)
+      read -r -a names <<<"${value}"
+      for name in "${names[@]}"; do
+        if [[ ! "${name}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ||
+          "${name}" == PATH || "${name}" == HOME || "${name}" == TERM ]]; then
+          warn "${file}:${number}: cannot pass '${name}'"
+          return 1
+        fi
+        [[ -z "${!name:-}" ]] || harness_variables+=("${name}")
+      done
+      ;;
+    config)
+      read -r source target extra <<<"${value}"
+      if [[ -z "${target}" || -n "${extra}" ]]; then
+        warn "${file}:${number}: expected config = SOURCE TARGET"
+        return 1
+      fi
+      if ! validate_home_path "${source}"; then
+        warn "${file}:${number}: invalid config source"
+        return 1
+      fi
+      harness_config_sources+=("${home_path}")
+      if ! validate_home_path "${target}"; then
+        warn "${file}:${number}: invalid config target"
+        return 1
+      fi
+      harness_config_targets+=("${home_path}")
+      harness_config_tools+=("${tool}")
+      ;;
+    skills)
+      if ! validate_home_path "${value}"; then
+        warn "${file}:${number}: invalid skills directory"
+        return 1
+      fi
+      harness_skills_targets+=("${home_path}")
+      harness_skills_tools+=("${tool}")
+      ;;
+    *)
+      warn "${file}:${number}: unknown key '${key}'"
+      return 1
+      ;;
+    esac
+  done <"${file}"
+}
+
+# Set state_path to where HOME_PATH, a directory in the container's home,
+# is kept on the host:
+# inside one of TOOL's persisted home paths, in its state directory,
+# since a harness's links are written there.
+find_tool_state_path() {
+  declare tool="$1" path="$2" persisted
+  for persisted in "${persisted_paths[@]}"; do
+    [[ "${persisted_bases["${persisted}"]}" == "${state_dir}/tools/${tool}" &&
+      "${persisted_kinds["${persisted}"]}" == directory ]] || continue
+    if [[ "${path}" == "${persisted}" || "${path}" == "${persisted}/"* ]]; then
+      state_path="${state_dir}/tools/${tool}/${path}"
+      return 0
+    fi
+  done
+  warn "${project_directory}/tools/${tool}/harness: cannot link into" \
+    "${home}/${path}: it is not inside a directory the tool persists"
+  return 1
 }
 
 # Choose the packages from --package and --no-packages,
@@ -1058,9 +1256,11 @@ set_reserved_paths() {
   for path in "${persisted_paths[@]}"; do
     hidden_paths+=("${home}/${path}")
   done
-  mounted_paths=(
-    "${home}/.agents"
-    "${home}/.config/claude"
+  mounted_paths=("${home}/.agents")
+  for path in "${harness_config_sources[@]}"; do
+    mounted_paths+=("${home}/${path}")
+  done
+  mounted_paths+=(
     "${home}/.config/git"
     "${home}/.config/ai-agents"
   )
@@ -1641,7 +1841,7 @@ read_project_config() {
     key="${BASH_REMATCH[1]}"
     value="${BASH_REMATCH[2]}"
     case "${key}" in
-    profile | tools | packages | publish) ;;
+    profile | harness | tools | packages | publish) ;;
     mount)
       if ! validate_mount_spec "${value}"; then
         warn "${project_config}:${number}: invalid mount"
@@ -1670,6 +1870,9 @@ save_project_options() {
   [[ -z "${kwargs[no_save]+defined}" ]] || return 0
   if [[ -n "${kwargs[profile]+defined}" ]]; then
     save_project_option profile "${kwargs[profile]}" || return
+  fi
+  if [[ -n "${kwargs[harness]+defined}" ]]; then
+    save_project_option harness "${kwargs[harness]}" || return
   fi
   if [[ -n "${kwargs[tools_given]+defined}" ]]; then
     declare tool
@@ -2007,20 +2210,54 @@ write_user_identity() {
   chmod 644 -- "${directory}/etc/passwd" "${directory}/etc/group" || return
 }
 
-# Symlink each skill in ~/.agents/skills
-# into the persisted ~/.claude/skills,
-# using relative path ../../.agents/skills/<name>.
-link_agent_skills() {
-  declare skills_source="${agents_dir}/skills"
-  declare skills_target="${claude_state}/skills"
-  declare link_prefix='../../.agents/skills/'
-  declare entry name link target
+# Make the links that the harness files ask for,
+# in the state directories of their tools:
+# those to the skills in ~/.agents/skills, then those to the config entries.
+link_harness_files() {
+  declare -i index
+  declare state_path
+  for index in "${!harness_skills_targets[@]}"; do
+    find_tool_state_path "${harness_skills_tools[index]}" \
+      "${harness_skills_targets[index]}" || return
+    link_agent_skills "${harness_skills_tools[index]}" \
+      "${harness_skills_targets[index]}" "${state_path}" || return
+  done
+  for index in "${!harness_config_targets[@]}"; do
+    find_tool_state_path "${harness_config_tools[index]}" \
+      "${harness_config_targets[index]}" || return
+    link_config_files "${harness_config_sources[index]}" \
+      "${harness_config_targets[index]}" "${state_path}" || return
+  done
+}
 
+# Print the relative path from the home directory PATH, in the container,
+# up to the home, such as ../../ for .claude/skills.
+climb_to_home() {
+  declare path="$1" climb='../'
+  while [[ "${path}" == */* ]]; do
+    path="${path#*/}"
+    climb+='../'
+  done
+  printf '%s' "${climb}"
+}
+
+# Symlink each skill in ~/.agents/skills
+# into STATE_PATH, the host directory of the home directory TARGET,
+# such as ~/.claude/skills,
+# using relative path ../../.agents/skills/<name> for that one,
+# for the harness TOOL.
+link_agent_skills() {
+  declare tool="$1" target="$2" skills_target="$3"
+  declare skills_source="${agents_dir}/skills"
+  declare link_prefix entry name link
+  link_prefix="$(climb_to_home "${target}").agents/skills/" || return
+
+  mkdir -p -- "${skills_target}" || return
   # Drop links from earlier runs whose skill has since been removed.
   for link in "${skills_target}"/*; do
     [[ -L "${link}" ]] || continue
-    target="$(readlink -- "${link}")" || return
-    [[ "${target}" == "${link_prefix}"* ]] || continue
+    entry="$(readlink -- "${link}")" || return
+    [[ "${entry}" == "${link_prefix}"* ]] || continue
     name="${link##*/}"
     if [[ ! -f "${skills_source}/${name}/SKILL.md" ]]; then
       rm -f -- "${link}" || return
@@ -2036,62 +2273,61 @@ link_agent_skills() {
     link="${skills_target}/${name}"
 
     # Claude Code reserves "synced" (any case) for skills from claude.ai.
-    if [[ "${name,,}" == synced ]]; then
+    if [[ "${tool}" == claude-code && "${name,,}" == synced ]]; then
       warn "skipping skill '${name}': the name is reserved by Claude Code"
       continue
     fi
-    if [[ -L "${link}" ]]; then
-      target="$(readlink -- "${link}")" || return
-      [[ "${target}" == "${link_prefix}${name}" ]] && continue
-      warn "skipping skill '${name}': ${link} already links to ${target}"
-      continue
-    fi
-    if [[ -e "${link}" ]]; then
-      warn "skipping skill '${name}': ${link} already exists"
-      continue
-    fi
-    ln -s -- "${link_prefix}${name}" "${link}" || return
+    link_entry "skill '${name}'" "${link}" "${link_prefix}${name}" || return
   done
 }
 
-# Symlink each entry in ~/.config/claude
-# into the persisted ~/.claude,
-# using relative path ../.config/claude/<name>.
+# Symlink each entry in the host directory ~/SOURCE,
+# which run_container mounts at the same path in the container's home,
+# into STATE_PATH, the host directory of the home directory TARGET,
+# such as ~/.claude for ~/.config/claude,
+# using relative path ../.config/claude/<name> for that one.
 link_config_files() {
-  declare config_target="${claude_state}"
-  declare link_prefix='../.config/claude/'
-  declare entry name link target
+  declare source="$1" target="$2" config_target="$3"
+  declare config_source="${HOME:?}/${source}"
+  declare link_prefix entry name link
+  link_prefix="$(climb_to_home "${target}")${source}/" || return
 
   # Drop links from earlier runs whose file has since been removed.
   for link in "${config_target}"/* "${config_target}"/.[!.]*; do
     [[ -L "${link}" ]] || continue
-    target="$(readlink -- "${link}")" || return
-    [[ "${target}" == "${link_prefix}"* ]] || continue
+    entry="$(readlink -- "${link}")" || return
+    [[ "${entry}" == "${link_prefix}"* ]] || continue
     name="${link##*/}"
-    if [[ ! -e "${config_dir}/${name}" ]]; then
+    if [[ ! -e "${config_source}/${name}" ]]; then
       rm -f -- "${link}" || return
     fi
   done
 
-  [[ -d "${config_dir}" ]] || return 0
+  [[ -d "${config_source}" ]] || return 0
 
-  for entry in "${config_dir}"/* "${config_dir}"/.[!.]*; do
+  for entry in "${config_source}"/* "${config_source}"/.[!.]*; do
     [[ -e "${entry}" ]] || continue
     name="${entry##*/}"
     link="${config_target}/${name}"
-
-    if [[ -L "${link}" ]]; then
-      target="$(readlink -- "${link}")" || return
-      [[ "${target}" == "${link_prefix}${name}" ]] && continue
-      warn "skipping config '${name}': ${link} already links to ${target}"
-      continue
-    fi
-    if [[ -e "${link}" ]]; then
-      warn "skipping config '${name}': ${link} already exists"
-      continue
-    fi
-    ln -s -- "${link_prefix}${name}" "${link}" || return
+    link_entry "config '${name}'" "${link}" "${link_prefix}${name}" || return
   done
+}
+
+# Make LINK a symbolic link to TARGET, unless it is one already,
+# skipping it with a warning naming WHAT when something else is there.
+link_entry() {
+  declare what="$1" link="$2" target="$3" existing
+  if [[ -L "${link}" ]]; then
+    existing="$(readlink -- "${link}")" || return
+    [[ "${existing}" != "${target}" ]] || return 0
+    warn "skipping ${what}: ${link} already links to ${existing}"
+    return 0
+  fi
+  if [[ -e "${link}" ]]; then
+    warn "skipping ${what}: ${link} already exists"
+    return 0
+  fi
+  ln -s -- "${target}" "${link}" || return
 }
 
 # Set profile_generations to the generations of the profile's image,
@@ -2313,9 +2549,8 @@ ensure_packages_image() {
     "${file%/*}" || return
 }
 
-# The docker run arguments of Claude Code's container,
-# started from the claude-code tool, whatever the profile's entry point,
-# without its auto-updater, since the tool's volume is read-only.
+# The docker run arguments of the harness's container,
+# started from harness_command, whatever the profile's entry point.
 # SYS_PTRACE is only usable through the file capability on gdb in the image,
 # which no-new-privileges would ignore,
 # so that option is not set.
@@ -2324,8 +2559,7 @@ add_base_arguments() {
     run
     --cap-add SYS_PTRACE
     --cap-drop ALL
-    --entrypoint /opt/tools/claude-code/bin/claude
-    --env DISABLE_AUTOUPDATER=1
+    --entrypoint "${harness_command}"
     --env "TERM=${TERM:-xterm-256color}"
     --init
     --interactive
@@ -2346,7 +2580,7 @@ add_base_arguments() {
 # Mount the volume in tool_volume_names of each tool in mounted_tools
 # read-only at /opt/tools/<name>
 # and add its bin/ to path_entries, in selection order,
-# except for claude-code, whose bin/ goes in path_suffix,
+# except for the harness, whose bin/ goes in path_suffix,
 # after the image's PATH,
 # so that it shadows nothing of the image or the other tools.
 # A tool's env file, if any, is passed with --env-file.
@@ -2366,7 +2600,7 @@ add_tool_arguments() {
     [[ -z "${seen[${tool}]+defined}" ]] || continue
     seen[${tool}]=1
     check_tool_defined "${tool}" || return
-    if [[ "${tool}" == claude-code ]]; then
+    if [[ "${tool}" == "${harness}" ]]; then
       path_suffix+=("/opt/tools/${tool}/bin")
     else
       path_entries+=("/opt/tools/${tool}/bin")
@@ -2431,9 +2665,17 @@ read_env_file() {
 # which the container can write,
 # so they are mounted read-only, as files,
 # leaving the rest of the image's /etc/claude-code in place.
+# They are mounted with another harness too,
+# for Claude Code run as a tool,
+# but that harness is warned to ignore them.
 add_managed_settings_arguments() {
   declare profile_file="${project_directory}/profiles/${profile}/managed-settings.json"
   declare destination=/etc/claude-code
+  if [[ "${harness}" != claude-code &&
+    (-f "${profile_file}" || -f "${managed_settings_file}") ]]; then
+    warn "managed settings apply to Claude Code only;" \
+      "the harness ${harness} runs without them"
+  fi
   if [[ -f "${profile_file}" ]]; then
     docker_args+=(
       --mount "type=bind,src=${profile_file},dst=${destination}/managed-settings.json,readonly"
@@ -2773,7 +3015,6 @@ run_container() {
   add_managed_settings_arguments || return
   add_path_argument || return
   docker_args+=(
-    --env "CLAUDE_CONFIG_DIR=${home}/.claude"
     --env "HOME=${home}"
     --tmpfs "${home}/.cache:rw,exec,nosuid,nodev,uid=${uid_host},gid=${gid_host},mode=0700"
     --mount "type=bind,src=${workdir},dst=${workdir}"
@@ -2833,11 +3074,8 @@ run_container() {
   done
 
   declare variable
-  for variable in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN \
-    ANTHROPIC_BASE_URL ANTHROPIC_MODEL; do
-    if [[ -n "${!variable:-}" ]]; then
-      docker_args+=(--env "${variable}")
-    fi
+  for variable in "${harness_variables[@]}"; do
+    docker_args+=(--env "${variable}")
   done
 
   if [[ -d "${ai_agents_dir}" ]]; then
@@ -2850,11 +3088,15 @@ run_container() {
       --mount "type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
     )
   fi
-  if [[ -d "${config_dir}" ]]; then
+  declare -A mounted_sources=()
+  for path in "${harness_config_sources[@]}"; do
+    [[ -d "${HOME:?}/${path}" ]] || continue
+    [[ -z "${mounted_sources["${path}"]+defined}" ]] || continue
+    mounted_sources["${path}"]=1
     docker_args+=(
-      --mount "type=bind,src=${config_dir},dst=${home}/.config/claude,readonly"
+      --mount "type=bind,src=${HOME:?}/${path},dst=${home}/${path},readonly"
     )
-  fi
+  done
   if [[ -d "${git_config_dir}" ]]; then
     docker_args+=(
       --mount "type=bind,src=${git_config_dir},dst=${home}/.config/git,readonly"
@@ -3190,7 +3432,11 @@ build_images() {
 run() {
   declare image workdir state_dir state_home claude_state
   declare uid_host gid_host username groupname
-  declare home agents_dir ai_agents_dir config_dir git_config_dir
+  declare home agents_dir ai_agents_dir git_config_dir
+  declare harness harness_pin harness_command=''
+  declare -a harness_variables=() harness_config_tools=()
+  declare -a harness_config_sources=() harness_config_targets=()
+  declare -a harness_skills_tools=() harness_skills_targets=()
   declare agents_linked=''
   declare managed_settings_file user_config persists_home
   declare profile_image_id profile_generation
@@ -3267,7 +3513,9 @@ run() {
   read_user_config || return
   select_profile || return
   select_tools || return
+  select_harness || return
   select_mounted_tools
+  read_harness_files || return
   select_packages || return
   select_ports || return
   select_persisted_paths || return
@@ -3280,8 +3528,7 @@ run() {
   select_run_links
   select_agents_link || return
   prepare_persisted_paths || return
-  link_agent_skills || return
-  link_config_files || return
+  link_harness_files || return
   ensure_image || return
   read_profile_image || return
   find_tool_volume_names || return

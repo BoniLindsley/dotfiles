@@ -231,6 +231,18 @@ test_saving_keeps_a_given_profile() {
 profile = minimal"
 }
 
+test_reading_and_saving_keep_the_harness() {
+  reset_configuration
+  write_config 'harness = codex' 'tools = uv'
+  capture read_project_config
+  assert_status 0
+  assert_equal codex "${project_options[harness]}"
+  kwargs[harness]=claude-code:3
+  capture save_project_options
+  assert_status 0
+  assert_file "${project_config}" $'harness = claude-code:3\ntools = uv'
+}
+
 test_saving_nothing_without_a_given_profile() {
   reset_configuration
   project_options[profile]=minimal

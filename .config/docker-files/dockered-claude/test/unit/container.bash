@@ -22,6 +22,8 @@ reset_container() {
   )
   project_directory="${temporary_directory}/launcher"
   home=/home/claude
+  harness=claude-code
+  harness_pin=''
   container_image=dockered-claude-default:latest
   mkdir -p -- "${project_directory}"/tools/{rclone,uv,claude-code}
   : >"${project_directory}/tools/claude-code/Dockerfile"
@@ -135,15 +137,93 @@ test_claude_code_alone_follows_the_image_path() {
     "${docker_args[-1]}"
 }
 
-test_claude_code_is_always_mounted_and_last() {
+test_claude_codes_env_file_keeps_its_configuration_in_its_state() {
+  reset_container
+  project_directory="${repository}"
+  mounted_tools=(claude-code)
+  capture add_tool_arguments
+  assert_status 0
+  assert_array docker_args \
+    --mount type=volume,src=dockered-claude-tool-default-claude-code-2.1.328,dst=/opt/tools/claude-code,readonly \
+    --env-file "${repository}/tools/claude-code/env" \
+    --env CLAUDE_CONFIG_DIR=/home/claude/.claude
+  grep -qx DISABLE_AUTOUPDATER=1 -- "${repository}/tools/claude-code/env" ||
+    fail "expected the auto-updater disabled"
+}
+
+test_the_harness_is_always_mounted_and_last() {
   set_launcher_paths
   declare -ga mounted_tools=()
+  declare -gA tool_pins=()
+  harness=claude-code
+  harness_pin=''
   tools=(claude-code uv)
   select_mounted_tools
   assert_array mounted_tools uv claude-code
   tools=()
   select_mounted_tools
   assert_array mounted_tools claude-code
+  harness=codex
+  harness_pin=4
+  tools=(claude-code codex:2 uv)
+  select_mounted_tools
+  assert_array mounted_tools claude-code uv codex
+  assert_equal 4 "${tool_pins[codex]}"
+}
+
+test_another_harness_goes_last_on_path_and_claude_code_as_a_tool() {
+  reset_container
+  harness=uv
+  mounted_tools=(claude-code uv)
+  capture add_tool_arguments
+  assert_status 0
+  capture add_path_argument
+  assert_status 0
+  assert_equal \
+    PATH=/opt/tools/claude-code/bin:/usr/local/bin:/usr/bin:/opt/tools/uv/bin \
+    "${docker_args[-1]}"
+}
+
+# Declare the state select_harness reads,
+# with the tools claude-code, codex and uv defined.
+reset_harness_selection() {
+  set_launcher_paths
+  declare -gA kwargs=() project_options=()
+  project_directory="${temporary_directory}/launcher"
+  mkdir -p -- "${project_directory}"/tools/{claude-code,codex,uv}
+  : >"${project_directory}/tools/claude-code/Dockerfile"
+  : >"${project_directory}/tools/codex/Dockerfile"
+  : >"${project_directory}/tools/uv/Dockerfile"
+  unset DOCKERED_CLAUDE_HARNESS
+}
+
+test_the_harness_is_chosen_from_the_option_config_environment_or_default() {
+  reset_harness_selection
+  capture select_harness
+  assert_status 0
+  assert_equal claude-code/ "${harness}/${harness_pin}"
+  DOCKERED_CLAUDE_HARNESS=uv
+  capture select_harness
+  assert_equal uv/ "${harness}/${harness_pin}"
+  project_options[harness]=codex:2
+  capture select_harness
+  assert_equal codex/2 "${harness}/${harness_pin}"
+  kwargs[harness]=claude-code
+  capture select_harness
+  assert_equal claude-code/ "${harness}/${harness_pin}"
+}
+
+test_a_harness_that_is_no_tool_or_invalid_is_refused() {
+  reset_harness_selection
+  project_options[harness]=aider
+  capture select_harness
+  assert_status 1
+  assert_contains "${errors}" "no tool 'aider'"
+  DOCKERED_CLAUDE_HARNESS='../codex'
+  project_options=()
+  capture select_harness
+  assert_status 1
+  assert_contains "${errors}" "invalid tool name '../codex'"
 }
 
 # Set the paths that add_managed_settings_arguments and run_container read,
@@ -166,7 +246,8 @@ reset_managed_settings() {
   agents_dir="${HOME}/.agents"
   ai_agents_dir="${HOME}/.config/ai-agents"
   agents_linked=''
-  config_dir="${HOME}/.config/claude"
+  harness_command=/opt/tools/claude-code/bin/claude
+  declare -ga harness_variables=() harness_config_sources=(.config/claude)
   git_config_dir="${HOME}/.config/git"
   declare -ga run_links=() persisted_paths=()
   declare -gA link_targets=() persisted_bases=()
@@ -183,6 +264,26 @@ test_managed_settings_are_mounted_only_when_present() {
   capture add_managed_settings_arguments
   assert_status 0
   assert_array docker_args
+}
+
+test_managed_settings_with_another_harness_are_mounted_with_a_warning() {
+  reset_managed_settings
+  harness=codex
+  printf '{}\n' >"${managed_settings_file}"
+  capture add_managed_settings_arguments
+  assert_status 0
+  assert_equal "${script_name}: managed settings apply to Claude Code only; the harness codex runs without them" \
+    "${errors}"
+  assert_array docker_args \
+    --mount "type=bind,src=${managed_settings_file},dst=/etc/claude-code/managed-settings.d/50-dockered-claude-user.json,readonly"
+}
+
+test_another_harness_without_managed_settings_warns_nothing() {
+  reset_managed_settings
+  harness=codex
+  capture add_managed_settings_arguments
+  assert_status 0
+  assert_equal '' "${errors}"
 }
 
 test_the_users_managed_settings_follow_the_profiles() {
@@ -275,6 +376,8 @@ test_managed_settings_outside_writable_paths_are_not_mounted_again() {
 }
 
 test_pinned_tools_are_mounted_by_name() {
+  harness=claude-code
+  harness_pin=''
   declare -ga tools=(uv:3 claude-code:7 rclone)
   declare -ga mounted_tools=()
   declare -gA tool_pins=()
@@ -375,7 +478,6 @@ test_persisted_paths_are_mounted_from_the_state_over_a_cache_tmpfs() {
   )
   capture_run_container
   assert_status 0
-  assert_contains "${output}" "CLAUDE_CONFIG_DIR=${home}/.claude"
   assert_contains "${output}" "--tmpfs
 ${home}/.cache:rw,exec,nosuid,nodev,uid=1000,gid=1001,mode=0700"
   assert_contains "${output}" "--mount
@@ -476,4 +578,23 @@ test_agents_is_mounted_without_ai_agents() {
     fail "expected no mount of ~/.config/ai-agents: ${output}"
   assert_contains "${output}" "--mount
 type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
+}
+
+test_the_harness_gives_the_entry_point_variables_and_config_mounts() {
+  reset_managed_settings
+  harness_command=/opt/tools/other/bin/other
+  harness_variables=(OTHER_KEY)
+  harness_config_sources=(.config/other .config/other .config/missing)
+  mkdir -p -- "${HOME}/.config/other"
+  capture_run_container
+  assert_status 0
+  assert_contains "${output}" "--entrypoint
+/opt/tools/other/bin/other"
+  assert_contains "${output}" "--env
+OTHER_KEY"
+  assert_contains "${output}" "--mount
+type=bind,src=${HOME}/.config/other,dst=${home}/.config/other,readonly"
+  [[ "${output}" != *.config/other,readonly*.config/other,readonly* &&
+    "${output}" != *.config/missing* ]] ||
+    fail "expected one mount, of the existing source: ${output}"
 }

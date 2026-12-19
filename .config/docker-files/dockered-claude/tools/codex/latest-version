@@ -1,0 +1,6 @@
+# Print the version of Codex that the Dockerfile would install,
+# that of the latest release, whose tag is rust-vX.Y.Z,
+# so that the launcher can skip building a version built already.
+set -eu
+curl -fsSL https://api.github.com/repos/openai/codex/releases/latest |
+  jq -er '.tag_name | ltrimstr("rust-v")'

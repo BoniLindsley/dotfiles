@@ -253,6 +253,25 @@ test_profile_is_set() {
   assert_equal minimal "${kwargs[profile]}"
 }
 
+test_harness_is_set_and_the_rest_goes_to_it() {
+  reset_arguments
+  capture parse_arguments --harness codex:2 -p hello
+  assert_status 0
+  assert_equal codex:2 "${kwargs[harness]}"
+  assert_array args -p hello
+}
+
+test_harness_requires_a_valid_tool_name() {
+  reset_arguments
+  capture parse_arguments --harness
+  assert_status 1
+  assert_contains "${errors}" '--harness requires a tool name'
+  reset_arguments
+  capture parse_arguments --harness ../codex
+  assert_status 1
+  assert_contains "${errors}" "invalid tool name '../codex'"
+}
+
 test_profile_requires_a_name() {
   reset_arguments
   capture parse_arguments --profile

@@ -1,0 +1,3 @@
+# Home paths that persist under tools/codex of the state directory:
+# Codex's home, with its login, sessions and history.
+.codex/
