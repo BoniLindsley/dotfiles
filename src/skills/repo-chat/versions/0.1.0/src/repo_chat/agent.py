@@ -315,14 +315,14 @@ def _subject(message: str) -> str:
     return subject[: space if space > 0 else end] + _ELLIPSIS
 
 
-def _appended(chat: bytes, message: str) -> bytes:
-    """Return the text of chat.md with the message under its heading,
+def _appended(old: bytes, text: str) -> bytes:
+    """Return a file's old text with text added under the agent's heading,
     a blank line after the text before it."""
-    if chat and not chat.endswith(b"\n"):
-        chat += b"\n"
-    if chat and not chat.endswith(b"\n\n"):
-        chat += b"\n"
-    return chat + "{}\n\n{}".format(HEADING, message).encode("utf-8")
+    if old and not old.endswith(b"\n"):
+        old += b"\n"
+    if old and not old.endswith(b"\n\n"):
+        old += b"\n"
+    return old + "{}\n\n{}".format(HEADING, text).encode("utf-8")
 
 
 def send(project: str, session: str, path: str) -> str:
