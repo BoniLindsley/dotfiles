@@ -1,6 +1,7 @@
 # responsibility: A project and a home for each test,
 # with repo-chat run in-process.
-# |- SessionTest adds a chat that init has set up, with a session started.
+# |- SessionTest adds a chat that init has set up, with a session started,
+#    and the user's clone of their repository, where they reply.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -16,7 +17,7 @@ import tempfile
 import unittest
 import unittest.mock
 
-from typing import Dict, Tuple
+from typing import Callable, Dict, Tuple
 
 # Internal modules.
 import repo_chat.__main__
@@ -201,7 +202,8 @@ class ChatTest(unittest.TestCase):
 
 
 class SessionTest(ChatTest):
-    """A chat that init has set up, with a session started."""
+    """A chat that init has set up, with a session started,
+    and the user's clone of their repository."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -210,6 +212,9 @@ class SessionTest(ChatTest):
         self.ok("new", "first-question")
         self.user = self.repository_path()
         self.start = self.git(self.user, "rev-parse", "main")
+        # Where the user writes replies, pushing them to their repository.
+        self.clone = self.path("clone")
+        self.git(self.root, "clone", "-q", self.user, self.clone)
 
     def message(self, text: str) -> str:
         return self.message_data(text.encode("utf-8"))
@@ -243,20 +248,33 @@ class SessionTest(ChatTest):
     def bundle(self) -> str:
         return self.chat("bundles", SESSION + ".bundle")
 
+    def push_reply(self, write: Callable[[str], None]) -> str:
+        """Reply as the user does: in their clone, on the session's branch
+        as their repository has it, with the changes that write makes
+        to the files of the clone at the path it is given;
+        commit them, push them, and return the reply's commit."""
+        self.git(self.clone, "fetch", "-q", "origin")
+        self.git(
+            self.clone, "checkout", "-q", "-B", BRANCH, "origin/" + BRANCH
+        )
+        write(self.clone)
+        self.git(self.clone, "add", "-A")
+        self.git(self.clone, "commit", "-q", "-m", "Reply")
+        self.git(self.clone, "push", "-q", "origin", BRANCH)
+        return self.git(self.clone, "rev-parse", "HEAD")
+
     def reply(self, text: str, extra: str = "") -> str:
-        """Commit the user's reply, and a file named extra if given,
+        """Push the user's reply, and a file named extra if given,
         returning the reply's commit."""
-        self.git(self.user, "checkout", "-q", BRANCH)
-        with open(os.path.join(self.user, "chat.md"), "a") as file:
-            file.write(text)
-        if extra:
-            with open(os.path.join(self.user, extra), "w") as file:
-                file.write("Drawn by the user.\n")
-        self.git(self.user, "add", "-A")
-        self.git(self.user, "commit", "-q", "-m", "Reply")
-        reply = self.git(self.user, "rev-parse", "HEAD")
-        self.git(self.user, "checkout", "-q", "main")
-        return reply
+
+        def write(clone: str) -> None:
+            with open(os.path.join(clone, "chat.md"), "a") as file:
+                file.write(text)
+            if extra:
+                with open(os.path.join(clone, extra), "w") as file:
+                    file.write("Drawn by the user.\n")
+
+        return self.push_reply(write)
 
     def read_reply(self) -> None:
         """Move the agent's branch to the user's, as reading it does."""

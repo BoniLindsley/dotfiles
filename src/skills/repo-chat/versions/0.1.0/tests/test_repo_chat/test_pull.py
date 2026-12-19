@@ -330,9 +330,9 @@ class PullTest(base.SessionTest):
         first = self.send("First.\n")
         self.ok("pull")
         # Moved by hand to a commit the agent's message does not build on.
-        self.git(self.user, "update-ref", AGENT_REF, self.start)
-        self.git(self.user, "commit", "-q", "--allow-empty", "-m", "Other")
-        other = self.git(self.user, "rev-parse", "main")
+        other = self.git(
+            self.user, "commit-tree", "-m", "Other", "main^{tree}"
+        )
         self.git(self.user, "update-ref", AGENT_REF, other)
         self.send("Second.\n")
         self.assertIn(

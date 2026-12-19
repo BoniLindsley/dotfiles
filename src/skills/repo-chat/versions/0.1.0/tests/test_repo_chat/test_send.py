@@ -76,18 +76,28 @@ class SendTest(base.SessionTest):
         return self.agent_git("ls-tree", "--name-only", BRANCH).split("\n")
 
     def edit(self, name: str, change: Callable[[str], str]) -> str:
-        """Commit the user's change to a file of the session,
+        """Push the user's change to a file of the session,
         returning the commit."""
-        self.git(self.user, "checkout", "-q", BRANCH)
-        path = os.path.join(self.user, name)
-        with open(path, encoding="utf-8") as file:
-            text = file.read()
-        with open(path, "w", encoding="utf-8") as file:
-            file.write(change(text))
-        self.git(self.user, "commit", "-q", "-am", "Reply")
-        commit = self.git(self.user, "rev-parse", "HEAD")
-        self.git(self.user, "checkout", "-q", "main")
-        return commit
+
+        def write(clone: str) -> None:
+            path = os.path.join(clone, name)
+            with open(path, encoding="utf-8") as file:
+                text = file.read()
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(change(text))
+
+        return self.push_reply(write)
+
+    def link(self, name: str, target: str) -> None:
+        """Push the user's change of a file of the session
+        into a symlink to target."""
+
+        def write(clone: str) -> None:
+            path = os.path.join(clone, name)
+            os.unlink(path)
+            os.symlink(target, path)
+
+        self.push_reply(write)
 
     def send_layout(self) -> None:
         """Send a question in a document, layout.md, and pull it."""
@@ -177,11 +187,7 @@ class SendTest(base.SessionTest):
     def test_refuses_a_chat_md_that_is_not_a_file(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
         self.pull()
-        self.git(self.user, "checkout", "-q", BRANCH)
-        os.unlink(os.path.join(self.user, "chat.md"))
-        os.symlink("elsewhere.md", os.path.join(self.user, "chat.md"))
-        self.git(self.user, "commit", "-q", "-am", "Linked")
-        self.git(self.user, "checkout", "-q", "main")
+        self.link("chat.md", "elsewhere.md")
         self.read_reply()
         tip = self.tip()
         path = self.message("Second.\n")
@@ -445,11 +451,7 @@ class SendTest(base.SessionTest):
 
     def test_refuses_a_document_in_the_session_not_a_file(self) -> None:
         self.send_layout()
-        self.git(self.user, "checkout", "-q", BRANCH)
-        os.unlink(os.path.join(self.user, "layout.md"))
-        os.symlink("chat.md", os.path.join(self.user, "layout.md"))
-        self.git(self.user, "commit", "-q", "-am", "Linked")
-        self.git(self.user, "checkout", "-q", "main")
+        self.link("layout.md", "chat.md")
         self.read_reply()
         tip = self.tip()
         path = self.message("See it.\n")
