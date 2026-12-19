@@ -12,7 +12,7 @@ import unicodedata
 
 from typing import Any
 
-# The form of a clone's name, as of mailroom's mailboxes.
+# The form of the name of a user's repository, as of mailroom's mailboxes.
 # bin/repo-chat, the launcher, checks the same.
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
 
@@ -29,7 +29,7 @@ BUNDLE_SUFFIX = ".bundle"
 BUNDLE_LIMIT = 16 * 1024 * 1024
 
 # The chat's directory below a project, and what init makes in it:
-# the link to the user's clone,
+# the link to the user's repository,
 # and the directories of the agent's repository and of its bundles.
 CHAT = (".meta", "repo-chat")
 USER = "user"

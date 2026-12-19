@@ -1,6 +1,6 @@
 # responsibility: `send` appends a message to a session's chat.md,
 # makes, appends to or removes documents beside it, commits it all
-# |- and bundles what the user's clone lacks, or changes nothing.
+# |- and bundles what the user's repository lacks, or changes nothing.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -43,7 +43,7 @@ class SendTest(base.SessionTest):
             os.listdir(self.chat("bundles")), [SESSION + ".bundle"]
         )
         verified = subprocess.run(
-            ["git", "-C", self.clone, "bundle", "verify", self.bundle()],
+            ["git", "-C", self.user, "bundle", "verify", self.bundle()],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             universal_newlines=True,
@@ -51,9 +51,9 @@ class SendTest(base.SessionTest):
         self.assertEqual(verified.returncode, 0, verified.stderr)
 
     def pull(self) -> None:
-        """Take the bundle into the user's clone, fast-forward only."""
+        """Take the bundle into the user's repository, fast-forward only."""
         self.git(
-            self.clone, "fetch", "-q", self.bundle(), "{0}:{0}".format(BRANCH)
+            self.user, "fetch", "-q", self.bundle(), "{0}:{0}".format(BRANCH)
         )
         os.unlink(self.bundle())
 
@@ -78,15 +78,15 @@ class SendTest(base.SessionTest):
     def edit(self, name: str, change: Callable[[str], str]) -> str:
         """Commit the user's change to a file of the session,
         returning the commit."""
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        path = os.path.join(self.clone, name)
+        self.git(self.user, "checkout", "-q", BRANCH)
+        path = os.path.join(self.user, name)
         with open(path, encoding="utf-8") as file:
             text = file.read()
         with open(path, "w", encoding="utf-8") as file:
             file.write(change(text))
-        self.git(self.clone, "commit", "-q", "-am", "Reply")
-        commit = self.git(self.clone, "rev-parse", "HEAD")
-        self.git(self.clone, "checkout", "-q", "main")
+        self.git(self.user, "commit", "-q", "-am", "Reply")
+        commit = self.git(self.user, "rev-parse", "HEAD")
+        self.git(self.user, "checkout", "-q", "main")
         return commit
 
     def send_layout(self) -> None:
@@ -144,7 +144,7 @@ class SendTest(base.SessionTest):
         self.ok("send", SESSION, self.message("Second.\n"))
         self.assert_bundled(first)
         self.pull()
-        self.assertEqual(self.git(self.clone, "rev-parse", BRANCH), self.tip())
+        self.assertEqual(self.git(self.user, "rev-parse", BRANCH), self.tip())
 
     def test_refuses_while_the_user_has_replied(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
@@ -177,11 +177,11 @@ class SendTest(base.SessionTest):
     def test_refuses_a_chat_md_that_is_not_a_file(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
         self.pull()
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        os.unlink(os.path.join(self.clone, "chat.md"))
-        os.symlink("elsewhere.md", os.path.join(self.clone, "chat.md"))
-        self.git(self.clone, "commit", "-q", "-am", "Linked")
-        self.git(self.clone, "checkout", "-q", "main")
+        self.git(self.user, "checkout", "-q", BRANCH)
+        os.unlink(os.path.join(self.user, "chat.md"))
+        os.symlink("elsewhere.md", os.path.join(self.user, "chat.md"))
+        self.git(self.user, "commit", "-q", "-am", "Linked")
+        self.git(self.user, "checkout", "-q", "main")
         self.read_reply()
         tip = self.tip()
         path = self.message("Second.\n")
@@ -445,11 +445,11 @@ class SendTest(base.SessionTest):
 
     def test_refuses_a_document_in_the_session_not_a_file(self) -> None:
         self.send_layout()
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        os.unlink(os.path.join(self.clone, "layout.md"))
-        os.symlink("chat.md", os.path.join(self.clone, "layout.md"))
-        self.git(self.clone, "commit", "-q", "-am", "Linked")
-        self.git(self.clone, "checkout", "-q", "main")
+        self.git(self.user, "checkout", "-q", BRANCH)
+        os.unlink(os.path.join(self.user, "layout.md"))
+        os.symlink("chat.md", os.path.join(self.user, "layout.md"))
+        self.git(self.user, "commit", "-q", "-am", "Linked")
+        self.git(self.user, "checkout", "-q", "main")
         self.read_reply()
         tip = self.tip()
         path = self.message("See it.\n")

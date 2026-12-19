@@ -1,5 +1,5 @@
 # responsibility: `new` starts a session on a branch of the agent's repository,
-# |- refusing a name in use, and a user link or clone not of the chat's.
+# |- refusing a name in use, and a user link or repository not of the chat's.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -26,7 +26,7 @@ class NewTest(base.ChatTest):
         self.assertEqual(self.ok("new", "first-question"), SESSION + "\n")
         self.assertEqual(
             self.agent_git("rev-parse", "chat/" + SESSION),
-            self.git(self.clone_path(), "rev-parse", "main"),
+            self.git(self.repository_path(), "rev-parse", "main"),
         )
 
     def test_names_the_session_by_the_date_in_utc(self) -> None:
@@ -76,7 +76,7 @@ class NewTest(base.ChatTest):
         self.assertEqual(self.agent_git("rev-parse", "chat/" + SESSION), start)
 
     def test_refuses_a_session_the_user_has(self) -> None:
-        self.git(self.clone_path(), "branch", "chat/" + SESSION)
+        self.git(self.repository_path(), "branch", "chat/" + SESSION)
         self.assertIn(
             SESSION + " is in use", self.bad("new", "first-question")
         )
@@ -109,17 +109,17 @@ class NewTest(base.ChatTest):
 
     def test_refuses_a_link_of_another_form(self) -> None:
         os.unlink(self.chat("user"))
-        # The clone, by another path.
-        os.symlink(self.clone_path() + "/.", self.chat("user"))
+        # The repository, by another path.
+        os.symlink(self.repository_path() + "/.", self.chat("user"))
         err = self.bad("new", "first-question")
         self.assertIn("ask the user to run `repo-chat init`", err)
 
-    def test_refuses_a_clone_of_another_project(self) -> None:
-        self.set_key(self.clone_path(), "project", self.path("elsewhere"))
+    def test_refuses_a_repository_of_another_project(self) -> None:
+        self.set_key(self.repository_path(), "project", self.path("elsewhere"))
         err = self.bad("new", "first-question")
         self.assertIn("is not the clone of " + self.project, err)
 
-    def test_refuses_a_clone_of_another_version(self) -> None:
-        self.set_key(self.clone_path(), "version", "0.0.9")
+    def test_refuses_a_repository_of_another_version(self) -> None:
+        self.set_key(self.repository_path(), "version", "0.0.9")
         err = self.bad("new", "first-question")
         self.assertIn("is of repo-chat 0.0.9", err)

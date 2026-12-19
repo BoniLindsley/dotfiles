@@ -1,4 +1,4 @@
-# responsibility: `pull` takes the agent's bundles into the user's clone,
+# responsibility: `pull` takes the agent's bundles into the user's repository,
 # |- fast-forwarding sessions, and drops, keeps aside or leaves the rest.
 
 # Need Python 3.5 support.
@@ -32,9 +32,9 @@ class PullTest(base.SessionTest):
     def setUp(self) -> None:
         super().setUp()
         self.incoming = os.path.join(
-            self.clone, ".git", "repo-chat", "incoming"
+            self.user, ".git", "repo-chat", "incoming"
         )
-        self.refused = os.path.join(self.clone, ".git", "repo-chat", "refused")
+        self.refused = os.path.join(self.user, ".git", "repo-chat", "refused")
         self.kept = os.path.join(
             self.refused, "{}.{}.bundle".format(SESSION, STAMP)
         )
@@ -45,16 +45,18 @@ class PullTest(base.SessionTest):
         return self.tip()
 
     def user_commit(self, ref: str) -> Union[None, str]:
-        """Return the commit that ref names in the user's clone, if any."""
+        """Return the commit that ref names in the user's repository,
+        if any."""
         result = subprocess.run(
-            ["git", "-C", self.clone, "rev-parse", "-q", "--verify", ref],
+            ["git", "-C", self.user, "rev-parse", "-q", "--verify", ref],
             stdout=subprocess.PIPE,
             universal_newlines=True,
         )
         return result.stdout.strip() if result.returncode == 0 else None
 
     def user_refs(self) -> Tuple[Union[None, str], Union[None, str]]:
-        """Return the session's branch in the user's clone, and pull's ref."""
+        """Return the session's branch in the user's repository,
+        and pull's ref."""
         return (
             self.user_commit("refs/heads/" + BRANCH),
             self.user_commit(AGENT_REF),
@@ -135,14 +137,14 @@ class PullTest(base.SessionTest):
         )
         self.assert_pulled(tip)
         self.assertEqual(
-            self.git(self.clone, "show", BRANCH + ":chat.md"),
+            self.git(self.user, "show", BRANCH + ":chat.md"),
             "## Agent\n\nFirst.",
         )
         # The user's working tree is left alone.
         self.assertEqual(
-            self.git(self.clone, "symbolic-ref", "HEAD"), "refs/heads/main"
+            self.git(self.user, "symbolic-ref", "HEAD"), "refs/heads/main"
         )
-        self.assertEqual(self.git(self.clone, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.user, "status", "--porcelain"), "")
         self.assert_private_directory(self.incoming)
 
     def test_pulls_every_session(self) -> None:
@@ -172,37 +174,37 @@ class PullTest(base.SessionTest):
         )
         self.assert_pulled(second)
         self.assertEqual(
-            self.git(self.clone, "rev-parse", second + "^"), reply
+            self.git(self.user, "rev-parse", second + "^"), reply
         )
 
     def test_moves_a_checked_out_branch_with_its_working_tree(self) -> None:
         self.send("First.\n")
         self.ok("pull")
-        self.git(self.clone, "checkout", "-q", BRANCH)
+        self.git(self.user, "checkout", "-q", BRANCH)
         # A change that the message leaves alone is carried over.
-        with open(os.path.join(self.clone, "notes.txt"), "w") as file:
+        with open(os.path.join(self.user, "notes.txt"), "w") as file:
             file.write("The user's.\n")
         second = self.send("Second.\n")
         self.ok("pull")
         self.assert_pulled(second)
-        self.assertEqual(self.git(self.clone, "rev-parse", "HEAD"), second)
+        self.assertEqual(self.git(self.user, "rev-parse", "HEAD"), second)
         self.assertEqual(
-            self.git(self.clone, "symbolic-ref", "HEAD"),
+            self.git(self.user, "symbolic-ref", "HEAD"),
             "refs/heads/" + BRANCH,
         )
-        with open(os.path.join(self.clone, "chat.md")) as file:
+        with open(os.path.join(self.user, "chat.md")) as file:
             self.assertEqual(
                 file.read(), "## Agent\n\nFirst.\n\n## Agent\n\nSecond.\n"
             )
         self.assertEqual(
-            self.git(self.clone, "status", "--porcelain"), "?? notes.txt"
+            self.git(self.user, "status", "--porcelain"), "?? notes.txt"
         )
 
     def test_moves_a_branch_checked_out_in_a_linked_worktree(self) -> None:
         self.send("First.\n")
         self.ok("pull")
         worktree = self.path("worktree")
-        self.git(self.clone, "worktree", "add", "-q", worktree, BRANCH)
+        self.git(self.user, "worktree", "add", "-q", worktree, BRANCH)
         second = self.send("Second.\n")
         self.ok("pull")
         self.assert_pulled(second)
@@ -214,8 +216,8 @@ class PullTest(base.SessionTest):
     ) -> None:
         first = self.send("First.\n")
         self.ok("pull")
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        chat = os.path.join(self.clone, "chat.md")
+        self.git(self.user, "checkout", "-q", BRANCH)
+        chat = os.path.join(self.user, "chat.md")
         with open(chat, "a") as file:
             file.write("\n## User\n\nA draft.\n")
         second = self.send("Second.\n")
@@ -225,7 +227,7 @@ class PullTest(base.SessionTest):
             out.startswith(
                 "Left {} for the next pull: git merge --ff-only refused"
                 " to move {} in {}, where it is checked out.\n  ".format(
-                    SESSION, BRANCH, self.clone
+                    SESSION, BRANCH, self.user
                 )
             ),
             out,
@@ -238,7 +240,7 @@ class PullTest(base.SessionTest):
         with open(chat) as file:
             self.assertTrue(file.read().endswith("A draft.\n"))
         # The draft set aside, the next pull moves the branch.
-        self.git(self.clone, "stash", "-q")
+        self.git(self.user, "stash", "-q")
         self.ok("pull")
         self.assert_pulled(second)
 
@@ -246,21 +248,21 @@ class PullTest(base.SessionTest):
         first = self.send("First.\n")
         self.ok("pull")
         subprocess.run(
-            ["git", "-C", self.clone, "rebase", "-q", "-i", "main", BRANCH],
+            ["git", "-C", self.user, "rebase", "-q", "-i", "main", BRANCH],
             env=dict(os.environ, GIT_SEQUENCE_EDITOR=self.stopping_editor()),
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         self.assertTrue(
             os.path.exists(
-                os.path.join(self.clone, ".git", "rebase-merge", "head-name")
+                os.path.join(self.user, ".git", "rebase-merge", "head-name")
             )
         )
         self.send("Second.\n")
         self.assertEqual(
             self.ok("pull"),
             "Left {} for the next pull: {} is being rebased in {}.\n".format(
-                SESSION, BRANCH, self.clone
+                SESSION, BRANCH, self.user
             ),
         )
         self.assertEqual(self.user_refs(), (first, first))
@@ -270,7 +272,7 @@ class PullTest(base.SessionTest):
         first = self.send("First.\n")
         self.ok("pull")
         worktree = self.path("worktree")
-        self.git(self.clone, "worktree", "add", "-q", "--detach", worktree)
+        self.git(self.user, "worktree", "add", "-q", "--detach", worktree)
         subprocess.run(
             ["git", "-C", worktree, "rebase", "-q", "-i", "main", BRANCH],
             env=dict(os.environ, GIT_SEQUENCE_EDITOR=self.stopping_editor()),
@@ -290,17 +292,17 @@ class PullTest(base.SessionTest):
         first = self.send("First.\n")
         self.ok("pull")
         reply = self.reply("\n## User\n\nYes.\n")
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        self.git(self.clone, "bisect", "start", BRANCH, "main")
+        self.git(self.user, "checkout", "-q", BRANCH)
+        self.git(self.user, "bisect", "start", BRANCH, "main")
         self.assertEqual(
-            self.git(self.clone, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD"
+            self.git(self.user, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD"
         )
         self.read_reply()
         self.send("Second.\n")
         self.assertEqual(
             self.ok("pull"),
             "Left {} for the next pull: {} is being bisected in {}.\n".format(
-                SESSION, BRANCH, self.clone
+                SESSION, BRANCH, self.user
             ),
         )
         self.assertEqual(self.user_refs(), (reply, first))
@@ -328,10 +330,10 @@ class PullTest(base.SessionTest):
         first = self.send("First.\n")
         self.ok("pull")
         # Moved by hand to a commit the agent's message does not build on.
-        self.git(self.clone, "update-ref", AGENT_REF, self.start)
-        self.git(self.clone, "commit", "-q", "--allow-empty", "-m", "Other")
-        other = self.git(self.clone, "rev-parse", "main")
-        self.git(self.clone, "update-ref", AGENT_REF, other)
+        self.git(self.user, "update-ref", AGENT_REF, self.start)
+        self.git(self.user, "commit", "-q", "--allow-empty", "-m", "Other")
+        other = self.git(self.user, "rev-parse", "main")
+        self.git(self.user, "update-ref", AGENT_REF, other)
         self.send("Second.\n")
         self.assertIn(
             "it does not build on agent/{}".format(BRANCH), self.ok("pull")
@@ -356,7 +358,7 @@ class PullTest(base.SessionTest):
         data = self.read_bytes(self.bundle())
         self.ok("pull")
         # As if a pull had stopped between moving the branch and the ref.
-        self.git(self.clone, "update-ref", "-d", AGENT_REF)
+        self.git(self.user, "update-ref", "-d", AGENT_REF)
         self.write_bundle(data)
         self.assertEqual(
             self.ok("pull"),
@@ -417,7 +419,7 @@ class PullTest(base.SessionTest):
         self.assertIn("missingAuthor", out)
         self.assertEqual(
             subprocess.run(
-                ["git", "-C", self.clone, "cat-file", "-e", broken],
+                ["git", "-C", self.user, "cat-file", "-e", broken],
                 stderr=subprocess.DEVNULL,
             ).returncode,
             1,
@@ -607,8 +609,8 @@ class PullTest(base.SessionTest):
     def test_leaves_a_bundle_an_interrupted_pull_took_once(self) -> None:
         first = self.send("First.\n")
         self.ok("pull")
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        with open(os.path.join(self.clone, "chat.md"), "a") as file:
+        self.git(self.user, "checkout", "-q", BRANCH)
+        with open(os.path.join(self.user, "chat.md"), "a") as file:
             file.write("\n## User\n\nA draft.\n")
         self.send("Second.\n")
         data = self.read_bytes(self.bundle())
@@ -637,8 +639,8 @@ class PullTest(base.SessionTest):
     def test_leaves_the_newer_of_two_bundles_for_the_next_pull(self) -> None:
         first = self.send("First.\n")
         self.ok("pull")
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        with open(os.path.join(self.clone, "chat.md"), "a") as file:
+        self.git(self.user, "checkout", "-q", BRANCH)
+        with open(os.path.join(self.user, "chat.md"), "a") as file:
             file.write("\n## User\n\nA draft.\n")
         self.send("Second.\n")
         self.interrupt(".bundle")
@@ -661,7 +663,7 @@ class PullTest(base.SessionTest):
     def test_refuses_while_another_is_at_work(self) -> None:
         self.send("First.\n")
         descriptor = os.open(
-            os.path.join(self.clones, ".lock"), os.O_RDWR | os.O_CREAT
+            os.path.join(self.repositories, ".lock"), os.O_RDWR | os.O_CREAT
         )
         self.addCleanup(os.close, descriptor)
         fcntl.flock(descriptor, fcntl.LOCK_EX)

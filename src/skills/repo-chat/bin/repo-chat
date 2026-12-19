@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # responsibility: Run the repo-chat version that the project's chat uses.
-# |- The version is the user's clone's, which agents cannot write;
+# |- The version is the user's repository's, which agents cannot write;
 #    `init` runs the latest installed, as it sets up or repairs.
 
 __help() {
@@ -14,7 +14,7 @@ that the chat of the project in the current directory uses.
 \`${script_name} COMMAND --help\` describes a command.
 
 The version is \`ai-agents.repo-chat.version\` in the Git config
-of the user's clone, ${clones_dir}/NAME,
+of the user's clone, ${repositories_dir}/NAME,
 found through the link .meta/repo-chat/user,
 which must name it in exactly that form.
 The clone's \`ai-agents.repo-chat.project\` must be the current directory.
@@ -42,7 +42,8 @@ parse_arguments() {
   esac
 }
 
-# The forms of a clone's name, as mailroom's mailbox names, and a version.
+# The forms of a user's repository's name, as mailroom's mailbox names,
+# and of a version.
 name_pattern='^[a-z0-9][a-z0-9-]{0,62}$'
 version_pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
 
@@ -65,10 +66,11 @@ latest_version() {
 
 # Print the version of the current directory's chat.
 # The link is read, never followed: agents can write it.
-# Its target is used only in the one form that names a clone of the user's,
+# Its target is used only in the one form
+# that names a repository of the user's,
 # whose config agents cannot write, and that config names the project.
 project_version() {
-  declare project link target config clone_project version
+  declare project link target config repository_project version
   project="$(pwd -P)" || return
   link="${project}/.meta/repo-chat/user"
   if [[ ! -L "${link}" ]]; then
@@ -76,18 +78,19 @@ project_version() {
     return 1
   fi
   target="$(readlink -- "${link}")" || return
-  if [[ "${target%/*}" != "${clones_dir}" ]] ||
+  if [[ "${target%/*}" != "${repositories_dir}" ]] ||
     [[ ! "${target##*/}" =~ ${name_pattern} ]]; then
-    warn "${link} is not of the form ${clones_dir}/NAME: it is '${target}';" \
+    warn "${link} is not of the form ${repositories_dir}/NAME:" \
+      "it is '${target}';" \
       "run \`${script_name} init\` on the host"
     return 1
   fi
   config="${target}/.git/config"
-  # --file reads that file alone, without includes or the clone's hooks.
-  clone_project="$(
+  # --file reads that file alone, without includes or the repository's hooks.
+  repository_project="$(
     git config --file "${config}" --get ai-agents.repo-chat.project
-  )" || clone_project=""
-  if [[ "${clone_project}" != "${project}" ]]; then
+  )" || repository_project=""
+  if [[ "${repository_project}" != "${project}" ]]; then
     warn "${target} is not the clone of ${project}:" \
       "run \`${script_name} init\` on the host"
     return 1
@@ -103,7 +106,7 @@ project_version() {
 }
 
 # Run the version's tool with args: the latest for init, else the project's.
-# Reads skill_dir and clones_dir.
+# Reads skill_dir and repositories_dir.
 run() {
   declare version tool
   if [[ "${args[0]}" == init ]]; then
@@ -120,11 +123,11 @@ run() {
 }
 
 main() {
-  declare script_name skill_dir clones_dir
+  declare script_name skill_dir repositories_dir
   script_name="$(basename -- "${BASH_SOURCE[0]}")" || return
   skill_dir="$(realpath -- "${BASH_SOURCE[0]}")" || return
   skill_dir="${skill_dir%/*/*}"
-  clones_dir="${HOME}/.local/share/ai-agents/repo-chat"
+  repositories_dir="${HOME}/.local/share/ai-agents/repo-chat"
 
   declare -A kwargs=()
   declare -a args=()

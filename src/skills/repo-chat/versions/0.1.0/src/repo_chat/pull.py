@@ -1,5 +1,5 @@
 # responsibility: The host's `pull`: the agent's bundles taken into the user's
-# clone, checked, and fast-forwarded onto the sessions' branches.
+# repository, checked, and fast-forwarded onto the sessions' branches.
 # |- A bundle is moved out of the agent's reach, then copied:
 #    git reads only the copy, which an agent holding the bundle open
 #    cannot change.
@@ -18,9 +18,9 @@ import time
 from typing import Dict, Iterator, List, Tuple, Union
 
 # Internal modules.
-from . import clone, common, files, git
+from . import common, files, git, user_repository
 
-# Below the user's clone: where pull takes bundles,
+# Below the user's repository: where pull takes bundles,
 # and where it keeps those it refuses.
 INCOMING = (".git", "repo-chat", "incoming")
 REFUSED = (".git", "repo-chat", "refused")
@@ -36,7 +36,7 @@ _REMOTES = "refs/remotes/"
 
 
 def pull_bundles(project: str) -> Iterator[str]:
-    """Take the agent's bundles into the user's clone,
+    """Take the agent's bundles into the user's repository,
     yielding a line for each bundle and each thing left to the user."""
     if common.in_container():
         raise common.ChatError(
@@ -44,8 +44,10 @@ def pull_bundles(project: str) -> Iterator[str]:
             " run it there"
         )
     project = os.path.realpath(project)
-    with clone.lock(clone.clones_directory()):
-        user = clone.linked(project, fix="run `repo-chat init` in the project")
+    with user_repository.lock(user_repository.repositories_directory()):
+        user = user_repository.linked(
+            project, fix="run `repo-chat init` in the project"
+        )
         with files.directory(
             project, _BUNDLES, create=True
         ) as bundles, files.directory(user, INCOMING, create=True) as incoming:
@@ -93,7 +95,8 @@ def _read_line(path: str) -> Union[None, str]:
 
 
 class _Pull:
-    """One run of pull, between the agent's bundles and the user's clone."""
+    """One run of pull,
+    between the agent's bundles and the user's repository."""
 
     def __init__(self, user: str, bundles: int, incoming: int) -> None:
         self.user = user
@@ -267,7 +270,7 @@ class _Pull:
 
     def _check(self, path: str, data: bytes, branch: str) -> str:
         """Return the commit that the bundle at path, holding data,
-        has for branch, adding its objects to the clone;
+        has for branch, adding its objects to the user's repository;
         raising _Refusal unless it is a bundle of that branch alone
         whose objects pass git's checks."""
         # Whatever git's version, as git fetch checks a bundle's objects
@@ -358,7 +361,7 @@ class _Pull:
         return None
 
     def _in_use(self, branch: str) -> Union[None, Tuple[str, str]]:
-        """Return how a worktree of the clone uses the branch,
+        """Return how a worktree of the user's repository uses the branch,
         "checked out", "rebased" or "bisected", and its path;
         None if none does.
         A rebase or a bisect detaches HEAD, so that git worktree list
@@ -414,7 +417,8 @@ class _Pull:
         )
 
     def _commit(self, ref: str) -> Union[None, str]:
-        """Return the commit that ref names in the clone, or None."""
+        """Return the commit that ref names in the user's repository,
+        or None."""
         found = git.run_or_none(
             ["-C", self.user, "rev-parse", "--verify", "-q", ref + "^{commit}"]
         )

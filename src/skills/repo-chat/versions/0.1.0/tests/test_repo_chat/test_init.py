@@ -14,7 +14,7 @@ from typing import Tuple
 
 # Internal modules.
 import repo_chat
-import repo_chat.clone
+import repo_chat.user_repository
 
 from . import base
 
@@ -37,33 +37,35 @@ class InitTest(base.ChatTest):
             self.read_config(),
             os.lstat(self.chat("user")).st_ino,
             sorted(os.listdir(self.chat())),
-            sorted(os.listdir(self.clones)),
-            self.git(self.clone_path(), "rev-parse", "HEAD"),
-            self.git(self.clone_path(), "status", "--porcelain"),
+            sorted(os.listdir(self.repositories)),
+            self.git(self.repository_path(), "rev-parse", "HEAD"),
+            self.git(self.repository_path(), "status", "--porcelain"),
         )
 
     def test_sets_up_the_chat(self) -> None:
         self.write_config(base.CONFIG)
         out = self.ok("init")
-        clone = self.clone_path()
+        repository = self.repository_path()
         self.assertEqual(
-            self.keys(clone),
+            self.keys(repository),
             {"version": repo_chat.VERSION, "project": self.project},
         )
         self.assertEqual(
-            self.git(clone, "symbolic-ref", "HEAD"), "refs/heads/main"
+            self.git(repository, "symbolic-ref", "HEAD"), "refs/heads/main"
         )
-        self.assertEqual(self.git(clone, "rev-list", "--count", "HEAD"), "1")
-        self.assertEqual(self.git(clone, "status", "--porcelain"), "")
+        self.assertEqual(
+            self.git(repository, "rev-list", "--count", "HEAD"), "1"
+        )
+        self.assertEqual(self.git(repository, "status", "--porcelain"), "")
         # The one form of target that bin/repo-chat accepts.
         self.assertEqual(
             os.readlink(self.chat("user")),
             os.environ["HOME"] + "/.local/share/ai-agents/repo-chat/flipbot",
         )
-        for path in (clone, self.chat("agent"), self.chat("bundles")):
+        for path in (repository, self.chat("agent"), self.chat("bundles")):
             self.assert_private_directory(path)
         self.assertEqual(self.read_config(), base.CONFIG + self.mount_line())
-        self.assertIn(clone, out)
+        self.assertIn(repository, out)
         self.assertIn(".git/info/exclude", out)
 
     def test_makes_a_missing_config(self) -> None:
@@ -97,9 +99,11 @@ class InitTest(base.ChatTest):
         self.ok("init", "big", project=project)
         self.assertEqual(
             os.readlink(self.chat("user", project=project)),
-            self.clone_path("big"),
+            self.repository_path("big"),
         )
-        self.assertEqual(self.keys(self.clone_path("big"))["project"], project)
+        self.assertEqual(
+            self.keys(self.repository_path("big"))["project"], project
+        )
 
     def test_refuses_a_home_of_another_form(self) -> None:
         home = os.environ["HOME"]
@@ -112,10 +116,10 @@ class InitTest(base.ChatTest):
     def test_running_again_changes_nothing(self) -> None:
         self.write_config(base.CONFIG)
         self.ok("init")
-        clone = self.clone_path()
-        # The user's work in their clone.
-        self.git(clone, "commit", "-q", "--allow-empty", "-m", "Hello")
-        with open(os.path.join(clone, "draft.md"), "w") as file:
+        repository = self.repository_path()
+        # The user's work in their repository.
+        self.git(repository, "commit", "-q", "--allow-empty", "-m", "Hello")
+        with open(os.path.join(repository, "draft.md"), "w") as file:
             file.write("Draft.\n")
         before = self.state()
         out = self.ok("init")
@@ -126,22 +130,22 @@ class InitTest(base.ChatTest):
     def test_keeps_the_name_in_use(self) -> None:
         self.ok("init", "chat-x")
         self.assertIn("Nothing to repair", self.ok("init"))
-        self.assertFalse(os.path.lexists(self.clone_path()))
+        self.assertFalse(os.path.lexists(self.repository_path()))
 
-    def test_a_new_name_leaves_the_old_clone(self) -> None:
+    def test_a_new_name_leaves_the_old_repository(self) -> None:
         self.ok("init")
         out = self.ok("init", "chat-y")
         self.assertEqual(
-            os.readlink(self.chat("user")), self.clone_path("chat-y")
+            os.readlink(self.chat("user")), self.repository_path("chat-y")
         )
         self.assertIn("Replaced", out)
-        # The old clone's line, reported and left.
+        # The old repository's line, reported and left.
         self.assertIn(self.mount_line().strip(), out)
         self.assertEqual(
             self.read_config(), self.mount_line() + self.mount_line("chat-y")
         )
         self.assertEqual(
-            self.keys(self.clone_path())["project"], self.project
+            self.keys(self.repository_path())["project"], self.project
         )
 
     def test_repairs_what_is_missing(self) -> None:
@@ -151,52 +155,60 @@ class InitTest(base.ChatTest):
         os.rmdir(self.chat("bundles"))
         self.write_config(base.CONFIG)
         out = self.ok("init")
-        self.assertEqual(os.readlink(self.chat("user")), self.clone_path())
+        self.assertEqual(
+            os.readlink(self.chat("user")), self.repository_path()
+        )
         self.assert_private_directory(self.chat("bundles"))
         self.assertEqual(self.read_config(), base.CONFIG + self.mount_line())
         for made in ("user", "bundles", "mount"):
             self.assertIn(made, out)
 
-    def test_makes_a_missing_clone_again(self) -> None:
+    def test_makes_a_missing_repository_again(self) -> None:
         self.ok("init")
-        shutil.rmtree(self.clone_path())
+        shutil.rmtree(self.repository_path())
         self.assertIn("Made the user's clone", self.ok("init"))
         self.assertEqual(
-            self.keys(self.clone_path())["project"], self.project
+            self.keys(self.repository_path())["project"], self.project
         )
         self.assertEqual(self.read_config(), self.mount_line())
 
     def test_replaces_a_link_of_another_form_or_target(self) -> None:
         self.ok("init")
-        clone = self.clone_path()
+        repository = self.repository_path()
         victim = self.path("victim")
         os.mkdir(victim)
         for target in (
-            os.path.relpath(clone, self.chat()),
-            clone + "/",
-            os.path.join(self.clones, ".", "flipbot"),
+            os.path.relpath(repository, self.chat()),
+            repository + "/",
+            os.path.join(self.repositories, ".", "flipbot"),
             victim,
-            self.clone_path("other"),
+            self.repository_path("other"),
             "\x1b[31m",
         ):
             with self.subTest(target=target):
                 os.unlink(self.chat("user"))
                 os.symlink(target, self.chat("user"))
                 out = self.ok("init")
-                self.assertEqual(os.readlink(self.chat("user")), clone)
+                self.assertEqual(os.readlink(self.chat("user")), repository)
                 self.assertIn("Replaced", out)
                 self.assertNotIn("\x1b", out)
         self.assertEqual(os.listdir(victim), [])
 
-    def test_replaces_a_link_to_the_clone_of_another_project(self) -> None:
+    def test_replaces_a_link_to_the_repository_of_another_project(
+        self,
+    ) -> None:
         other = self.make_project("other")
         self.ok("init", project=other)
         self.ok("init")
         os.unlink(self.chat("user"))
-        os.symlink(self.clone_path("other"), self.chat("user"))
+        os.symlink(self.repository_path("other"), self.chat("user"))
         self.assertIn("Replaced", self.ok("init"))
-        self.assertEqual(os.readlink(self.chat("user")), self.clone_path())
-        self.assertEqual(self.keys(self.clone_path("other"))["project"], other)
+        self.assertEqual(
+            os.readlink(self.chat("user")), self.repository_path()
+        )
+        self.assertEqual(
+            self.keys(self.repository_path("other"))["project"], other
+        )
 
     def test_leaves_what_is_not_a_link_at_user(self) -> None:
         os.makedirs(self.chat("user"))
@@ -211,7 +223,7 @@ class InitTest(base.ChatTest):
         self.bad("init")
         with open(self.chat("user")) as file:
             self.assertEqual(file.read(), "Kept.\n")
-        self.assertFalse(os.path.lexists(self.clone_path()))
+        self.assertFalse(os.path.lexists(self.repository_path()))
 
     def test_leaves_what_is_not_a_directory_at_agent_or_bundles(self) -> None:
         victim = self.path("victim")
@@ -223,7 +235,7 @@ class InitTest(base.ChatTest):
                 self.assertIn(name, self.bad("init"))
                 os.unlink(self.chat(name))
         self.assertEqual(os.listdir(victim), [])
-        self.assertFalse(os.path.lexists(self.clone_path()))
+        self.assertFalse(os.path.lexists(self.repository_path()))
 
     def test_follows_no_symlink_below_the_project(self) -> None:
         victim = self.path("victim")
@@ -247,53 +259,55 @@ class InitTest(base.ChatTest):
                 os.symlink(target, path)
                 err = self.bad("init", project=project)
                 self.assertIn("symlinks are not followed", err)
-                self.assertFalse(os.path.lexists(self.clone_path(name)))
+                self.assertFalse(os.path.lexists(self.repository_path(name)))
         self.assertEqual(os.listdir(victim), [])
         with open(victim_file) as file:
             self.assertEqual(file.read(), "Kept.\n")
 
-    def test_reports_lines_mounting_other_clones(self) -> None:
+    def test_reports_lines_mounting_other_repositories(self) -> None:
         self.write_config(base.CONFIG + self.mount_line("old"))
         out = self.ok("init")
-        self.assertIn(self.clone_path("old"), out)
+        self.assertIn(self.repository_path("old"), out)
         self.assertEqual(
             self.read_config(),
             base.CONFIG + self.mount_line("old") + self.mount_line(),
         )
 
-    def test_refuses_a_clone_not_its_own(self) -> None:
-        clone = self.clone_path()
+    def test_refuses_a_repository_not_its_own(self) -> None:
+        repository = self.repository_path()
         other = self.path("other")
         for make, reason in (
-            (lambda: os.makedirs(clone), "NAME"),
-            (lambda: self.make_clone(), "NAME"),
-            (lambda: self.make_clone(version=repo_chat.VERSION), "NAME"),
+            (lambda: os.makedirs(repository), "NAME"),
+            (lambda: self.make_repository(), "NAME"),
+            (lambda: self.make_repository(version=repo_chat.VERSION), "NAME"),
             (
-                lambda: self.make_clone(
+                lambda: self.make_repository(
                     version=repo_chat.VERSION, project=other
                 ),
                 other,
             ),
             (
-                lambda: self.make_clone(version="0.0.1", project=self.project),
+                lambda: self.make_repository(
+                    version="0.0.1", project=self.project
+                ),
                 "0.0.1",
             ),
         ):
             make()
-            before = sorted(os.listdir(clone))
+            before = sorted(os.listdir(repository))
             self.assertIn(reason, self.bad("init"))
-            self.assertEqual(sorted(os.listdir(clone)), before)
+            self.assertEqual(sorted(os.listdir(repository)), before)
             self.assertFalse(os.path.lexists(self.meta()))
-            shutil.rmtree(clone)
-        with open(clone, "w") as file:
+            shutil.rmtree(repository)
+        with open(repository, "w") as file:
             file.write("Kept.\n")
         self.assertIn("NAME", self.bad("init"))
         self.assertFalse(os.path.lexists(self.meta()))
 
     def test_refuses_while_another_is_at_work(self) -> None:
-        os.makedirs(self.clones)
+        os.makedirs(self.repositories)
         descriptor = os.open(
-            os.path.join(self.clones, repo_chat.clone.LOCK),
+            os.path.join(self.repositories, repo_chat.user_repository.LOCK),
             os.O_RDWR | os.O_CREAT,
             0o600,
         )
@@ -302,7 +316,7 @@ class InitTest(base.ChatTest):
         self.assertIn("try again", self.bad("init"))
         self.assertFalse(os.path.lexists(self.meta()))
 
-    def test_a_failure_leaves_no_clone(self) -> None:
+    def test_a_failure_leaves_no_repository(self) -> None:
         directory = self.path("bin")
         os.mkdir(directory)
         git = os.path.join(directory, "git")
@@ -311,7 +325,9 @@ class InitTest(base.ChatTest):
         os.chmod(git, 0o755)
         os.environ["PATH"] = directory + os.pathsep + os.environ["PATH"]
         self.assertIn("planned failure", self.bad("init"))
-        self.assertEqual(os.listdir(self.clones), [repo_chat.clone.LOCK])
+        self.assertEqual(
+            os.listdir(self.repositories), [repo_chat.user_repository.LOCK]
+        )
         self.assertFalse(os.path.lexists(self.meta()))
 
     def test_ignores_variables_naming_another_repository(self) -> None:
@@ -327,7 +343,7 @@ class InitTest(base.ChatTest):
         for name in variables:
             del os.environ[name]
         self.assertEqual(
-            self.keys(self.clone_path())["project"], self.project
+            self.keys(self.repository_path())["project"], self.project
         )
         self.assertEqual(self.keys(decoy), {})
         self.assertEqual(self.git(decoy, "rev-list", "--all"), "")

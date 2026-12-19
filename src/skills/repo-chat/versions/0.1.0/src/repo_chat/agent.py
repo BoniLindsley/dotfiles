@@ -2,7 +2,7 @@
 # sessions on branches of a repository of its own, sent by bundle.
 # |- The repository, .meta/repo-chat/agent, is bare:
 #    sessions share no working tree or index, and contend for nothing.
-# |- It keeps the user's branches, as last fetched from the user's clone,
+# |- It keeps the user's branches, as last fetched from the user's repository,
 #    under refs/remotes/user/: what bundles leave out.
 # |- A session holds chat.md and documents beside it, a question each:
 #    the agent appends to them, never changing the user's text,
@@ -23,7 +23,7 @@ import uuid
 from typing import Callable, Dict, Iterator, List, Sequence, Tuple, Union
 
 # Internal modules.
-from . import clone, common, files, git
+from . import common, files, git, user_repository
 
 USER_REMOTE = "user"
 USER_REFS = "refs/remotes/{}/".format(USER_REMOTE)
@@ -88,7 +88,8 @@ class _Repository:
         return found is not None
 
     def fetch(self, user: str) -> None:
-        """Bring the user's branches up to date from the user's clone."""
+        """Bring the user's branches up to date
+        from the user's repository."""
         self.git(
             [
                 "fetch",
@@ -234,7 +235,7 @@ def new(project: str, slug: str) -> str:
             " starting with a letter or digit".format(common.clean(slug))
         )
     project = os.path.realpath(project)
-    user = clone.linked(project)
+    user = user_repository.linked(project)
     branch = common.BRANCH_PREFIX + session
     with _repository(project, create=True) as repository:
         repository.fetch(user)
@@ -247,12 +248,12 @@ def new(project: str, slug: str) -> str:
                 "the session {} is in use:"
                 " start one with another SLUG".format(session)
             )
-        start = repository.commit(USER_REFS + clone.BRANCH)
+        start = repository.commit(USER_REFS + user_repository.BRANCH)
         if start is None:
             raise common.ChatError(
                 "the user's clone {} has no branch {} to start sessions from:"
                 " ask the user to make one".format(
-                    common.clean(user), clone.BRANCH
+                    common.clean(user), user_repository.BRANCH
                 )
             )
         # An empty old value: only if the branch is not there.
@@ -451,7 +452,7 @@ def send(
     for name in removed:
         changes[name] = _removal(name)
     project = os.path.realpath(project)
-    user = clone.linked(project)
+    user = user_repository.linked(project)
     branch = "refs/heads/" + common.BRANCH_PREFIX + session
     with _repository(project, create=False) as repository:
         tip = repository.commit(branch)

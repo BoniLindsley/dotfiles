@@ -64,7 +64,7 @@ class ChatTest(unittest.TestCase):
         )
         patch.start()
         self.addCleanup(patch.stop)
-        self.clones = self.path(
+        self.repositories = self.path(
             "home", ".local", "share", "ai-agents", "repo-chat"
         )
         self.project = self.make_project("flipbot")
@@ -83,8 +83,8 @@ class ChatTest(unittest.TestCase):
     def chat(self, *parts: str, project: str = "") -> str:
         return self.meta("repo-chat", *parts, project=project)
 
-    def clone_path(self, name: str = "flipbot") -> str:
-        return os.path.join(self.clones, name)
+    def repository_path(self, name: str = "flipbot") -> str:
+        return os.path.join(self.repositories, name)
 
     def config_path(self) -> str:
         return self.meta("dockered-claude", "config")
@@ -100,7 +100,7 @@ class ChatTest(unittest.TestCase):
             return file.read()
 
     def mount_line(self, name: str = "flipbot") -> str:
-        return "mount = {}\n".format(self.clone_path(name))
+        return "mount = {}\n".format(self.repository_path(name))
 
     def git(self, directory: str, *arguments: str) -> str:
         return subprocess.check_output(
@@ -115,13 +115,13 @@ class ChatTest(unittest.TestCase):
             universal_newlines=True,
         ).strip()
 
-    def set_key(self, clone: str, key: str, value: str) -> None:
+    def set_key(self, repository: str, key: str, value: str) -> None:
         subprocess.check_call(
             [
                 "git",
                 "config",
                 "--file",
-                os.path.join(clone, ".git", "config"),
+                os.path.join(repository, ".git", "config"),
                 KEY_PREFIX + key,
                 value,
             ]
@@ -133,7 +133,7 @@ class ChatTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def keys(self, clone: str) -> Dict[str, str]:
+    def keys(self, repository: str) -> Dict[str, str]:
         found = {}
         for key in ("version", "project"):
             result = subprocess.run(
@@ -141,7 +141,7 @@ class ChatTest(unittest.TestCase):
                     "git",
                     "config",
                     "--file",
-                    os.path.join(clone, ".git", "config"),
+                    os.path.join(repository, ".git", "config"),
                     "--get",
                     KEY_PREFIX + key,
                 ],
@@ -152,12 +152,12 @@ class ChatTest(unittest.TestCase):
                 found[key] = result.stdout.rstrip("\n")
         return found
 
-    def make_clone(
+    def make_repository(
         self, name: str = "flipbot", version: str = "", project: str = ""
     ) -> str:
-        """Make a clone as by hand, with keys given."""
-        clone = self.clone_path(name)
-        subprocess.check_call(["git", "init", "-q", clone])
+        """Make a repository as by hand, with keys given."""
+        repository = self.repository_path(name)
+        subprocess.check_call(["git", "init", "-q", repository])
         for key, value in (("version", version), ("project", project)):
             if value:
                 subprocess.check_call(
@@ -165,12 +165,12 @@ class ChatTest(unittest.TestCase):
                         "git",
                         "config",
                         "--file",
-                        os.path.join(clone, ".git", "config"),
+                        os.path.join(repository, ".git", "config"),
                         KEY_PREFIX + key,
                         value,
                     ]
                 )
-        return clone
+        return repository
 
     def assert_private_directory(self, path: str) -> None:
         status = os.lstat(path)
@@ -208,8 +208,8 @@ class SessionTest(ChatTest):
         self.ok("init")
         self.fix_clock()
         self.ok("new", "first-question")
-        self.clone = self.clone_path()
-        self.start = self.git(self.clone, "rev-parse", "main")
+        self.user = self.repository_path()
+        self.start = self.git(self.user, "rev-parse", "main")
 
     def message(self, text: str) -> str:
         return self.message_data(text.encode("utf-8"))
@@ -246,16 +246,16 @@ class SessionTest(ChatTest):
     def reply(self, text: str, extra: str = "") -> str:
         """Commit the user's reply, and a file named extra if given,
         returning the reply's commit."""
-        self.git(self.clone, "checkout", "-q", BRANCH)
-        with open(os.path.join(self.clone, "chat.md"), "a") as file:
+        self.git(self.user, "checkout", "-q", BRANCH)
+        with open(os.path.join(self.user, "chat.md"), "a") as file:
             file.write(text)
         if extra:
-            with open(os.path.join(self.clone, extra), "w") as file:
+            with open(os.path.join(self.user, extra), "w") as file:
                 file.write("Drawn by the user.\n")
-        self.git(self.clone, "add", "-A")
-        self.git(self.clone, "commit", "-q", "-m", "Reply")
-        reply = self.git(self.clone, "rev-parse", "HEAD")
-        self.git(self.clone, "checkout", "-q", "main")
+        self.git(self.user, "add", "-A")
+        self.git(self.user, "commit", "-q", "-m", "Reply")
+        reply = self.git(self.user, "rev-parse", "HEAD")
+        self.git(self.user, "checkout", "-q", "main")
         return reply
 
     def read_reply(self) -> None:
@@ -264,7 +264,7 @@ class SessionTest(ChatTest):
         self.agent_git(
             "fetch",
             "-q",
-            self.clone,
+            self.user,
             "+refs/heads/{}:{}".format(BRANCH, user),
         )
         self.agent_git("update-ref", "refs/heads/" + BRANCH, user)

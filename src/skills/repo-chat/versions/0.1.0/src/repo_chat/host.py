@@ -11,7 +11,7 @@ import stat
 from typing import Iterator, List, Tuple, Union
 
 # Internal modules.
-from . import VERSION, clone, common, files
+from . import VERSION, common, files, user_repository
 
 # For the agent's repository and its bundles for the user.
 # Only the directories are made on the host:
@@ -32,18 +32,18 @@ def initialise(project: str, name: str) -> Iterator[str]:
         )
     if name:
         _check_name(name)
-    clones = clone.clones_directory()
+    repositories = user_repository.repositories_directory()
     project = os.path.realpath(project)
-    os.makedirs(clones, 0o700, exist_ok=True)
-    with clone.lock(clones):
-        chat = _Chat(project, clones, name)
+    os.makedirs(repositories, 0o700, exist_ok=True)
+    with user_repository.lock(repositories):
+        chat = _Chat(project, repositories, name)
         changed = False
         for line in chat.repair():
             changed = True
             yield line
         if not changed:
             yield "Nothing to repair: the chat's clone is {}.".format(
-                common.clean(chat.clone)
+                common.clean(chat.repository)
             )
         yield from chat.notes()
 
@@ -71,15 +71,15 @@ class _Chat:
     All is checked before anything changes,
     so that a refusal changes nothing."""
 
-    def __init__(self, project: str, clones: str, name: str) -> None:
+    def __init__(self, project: str, repositories: str, name: str) -> None:
         self.project = project
-        self.clones = clones
+        self.repositories = repositories
         self.chat_found, self.link = self._inspect_chat()
         if not name:
             name = self._name_in_use() or os.path.basename(project)
             _check_name(name)
-        self.clone = os.path.join(clones, name)
-        self.clone_found = self._check_clone()
+        self.repository = os.path.join(repositories, name)
+        self.repository_found = self._check_repository()
         self.config = self._read_config()
 
     def _inspect_chat(self) -> Tuple[bool, Union[None, str]]:
@@ -101,26 +101,28 @@ class _Chat:
 
     def _name_in_use(self) -> str:
         """Return the name in the user link, in the one form,
-        where that clone's keys confirm it is the project's."""
-        name = clone.name_in(self.link or "", self.clones)
+        where that repository's keys confirm it is the project's."""
+        name = user_repository.name_in(self.link or "", self.repositories)
         if name:
-            keys = clone.read_keys(os.path.join(self.clones, name))
+            keys = user_repository.read_keys(
+                os.path.join(self.repositories, name)
+            )
             if keys.get("project") == self.project:
                 return name
         return ""
 
-    def _check_clone(self) -> bool:
-        """Return whether the clone is there,
+    def _check_repository(self) -> bool:
+        """Return whether the repository is there,
         refusing one other than the project's at this version."""
-        if not os.path.lexists(self.clone):
+        if not os.path.lexists(self.repository):
             return False
-        keys = clone.read_keys(self.clone)
-        shown = common.clean(self.clone)
+        keys = user_repository.read_keys(self.repository)
+        shown = common.clean(self.repository)
         if "project" not in keys or "version" not in keys:
             raise common.ChatError(
                 "{} is not a clone made by init: it lacks the keys"
                 " {}project and .version; give init another NAME".format(
-                    shown, clone.KEY_PREFIX
+                    shown, user_repository.KEY_PREFIX
                 )
             )
         if keys["project"] != self.project:
@@ -145,8 +147,8 @@ class _Chat:
             return files.read_file(directory, _CONFIG, _CONFIG_LIMIT)
 
     def _mounts(self) -> Tuple[bool, List[Tuple[int, str]]]:
-        """Return whether the config mounts the clone,
-        and the lines mounting other clones, with their numbers."""
+        """Return whether the config mounts the repository,
+        and the lines mounting other repositories, with their numbers."""
         mounted = False
         others = []  # type: List[Tuple[int, str]]
         text = os.fsdecode(self.config or b"")
@@ -155,17 +157,17 @@ class _Chat:
             if not equals or key.strip() != "mount":
                 continue
             value = value.strip()
-            if value == self.clone:
+            if value == self.repository:
                 mounted = True
-            elif value.startswith(self.clones + "/"):
+            elif value.startswith(self.repositories + "/"):
                 others.append((number, line.strip()))
         return mounted, others
 
     def repair(self) -> Iterator[str]:
-        if not self.clone_found:
-            clone.make(self.clone, self.project)
+        if not self.repository_found:
+            user_repository.make(self.repository, self.project)
             yield "Made the user's clone {}, on branch {}.".format(
-                common.clean(self.clone), clone.BRANCH
+                common.clean(self.repository), user_repository.BRANCH
             )
         with files.directory(self.project, common.CHAT, create=True) as chat:
             for name in _AGENT_DIRECTORIES:
@@ -178,16 +180,18 @@ class _Chat:
     def _link(self, chat: int) -> Iterator[str]:
         shown = files.shown(common.CHAT + (common.USER,))
         if self.link is None:
-            os.symlink(self.clone, common.USER, dir_fd=chat)
-            yield "Linked {} to {}.".format(shown, common.clean(self.clone))
-        elif self.link != self.clone:
-            files.replace_link(chat, common.USER, self.clone)
+            os.symlink(self.repository, common.USER, dir_fd=chat)
+            yield "Linked {} to {}.".format(
+                shown, common.clean(self.repository)
+            )
+        elif self.link != self.repository:
+            files.replace_link(chat, common.USER, self.repository)
             yield "Replaced {}, a link to {!r}, with a link to {}.".format(
-                shown, common.clean(self.link), common.clean(self.clone)
+                shown, common.clean(self.link), common.clean(self.repository)
             )
 
     def _mount(self) -> str:
-        line = "mount = {}".format(self.clone)
+        line = "mount = {}".format(self.repository)
         data = os.fsencode(line) + b"\n"
         if self.config and not self.config.endswith(b"\n"):
             data = b"\n" + data
