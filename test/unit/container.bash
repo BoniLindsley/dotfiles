@@ -180,7 +180,9 @@ reset_managed_settings() {
   agents_dir="${HOME}/.agents"
   ai_agents_dir="${HOME}/.config/ai-agents"
   agents_linked=''
-  config_dir="${HOME}/.config/claude"
+  harness=claude-code
+  harness_command=/opt/tools/claude-code/bin/claude
+  declare -ga harness_variables=() harness_config_sources=(.config/claude)
   git_config_dir="${HOME}/.config/git"
   declare -ga run_links=() persisted_paths=()
   declare -gA link_targets=() persisted_bases=()
@@ -489,4 +491,23 @@ test_agents_is_mounted_without_ai_agents() {
     fail "expected no mount of ~/.config/ai-agents: ${output}"
   assert_contains "${output}" "--mount
 type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
+}
+
+test_the_harness_gives_the_entry_point_variables_and_config_mounts() {
+  reset_managed_settings
+  harness_command=/opt/tools/other/bin/other
+  harness_variables=(OTHER_KEY)
+  harness_config_sources=(.config/other .config/other .config/missing)
+  mkdir -p -- "${HOME}/.config/other"
+  capture_run_container
+  assert_status 0
+  assert_contains "${output}" "--entrypoint
+/opt/tools/other/bin/other"
+  assert_contains "${output}" "--env
+OTHER_KEY"
+  assert_contains "${output}" "--mount
+type=bind,src=${HOME}/.config/other,dst=${home}/.config/other,readonly"
+  [[ "${output}" != *.config/other,readonly*.config/other,readonly* &&
+    "${output}" != *.config/missing* ]] ||
+    fail "expected one mount, of the existing source: ${output}"
 }

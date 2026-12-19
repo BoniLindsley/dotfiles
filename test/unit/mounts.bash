@@ -17,6 +17,7 @@ reset_mounts() {
   declare -gA mount_given_paths=() link_targets=() link_climbs=()
   declare -ga mounts=() project_mounts=() mount_paths=() link_paths=()
   declare -ga persisted_paths=(.claude .cache/uv)
+  declare -ga harness_config_sources=(.config/claude)
   home=/home/someone
   workdir=/home/someone/project
   project_root="${workdir}"
