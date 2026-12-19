@@ -1,7 +1,8 @@
-# aider
+# AI agents.
 .aider.chat.history.md
 .aider.input.history
 .aider.tags.cache.v4/
+.claude/settings.local.json
 
 # Build and install prefix-es
 .build-*-debug/
