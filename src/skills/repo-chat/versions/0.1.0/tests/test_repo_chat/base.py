@@ -233,6 +233,15 @@ class SessionTest(ChatTest):
             file.write(data)
         return path
 
+    def document(self, name: str, text: str) -> str:
+        """Write a document's file, outside the project, as an agent may."""
+        directory = self.path("documents")
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(directory, name)
+        with open(path, "wb") as file:
+            file.write(text.encode("utf-8"))
+        return path
+
     def tip(self) -> str:
         return self.agent_git("rev-parse", BRANCH)
 
@@ -280,6 +289,19 @@ class SessionTest(ChatTest):
             if extra:
                 with open(os.path.join(clone, extra), "w") as file:
                     file.write("Drawn by the user.\n")
+
+        return self.push_reply(write)
+
+    def edit(self, name: str, change: Callable[[str], str]) -> str:
+        """Push the user's change to a file of the session,
+        returning the commit."""
+
+        def write(clone: str) -> None:
+            path = os.path.join(clone, name)
+            with open(path, encoding="utf-8") as file:
+                text = file.read()
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(change(text))
 
         return self.push_reply(write)
 

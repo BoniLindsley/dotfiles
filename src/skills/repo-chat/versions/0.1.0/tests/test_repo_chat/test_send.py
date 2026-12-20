@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import unittest.mock
 
-from typing import Callable, List, Tuple
+from typing import List, Tuple
 
 # Internal modules.
 from . import base
@@ -63,30 +63,8 @@ class SendTest(base.SessionTest):
             self.assertTrue(os.path.exists(path), path)
         self.assertEqual(os.listdir(self.chat("bundles")), [])
 
-    def document(self, name: str, text: str) -> str:
-        """Write a document's file, outside the project, as an agent may."""
-        directory = self.path("documents")
-        os.makedirs(directory, exist_ok=True)
-        path = os.path.join(directory, name)
-        with open(path, "wb") as file:
-            file.write(text.encode("utf-8"))
-        return path
-
     def session_files(self) -> List[str]:
         return self.agent_git("ls-tree", "--name-only", BRANCH).split("\n")
-
-    def edit(self, name: str, change: Callable[[str], str]) -> str:
-        """Push the user's change to a file of the session,
-        returning the commit."""
-
-        def write(clone: str) -> None:
-            path = os.path.join(clone, name)
-            with open(path, encoding="utf-8") as file:
-                text = file.read()
-            with open(path, "w", encoding="utf-8") as file:
-                file.write(change(text))
-
-        return self.push_reply(write)
 
     def link(self, name: str, target: str) -> None:
         """Push the user's change of a file of the session

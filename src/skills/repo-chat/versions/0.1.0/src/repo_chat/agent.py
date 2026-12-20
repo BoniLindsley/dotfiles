@@ -54,8 +54,33 @@ _ELLIPSIS = "..."
 _Change = Callable[[Union[None, bytes]], Union[None, bytes]]
 
 
+def _check_session(session: str) -> None:
+    """Refuse a name that cannot name a session."""
+    if not common.SESSION_PATTERN.match(session):
+        raise common.ChatError(
+            "{!r} is not a session's name,"
+            " such as `repo-chat new` prints".format(common.clean(session))
+        )
+
+
+def _branch(session: str) -> str:
+    """Return the ref of the session's branch."""
+    return "refs/heads/" + common.BRANCH_PREFIX + session
+
+
 class _Repository(git.Repository):
     """The agent's repository, held by one command at a time."""
+
+    def session_tip(self, session: str) -> str:
+        """Return the commit at the tip of the session's branch,
+        refusing a session that the agent has not started."""
+        tip = self.commit(_branch(session))
+        if tip is None:
+            raise common.ChatError(
+                "the agent has no session {}:"
+                " start one with `repo-chat new SLUG`".format(session)
+            )
+        return tip
 
     def fetch(self, user: str) -> None:
         """Bring the user's branches up to date
@@ -127,7 +152,7 @@ class _Repository(git.Repository):
                         "bundle",
                         "create",
                         os.path.join(project, *(_BUNDLES + (temporary,))),
-                        "refs/heads/" + common.BRANCH_PREFIX + session,
+                        _branch(session),
                         "--not",
                         "--remotes=" + USER_REMOTE,
                     ]
@@ -404,11 +429,7 @@ def send(
     with the documents in the files at the paths in documents,
     removing the documents named in removed;
     then remove the files, returning what to tell the agent."""
-    if not common.SESSION_PATTERN.match(session):
-        raise common.ChatError(
-            "{!r} is not a session's name,"
-            " such as `repo-chat new` prints".format(common.clean(session))
-        )
+    _check_session(session)
     names = _document_names(path, documents, removed)
     message = _read_text(path, "message")
     changes = {}  # type: Dict[str, _Change]
@@ -419,14 +440,9 @@ def send(
         changes[name] = _removal(name)
     project = os.path.realpath(project)
     user = user_repository.linked(project)
-    branch = "refs/heads/" + common.BRANCH_PREFIX + session
+    branch = _branch(session)
     with _repository(project, create=False) as repository:
-        tip = repository.commit(branch)
-        if tip is None:
-            raise common.ChatError(
-                "the agent has no session {}:"
-                " start one with `repo-chat new SLUG`".format(session)
-            )
+        tip = repository.session_tip(session)
         repository.fetch(user)
         reply = repository.commit(USER_REFS + common.BRANCH_PREFIX + session)
         if reply is not None and not repository.contains(tip, reply):
