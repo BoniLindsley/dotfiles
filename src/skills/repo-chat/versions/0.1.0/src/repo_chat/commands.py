@@ -44,6 +44,11 @@ def run_new(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def run_read(arguments: argparse.Namespace) -> int:
+    common.write_text(agent.read(os.getcwd(), arguments.session) + "\n")
+    return 0
+
+
 def run_send(arguments: argparse.Namespace) -> int:
     common.write_text(
         agent.send(

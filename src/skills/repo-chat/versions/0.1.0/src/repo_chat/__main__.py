@@ -112,6 +112,21 @@ def make_parser() -> argparse.ArgumentParser:
         " FILE saying where it went; given before SESSION"
         " or after the DOC files, as often as needed",
     )
+    read = add_command(
+        subparsers,
+        "read",
+        commands.run_read,
+        "print what the user has written in the session"
+        " since the agent last read it, else the last reply again,"
+        " and mark it read, never waiting: file by file,"
+        " each change after '@@' and the nearest line above it, indented,"
+        " with lines removed marked '-' and lines added '+';"
+        " then the agent's messages that do not build on the reply,"
+        " which the user can no longer pull, as they are dropped",
+    )
+    read.add_argument(
+        "session", metavar="SESSION", help="the session's name, as new prints"
+    )
     return parser
 
 

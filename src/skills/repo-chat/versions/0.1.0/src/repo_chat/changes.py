@@ -1,7 +1,8 @@
-# responsibility: A file's change as read shows it:
+# responsibility: Changes between commits as read shows them, file by file:
 # each change under the nearest line above it, every line marked.
 # |- Lines compare without white space at their ends, such as "\r",
 #    and changes of blank lines alone are left out.
+# |- A file that is not text shows by its heading alone.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -9,10 +10,10 @@
 # Standard libraries.
 import difflib
 
-from typing import List, Sequence, Union
+from typing import List, Sequence, Tuple, Union
 
 # Internal modules.
-from . import common
+from . import common, git
 
 HEADING = "=== "
 HUNK = "@@"
@@ -21,6 +22,76 @@ HUNK = "@@"
 ABOVE = "  "
 REMOVED = "-"
 ADDED = "+"
+# The most bytes of a file that read shows.
+TEXT_LIMIT = 1024 * 1024
+
+# The mode of a file missing on one side, as git diff-tree shows it,
+# and those of a regular file.
+_MISSING = "000000"
+_REGULAR = ("100644", "100755")
+
+
+def between(
+    repository: git.Repository, base: str, tip: str
+) -> List[Tuple[str, List[str]]]:
+    """Return each file changed in the repository from commit base to tip,
+    in git's order, with the lines showing its change."""
+    fields = repository.run(
+        ["diff-tree", "-r", "-z", "--no-renames", base, tip]
+    ).split("\0")
+    found = []  # type: List[Tuple[str, List[str]]]
+    for status, name in zip(fields[0::2], fields[1::2]):
+        # As ":OLD_MODE NEW_MODE OLD_BLOB NEW_BLOB STATUS".
+        old_mode, new_mode, old_blob, new_blob = status[1:].split(" ")[:4]
+        if old_blob == new_blob:
+            # Its mode alone changed, which the chat does not need.
+            continue
+        lines = _change(
+            repository, name, (old_mode, old_blob), (new_mode, new_blob)
+        )
+        found.append((name, lines))
+    return found
+
+
+def _change(
+    repository: git.Repository,
+    name: str,
+    old: Tuple[str, str],
+    new: Tuple[str, str],
+) -> List[str]:
+    """Return the lines showing the change of the file name,
+    from old to new, each as its mode and blob."""
+    if new[0] == _MISSING:
+        return file_change(name, "", None)
+    added = old[0] == _MISSING
+    new_text, why = _text(repository, *new)
+    if new_text is None:
+        return [heading(name, (["new"] if added else []) + [why])]
+    if added:
+        return file_change(name, None, new_text)
+    old_text, why = _text(repository, *old)
+    if old_text is None:
+        return file_change(name, "", new_text, ["was " + why])
+    return file_change(name, old_text, new_text)
+
+
+def _text(
+    repository: git.Repository, mode: str, blob: str
+) -> Tuple[Union[None, str], str]:
+    """Return the text of a file of that mode and blob,
+    or None and why it is not shown."""
+    if mode not in _REGULAR:
+        return None, "not a regular file"
+    size = int(repository.run(["cat-file", "-s", blob]))
+    if size > TEXT_LIMIT:
+        return None, "too long to show: {} bytes".format(size)
+    try:
+        text = repository.output(["cat-file", "blob", blob]).decode("utf-8")
+    except UnicodeDecodeError:
+        text = "\0"
+    if "\0" in text:
+        return None, "not text: {} bytes".format(size)
+    return text, ""
 
 
 def heading(name: str, notes: Sequence[str] = ()) -> str:
@@ -32,17 +103,21 @@ def heading(name: str, notes: Sequence[str] = ()) -> str:
 
 
 def file_change(
-    name: str, old: Union[None, str], new: Union[None, str]
+    name: str,
+    old: Union[None, str],
+    new: Union[None, str],
+    notes: Sequence[str] = (),
 ) -> List[str]:
     """Return the lines showing the change of the text file name
-    from old to new, each None where the file is missing."""
+    from old to new, each None where the file is missing,
+    with notes for its heading."""
     if new is None:
         return [heading(name, ["removed"])]
-    notes = [] if old is not None else ["new"]
+    shown = ([] if old is not None else ["new"]) + list(notes)
     lines = hunks(old or "", new)
     if not lines:
-        notes.append("blank lines only")
-    return [heading(name, notes)] + lines
+        shown.append("blank lines only")
+    return [heading(name, shown)] + lines
 
 
 def hunks(old: str, new: str) -> List[str]:

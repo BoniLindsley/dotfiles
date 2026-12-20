@@ -7,6 +7,8 @@
 # |- A session holds chat.md and documents beside it, a question each:
 #    the agent appends to them, never changing the user's text,
 #    and removes those settled.
+# |- read takes the user's reply from the user's repository,
+#    after what pull last took in there, which marks the agent's text.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -23,7 +25,7 @@ import uuid
 from typing import Callable, Dict, Iterator, List, Sequence, Tuple, Union
 
 # Internal modules.
-from . import common, files, git, user_repository
+from . import changes, common, files, git, pull, user_repository
 
 USER_REMOTE = "user"
 USER_REFS = "refs/remotes/{}/".format(USER_REMOTE)
@@ -52,6 +54,23 @@ _ELLIPSIS = "..."
 # A change to a file: given its text, or None where it is missing,
 # it returns the new text, or None to leave the file out.
 _Change = Callable[[Union[None, bytes]], Union[None, bytes]]
+# What read prints first, by case, given the session's name.
+_NEW = "New from the user in {}:"
+_AGAIN = (
+    "Nothing new from the user in {} since the agent read it;"
+    " the last reply again:"
+)
+_NO_REPLY = (
+    "No reply from the user in {}"
+    " since they pulled the agent's last message."
+)
+_NOT_PULLED = "No reply from the user in {}: they have not pulled it yet."
+# Then, after a reply, before the agent's messages that read drops.
+_NOT_DELIVERED = (
+    "Not delivered, as it does not build on this reply;"
+    " send again what still applies:"
+)
+_NO_CHANGE = "No change to the session's files."
 
 
 def _check_session(session: str) -> None:
@@ -449,7 +468,7 @@ def send(
             raise common.ChatError(
                 "the user has written in the session {0}"
                 " since the agent last read it:"
-                " read it with `repo-chat wait {0}`,"
+                " read it with `repo-chat read {0}`,"
                 " then send again".format(session)
             )
         commit = repository.make_commit(tip, edits, _subject(message))
@@ -462,3 +481,120 @@ def send(
             raise
     _remove_sent(session, [path] + list(documents))
     return "Sent to {}, as commit {}.".format(session, commit[:12])
+
+
+def read(project: str, session: str) -> str:
+    """Return what read prints of the session:
+    the user's reply since the agent last read it, else the last again,
+    then the agent's messages that do not build on it, as they are dropped;
+    and mark the reply read, moving the agent's branch to it."""
+    _check_session(session)
+    project = os.path.realpath(project)
+    user = git.Repository(user_repository.linked(project))
+    branch = _branch(session)
+    with _repository(project, create=False) as repository:
+        tip = repository.session_tip(session)
+        # Taken before fetching, so that a push landing after waits
+        # for the next read, as send refuses until then.
+        pulled = user.commit(pull.PULLED_REFS + session)
+        reply = user.commit(branch)
+        if pulled is None and reply is None:
+            return _NOT_PULLED.format(session)
+        if pulled is None or reply is None or not user.contains(reply, pulled):
+            raise _unreadable(user.path, session, pulled, reply)
+        repository.fetch(user.path)
+        if repository.commit(reply) is None:
+            raise common.ChatError(
+                "the user's branch {}{} changed while being read:"
+                " read it again".format(common.BRANCH_PREFIX, session)
+            )
+        # What the agent last read, as the agent's branch holds it.
+        last = repository.merge_base(tip, reply)
+        start = _start(user, last, pulled, reply)
+        if start != reply:
+            lines = [_NEW.format(session)] + _shown(user, start, reply)
+        elif pulled != reply:
+            lines = [_AGAIN.format(session)] + _shown(user, pulled, reply)
+        else:
+            lines = [_NO_REPLY.format(session)]
+        if not repository.contains(tip, reply):
+            # The agent's commits that the reply lacks can never be pulled.
+            dropped = not repository.contains(reply, tip)
+            if dropped:
+                lines += ["", _NOT_DELIVERED]
+                lines += _shown(repository, last or reply, tip)
+            repository.run(["update-ref", branch, reply, tip])
+            if dropped:
+                _remove_bundle(project, session)
+    return "\n".join(lines)
+
+
+def _unreadable(
+    user: str, session: str, pulled: Union[None, str], reply: Union[None, str]
+) -> common.ChatError:
+    """Return the error refusing a reply that cannot be told
+    from the agent's messages, by what the user's repository lacks."""
+    branch = common.BRANCH_PREFIX + session
+    ref = pull.PULLED_REFS + session
+    if pulled is None:
+        problem = (
+            "has the branch {}, but not {},"
+            " which `repo-chat pull` keeps at the agent's last message"
+            " pulled".format(branch, ref)
+        )
+        fix = "restore that ref"
+    elif reply is None:
+        problem = (
+            "has no branch {}, though `repo-chat pull`"
+            " took the agent's messages into it".format(branch)
+        )
+        fix = "restore the branch"
+    else:
+        problem = (
+            "has the branch {}, which does not build on {},"
+            " the agent's last message pulled".format(branch, ref)
+        )
+        fix = "make the branch build on that ref again"
+    return common.ChatError(
+        "the user's repository {} {},"
+        " so the user's text cannot be told from the agent's:"
+        " ask the user to {}, or start another session"
+        " with `repo-chat new SLUG`".format(common.clean(user), problem, fix)
+    )
+
+
+def _start(
+    user: git.Repository, last: Union[None, str], pulled: str, reply: str
+) -> str:
+    """Return where the reply still to read starts in the user's repository:
+    at last, what the agent last read, where it lies from pulled to reply,
+    else at pulled."""
+    if (
+        last is not None
+        and user.commit(last) == last
+        and user.contains(last, pulled)
+        and user.contains(reply, last)
+    ):
+        return last
+    return pulled
+
+
+def _shown(repository: git.Repository, base: str, tip: str) -> List[str]:
+    """Return the lines showing what changed from base to tip,
+    file by file, chat.md first, each after a blank line."""
+    found = changes.between(repository, base, tip)
+    if not found:
+        return ["", _NO_CHANGE]
+    lines = []  # type: List[str]
+    # A stable sort: the other files keep git's order.
+    for _, shown in sorted(found, key=lambda pair: pair[0] != CHAT_FILE):
+        lines += [""] + shown
+    return lines
+
+
+def _remove_bundle(project: str, session: str) -> None:
+    """Remove the session's bundle, if one is waiting."""
+    with files.directory(project, _BUNDLES) as bundles:
+        if bundles is not None:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(session + common.BUNDLE_SUFFIX, dir_fd=bundles)

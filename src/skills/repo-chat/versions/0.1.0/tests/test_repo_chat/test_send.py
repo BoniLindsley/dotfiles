@@ -142,7 +142,7 @@ class SendTest(base.SessionTest):
         path = self.message("Second.\n")
         err = self.bad("send", SESSION, path)
         self.assertIn("the user has written in the session " + SESSION, err)
-        self.assertIn("`repo-chat wait {}`".format(SESSION), err)
+        self.assertIn("`repo-chat read {}`".format(SESSION), err)
         self.assert_unchanged(tip, path)
 
     def test_sends_after_the_reply_is_read(self) -> None:

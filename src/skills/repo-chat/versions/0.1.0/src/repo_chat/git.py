@@ -175,3 +175,9 @@ class Repository:
             self._arguments(["merge-base", "--is-ancestor", other, commit])
         )
         return found is not None
+
+    def merge_base(self, commit: str, other: str) -> Union[None, str]:
+        """Return the newest commit that both commit and other hold,
+        or None if they hold none in common."""
+        found = run_or_none(self._arguments(["merge-base", commit, other]))
+        return None if found is None else found.strip()

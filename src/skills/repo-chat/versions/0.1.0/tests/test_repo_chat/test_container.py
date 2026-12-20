@@ -50,12 +50,14 @@ class ContainerTest(base.SessionTest):
             self.ok("new", "second-question"),
             base.TODAY + "-second-question\n",
         )
+        self.assertIn("they have not pulled it yet", self.ok("read", SESSION))
 
     def test_refuses_a_writable_repository(self) -> None:
         branches = self.branches()
         for arguments in (
             ("new", "second-question"),
             ("send", SESSION, self.message("Hello.\n")),
+            ("read", SESSION),
         ):
             with self.subTest(command=arguments[0]):
                 err = self.bad(*arguments)
