@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+
+# responsibility: The command line: `repo-chat COMMAND`.
+
+# Need Python 3.5 support.
+# pylint: disable=consider-using-f-string
+
+# Standard libraries.
+import argparse
+import sys
+
+from typing import Any, Callable, List, Union
+
+# Internal modules.
+from . import VERSION, commands
+
+
+def add_command(
+    subparsers: Any, name: str, run: Callable[..., int], text: str
+) -> argparse.ArgumentParser:
+    command = subparsers.add_parser(name, help=text, allow_abbrev=False)
+    command.set_defaults(run=run)
+    return command
+
+
+def make_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="repo-chat",
+        description="Chat between the user and agents"
+        " through Git repositories.",
+        allow_abbrev=False,
+    )
+    parser.add_argument(
+        "--version", action="version", version="repo-chat " + VERSION
+    )
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+    # Python 3.5 has no such argument to add_subparsers.
+    subparsers.required = True
+    init = add_command(
+        subparsers,
+        "init",
+        commands.run_init,
+        "on the host: set up the chat of the project"
+        " in the current directory, or repair it",
+    )
+    init.add_argument(
+        "name",
+        metavar="NAME",
+        nargs="?",
+        default="",
+        help="the name of the user's repository, NAME.git, of lower case"
+        " letters, digits and hyphens: by default the name in use,"
+        " else the directory's",
+    )
+    add_command(
+        subparsers,
+        "pull",
+        commands.run_pull,
+        "on the host: take the agent's bundles into the user's repository,"
+        " fast-forwarding the sessions' branches,"
+        " and say what is left to the user",
+    )
+    new = add_command(
+        subparsers,
+        "new",
+        commands.run_new,
+        "start a session, on a branch chat/SESSION of the agent's repository"
+        " from the user's main, and print its name, SESSION:"
+        " today's date in UTC, a hyphen and SLUG",
+    )
+    new.add_argument(
+        "slug",
+        metavar="SLUG",
+        help="what the session is about, in up to 63 lower case letters,"
+        " digits and hyphens, starting with a letter or digit",
+    )
+    send = add_command(
+        subparsers,
+        "send",
+        commands.run_send,
+        "send the message in FILE: append it to the session's chat.md"
+        " under '## Agent', with any documents beside it,"
+        " commit it all at once, and leave the session's bundle"
+        " for the user to pull; then remove FILE and the DOC files",
+    )
+    send.add_argument(
+        "session", metavar="SESSION", help="the session's name, as new prints"
+    )
+    send.add_argument(
+        "file",
+        metavar="FILE",
+        help="the message, in UTF-8 Markdown, starting with a line"
+        " that sums it up, with headings at level 3 or below:"
+        " it says which documents to look at, and why",
+    )
+    send.add_argument(
+        "documents",
+        metavar="DOC",
+        nargs="*",
+        help="a document, in UTF-8 Markdown, a question each, named"
+        " by its file's name: up to 63 lower case letters, digits"
+        " and hyphens, starting with a letter or digit, then .md;"
+        " made as written where the session lacks it,"
+        " else added at its end under '## Agent'",
+    )
+    send.add_argument(
+        "--remove",
+        metavar="NAME",
+        action="append",
+        default=[],
+        help="remove the session's document NAME, as settled,"
+        " FILE saying where it went; given before SESSION"
+        " or after the DOC files, as often as needed",
+    )
+    return parser
+
+
+def main(argv: Union[None, List[str]] = None) -> int:
+    """Parse command line arguments and call `commands.call`."""
+    if argv is None:
+        argv = sys.argv
+    arguments = make_parser().parse_args(argv[1:])
+    arguments.program = "repo-chat"
+    return commands.call(arguments)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

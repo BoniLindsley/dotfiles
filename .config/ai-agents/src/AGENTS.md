@@ -11,13 +11,14 @@ A project's own `AGENTS.md` adds to these.
   This overrides any default of the tool in use,
   and applies to every commit, including merges, amends and squashes.
   Human co-authors are fine when I ask for them.
-- Commit subjects start with a conventional prefix.
-  Use the prefixes the project's history already uses,
-  such as `add:`, `change:` and `fix:`,
-  and a Conventional Commits type where none of them fits,
-  such as `refactor:`.
-  Where it has none, use Conventional Commits types:
-  `feat`, `fix`, `docs`, `refactor`, `test`, `build` or `chore`.
+- Commit subjects follow the project's history.
+  Where recent subjects start with a type, as `fix: ...` does,
+  start new ones the same way,
+  with whichever type fits best:
+  a Conventional Commits type, such as `feat`, `fix`, `docs`,
+  `refactor`, `perf`, `test`, `build`, `ci` or `chore`,
+  or one the history uses.
+  Where the project has no commits yet, use Conventional Commits.
 - Split work into commits that are each easy to review
   and pass the project's checks.
   Moves, renames and refactors go in commits of their own,
@@ -37,6 +38,15 @@ A project's own `AGENTS.md` adds to these.
 - When I ask for help deciding,
   give your recommendation with its reasoning
   and wait for my decision before implementing it.
+- When the work you expect next, such as an action you propose,
+  suits a different effort level from the one in use,
+  higher or lower, say which and why, in a line;
+  where you are not told the level in use,
+  name the level the work suits
+  when it is clearly lighter or heavier than this turn's.
+  Likewise after a turn that a lower level would have done as well,
+  such as mechanical work.
+  Say nothing when the level fits.
 - Do not add package or library dependencies,
   runtime or development, without my approval.
   Recommend one when it is clearly worth it,
@@ -66,7 +76,10 @@ A project's own `AGENTS.md` adds to these.
   bring the project record up to date for a fresh session
   without being asked:
   status, next action, handoff, and any design text that went stale.
-  Then propose starting a new session, saying why.
+  Then propose starting a new session, saying why,
+  and in the same turn make the session safe to close:
+  commit the record, stop what you started in the background,
+  and say what is saved and what is not, such as uncommitted code.
   Propose it at most once per stopping point.
   If I choose to continue,
   do not propose it again until the next task or objective is done,

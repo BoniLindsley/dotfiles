@@ -1,0 +1,58 @@
+# responsibility: The commands, each taking the parsed arguments
+# and returning the exit status.
+
+# Need Python 3.5 support.
+# pylint: disable=consider-using-f-string
+
+# Standard libraries.
+import argparse
+import os
+import sys
+
+# Internal modules.
+from . import agent, common, host, pull
+
+
+def call(arguments: argparse.Namespace) -> int:
+    """Run the command, reporting errors the caller can fix with status 2."""
+    try:
+        return arguments.run(arguments)
+    except (common.ChatError, OSError) as error:
+        common.write_text(
+            "{}: {}\n".format(
+                arguments.program, common.clean(str(error), keep="\n")
+            ),
+            sys.stderr,
+        )
+        return 2
+
+
+def run_init(arguments: argparse.Namespace) -> int:
+    for line in host.initialise(os.getcwd(), arguments.name):
+        common.write_text(line + "\n")
+    return 0
+
+
+def run_pull(arguments: argparse.Namespace) -> int:
+    for line in pull.pull_bundles(os.getcwd()):
+        common.write_text(line + "\n")
+    return 0
+
+
+def run_new(arguments: argparse.Namespace) -> int:
+    common.write_text(agent.new(os.getcwd(), arguments.slug) + "\n")
+    return 0
+
+
+def run_send(arguments: argparse.Namespace) -> int:
+    common.write_text(
+        agent.send(
+            os.getcwd(),
+            arguments.session,
+            arguments.file,
+            arguments.documents,
+            arguments.remove,
+        )
+        + "\n"
+    )
+    return 0

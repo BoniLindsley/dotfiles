@@ -225,3 +225,78 @@ Records start on 2026-10-27; earlier reasons were not kept.
     in `.meta/<skill-name>/`.
   - To restore: move the skill back to `src/skills/`
     and put back the text above.
+- **D-14** `[accepted]` Make the session safe to close
+  when proposing a new one.
+  - Change: the bullet D-5 added goes on, in the same turn
+    as the proposal: commit the record,
+    stop what the agent started in the background,
+    and say what is saved and what is not, such as uncommitted code.
+  - Reason: user, 2026-12-20: "when suggesting that contining
+    in a new session might be better,
+    prepare for the session to be closed,
+    and say so, before ending the turn."
+    Uncommitted code is reported, not committed,
+    since commits of code wait for the user's agreement.
+    Agreed ("Yes.") to the wording.
+- **D-15** `[accepted]` Say when a different effort level
+  would suit the next turn, or would have done the last as well.
+  - Change: a rule in "Rules": name a different level, with why,
+    for the work expected next, higher or lower;
+    where the level in use is not known,
+    only for work clearly light or heavy;
+    after a turn, only that a lower level would have done as well;
+    nothing when the level fits.
+  - Reason: user, 2026-12-20: "if a different effort level
+    would be better for the next turn, either higher or lower,
+    say so and give a short explanation on why.
+    And if a different one would have been better for the current turn,
+    then also do the same, so that I understand for future reference."
+    Agents are not reliably told the level in use,
+    hence the fallback to naming the level the work suits.
+  - Rejected: saying after a correction
+    that more thought would have avoided the mistake.
+    User, 2026-12-20: "As you said, not reliable.
+    The need for correction by itself would have flagged it for me anyway.
+    The less effort direction is more likely to be missed
+    since the work is done."
+    Agreed ("Yes.") to the wording without it.
+  - Amended, 2026-12-20: where the level in use is not known,
+    the level is named only when the work expected next
+    is clearly lighter or heavier than the current turn's;
+    it was "when it is clearly light or heavy",
+    true of most turns, which put the line in nearly every reply.
+    User, 2026-12-20: "Does asking agents to suggest effort change
+    take up extra tokens unnecessarily?"
+    Few tokens, but the line was noise;
+    agreed ("Yes.") to the narrower wording.
+- **D-16** `[accepted]` Commit types: whichever fits best,
+  Conventional Commits or the history's own.
+  - Change: the commit prefix rule, amended by D-2, is replaced.
+    It was:
+
+    ```markdown
+    - Commit subjects start with a conventional prefix.
+      Use the prefixes the project's history already uses,
+      such as `add:`, `change:` and `fix:`,
+      and a Conventional Commits type where none of them fits,
+      such as `refactor:`.
+      Where it has none, use Conventional Commits types:
+      `feat`, `fix`, `docs`, `refactor`, `test`, `build` or `chore`.
+    ```
+
+    Now subjects follow the history; where they start with a type,
+    new ones do too, with the type that fits best,
+    from Conventional Commits or the history;
+    with no commits yet, Conventional Commits.
+  - Reason: user, 2026-12-20: "the conventional commit part
+    has confused agents multiple times -- they tried to force use
+    prefixes from history even when conventional commit types
+    would be better. This is a bad idea when the history is short."
+    Proposed: "if commit messages uses the conventional commit format,
+    then do the same for new commits.
+    Conventional commit types and any types from history can be used."
+    Agreed ("Yes.") to the wording, which adds the empty history
+    and follows other styles of history rather than forcing types.
+  - Accepted cost: a history may mix two names for one meaning,
+    such as `add:` and `feat:`;
+    a project whose tools parse types names them in its own `AGENTS.md`.
