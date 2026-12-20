@@ -92,6 +92,8 @@ def entry_type(entry_id: str) -> str:
 class RecordError(Exception):
     """A problem to report to the user, without a traceback."""
 
+    exit_status = 1
+
 
 def read_lines(path: str) -> List[str]:
     with open(path, encoding="utf-8") as file:

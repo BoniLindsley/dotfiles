@@ -238,7 +238,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
         return run(arguments.command, arguments, os.getcwd())
     except layout.RecordError as error:
         sys.stderr.write("record: %s\n" % error)
-        return 1
+        return error.exit_status
 
 
 if __name__ == "__main__":
