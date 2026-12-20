@@ -229,7 +229,7 @@ test_a_harness_that_is_no_tool_or_invalid_is_refused() {
 # Set the paths that add_managed_settings_arguments and run_container read,
 # for the profile default, with the user's files under HOME
 # and the state in temporary_directory, none of them created.
-reset_managed_settings() {
+reset_run_container() {
   reset_container
   set_profile default
   HOME="${temporary_directory}/home"
@@ -260,14 +260,14 @@ reset_managed_settings() {
 }
 
 test_managed_settings_are_mounted_only_when_present() {
-  reset_managed_settings
+  reset_run_container
   capture add_managed_settings_arguments
   assert_status 0
   assert_array docker_args
 }
 
 test_managed_settings_with_another_harness_are_mounted_with_a_warning() {
-  reset_managed_settings
+  reset_run_container
   harness=codex
   printf '{}\n' >"${managed_settings_file}"
   capture add_managed_settings_arguments
@@ -279,7 +279,7 @@ test_managed_settings_with_another_harness_are_mounted_with_a_warning() {
 }
 
 test_another_harness_without_managed_settings_warns_nothing() {
-  reset_managed_settings
+  reset_run_container
   harness=codex
   capture add_managed_settings_arguments
   assert_status 0
@@ -287,7 +287,7 @@ test_another_harness_without_managed_settings_warns_nothing() {
 }
 
 test_the_users_managed_settings_follow_the_profiles() {
-  reset_managed_settings
+  reset_run_container
   printf '{}\n' >"${profile_settings}"
   printf '{}\n' >"${managed_settings_file}"
   capture add_managed_settings_arguments
@@ -349,7 +349,7 @@ DOCKER
 }
 
 test_managed_settings_in_a_writable_path_are_mounted_read_only() {
-  reset_managed_settings
+  reset_run_container
   # The launcher's own repository is the working directory.
   workdir="${project_directory}"
   mkdir -p -- "${temporary_directory}/notes"
@@ -366,7 +366,7 @@ test_managed_settings_in_a_writable_path_are_mounted_read_only() {
 }
 
 test_managed_settings_outside_writable_paths_are_not_mounted_again() {
-  reset_managed_settings
+  reset_run_container
   printf '{}\n' >"${profile_settings}"
   printf '{}\n' >"${managed_settings_file}"
   capture_run_container
@@ -394,7 +394,7 @@ read_calls() {
 }
 
 test_the_run_image_is_built_from_the_image_and_removed_after() {
-  reset_managed_settings
+  reset_run_container
   capture_run_container
   assert_status 0
   assert_equal "docker image prune --force --filter label=dockered-claude.run=1 --filter until=10m
@@ -405,7 +405,7 @@ docker image rm sha256:run" "$(read_calls)"
 }
 
 test_the_run_image_adds_the_identity_and_the_home() {
-  reset_managed_settings
+  reset_run_container
   capture_run_container
   assert_status 0
   assert_file "${build}" "ARG BASE_IMAGE_ID
@@ -420,7 +420,7 @@ drwxr-xr-x 1000/1001 ${home#/}/.config/"
 }
 
 test_the_identity_names_root_and_the_user() {
-  reset_managed_settings
+  reset_run_container
   capture write_user_identity "${temporary_directory}/root"
   assert_status 0
   assert_file "${temporary_directory}/root/etc/passwd" "root:x:0:0:root:/root:/bin/bash
@@ -429,14 +429,14 @@ claude:x:1000:1001:claude:${home}:/bin/bash"
 }
 
 test_the_container_status_is_returned_after_removing_the_image() {
-  reset_managed_settings
+  reset_run_container
   FAKE_RUN_STATUS=3 capture_run_container
   assert_status 3
   assert_contains "$(read_calls)" 'docker image rm sha256:run'
 }
 
 test_a_failed_build_runs_nothing() {
-  reset_managed_settings
+  reset_run_container
   FAKE_BUILD_STATUS=2 capture_run_container
   assert_status 1
   assert_equal '' "${output}"
@@ -444,7 +444,7 @@ test_a_failed_build_runs_nothing() {
 }
 
 test_an_interrupt_during_the_build_removes_the_image_without_running() {
-  reset_managed_settings
+  reset_run_container
   FAKE_BUILD_SIGNAL=INT capture_run_container
   assert_status 130
   assert_equal '' "${output}"
@@ -452,7 +452,7 @@ test_an_interrupt_during_the_build_removes_the_image_without_running() {
 }
 
 test_the_run_image_adds_the_links_after_the_home_directories() {
-  reset_managed_settings
+  reset_run_container
   run_links=("${home}/src" /1/2 "${home}/a/b/c")
   link_targets=(["${home}/src"]=/data/src ["/1/2"]=/b ["${home}/a/b/c"]=../../x)
   capture_run_container
@@ -469,7 +469,7 @@ lrwxrwxrwx 0/0 ${home#/}/a/b/c -> ../../x" "$(sed 1,3d -- "${build}")"
 }
 
 test_persisted_paths_are_mounted_from_the_state_over_a_cache_tmpfs() {
-  reset_managed_settings
+  reset_run_container
   persisted_paths=(.claude .cache/uv .config/rclone)
   persisted_bases=(
     [".claude"]="${state_dir}/tools/claude-code"
@@ -490,7 +490,7 @@ type=bind,src=${state_dir}/tools/rclone/.config/rclone,dst=${home}/.config/rclon
 }
 
 test_ports_are_published_on_the_host_loopback_only() {
-  reset_managed_settings
+  reset_run_container
   ports=(8000 8080)
   capture_run_container
   assert_status 0
@@ -501,7 +501,7 @@ test_ports_are_published_on_the_host_loopback_only() {
 }
 
 test_the_run_image_makes_the_directories_above_mount_points_in_the_home() {
-  reset_managed_settings
+  reset_run_container
   workdir="${home}/src/project"
   mount_paths=("${home}/notes/today" /srv/data)
   mount_modes=(["${home}/notes/today"]=ro ["/srv/data"]=ro)
@@ -520,7 +520,7 @@ drwxr-xr-x 1000/1001 ${home#/}/src/" "$(sed 1,3d -- "${build}")"
 }
 
 test_the_user_configuration_in_a_writable_path_is_mounted_read_only() {
-  reset_managed_settings
+  reset_run_container
   mount_paths=("${HOME}")
   mount_modes["${HOME}"]=rw
   capture_run_container
@@ -536,7 +536,7 @@ make_agents_link() {
 }
 
 test_agents_linking_to_src_is_a_link_in_the_run_image() {
-  reset_managed_settings
+  reset_run_container
   make_agents_link
   capture select_agents_link
   assert_status 0
@@ -553,7 +553,7 @@ type=bind,src=${ai_agents_dir},dst=${home}/.config/ai-agents,readonly"
 }
 
 test_an_agents_directory_is_mounted_beside_ai_agents() {
-  reset_managed_settings
+  reset_run_container
   mkdir -p -- "${ai_agents_dir}/src" "${agents_dir}"
   capture select_agents_link
   assert_status 0
@@ -567,7 +567,7 @@ type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
 }
 
 test_agents_is_mounted_without_ai_agents() {
-  reset_managed_settings
+  reset_run_container
   mkdir -p -- "${agents_dir}"
   capture select_agents_link
   assert_status 0
@@ -581,7 +581,7 @@ type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
 }
 
 test_the_harness_gives_the_entry_point_variables_and_config_mounts() {
-  reset_managed_settings
+  reset_run_container
   harness_command=/opt/tools/other/bin/other
   harness_variables=(OTHER_KEY)
   harness_config_sources=(.config/other .config/other .config/missing)
