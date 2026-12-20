@@ -247,6 +247,37 @@ class TestStatus(base.RecordTest):
         self.assertIn("record: not UTF-8: ", stderr)
         self.assertEqual(self.status(self.root)[0], 5)
 
+    def test_messages(self) -> None:
+        os.mkdir(os.path.join(self.record, "entries", "OR-T009.md"))
+        self.assertEqual(
+            self.status(),
+            (5, {}, "record: entries/OR-T009.md: Is a directory\n"),
+        )
+        os.rmdir(os.path.join(self.record, "entries", "OR-T009.md"))
+        os.mkfifo(os.path.join(self.record, "log", "a\x1b[31m\nforged.md"))
+        self.assertEqual(
+            self.status(),
+            (
+                5,
+                {},
+                "record: log/a\\x1b[31m\\nforged.md: not a regular file\n",
+            ),
+        )
+
+    def test_host_side_error(self) -> None:
+        with unittest.mock.patch(
+            "tempfile.mkdtemp", side_effect=OSError(28, "No space left")
+        ):
+            self.assertEqual(
+                self.status(),
+                (
+                    1,
+                    {},
+                    "record: cannot copy the record: "
+                    "[Errno 28] No space left\n",
+                ),
+            )
+
     def test_usage(self) -> None:
         with self.assertRaises(SystemExit) as raised:
             self.main("status")

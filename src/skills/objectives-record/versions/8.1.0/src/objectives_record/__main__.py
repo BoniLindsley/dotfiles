@@ -247,7 +247,9 @@ def main(argv: Union[None, List[str]] = None) -> int:
     try:
         return run(arguments.command, arguments, os.getcwd())
     except layout.RecordError as error:
-        sys.stderr.write("record: %s\n" % error)
+        sys.stderr.write(
+            "record: %s\n" % layout.shown(str(error), breaks=True)
+        )
         return error.exit_status
 
 

@@ -25,6 +25,9 @@ class TestSnapshot(base.RecordTest):
             file.write("secret\n")
 
     def take(self, record: str = "") -> List[str]:
+        """The files copied, into a target emptied first."""
+        shutil.rmtree(self.target)
+        os.mkdir(self.target)
         objectives_record.snapshot.take(record or self.record, self.target)
         found = []
         for root, directories, files in os.walk(self.target):
@@ -95,9 +98,39 @@ class TestSnapshot(base.RecordTest):
         os.symlink(self.record, link)
         self.assertIn("a symlink", self.refused(link + "/"))
 
-    def test_refuses_a_fifo(self) -> None:
+    def test_refuses_a_fifo_unopened(self) -> None:
         os.mkfifo(os.path.join(self.record, "log", "pipe.md"))
-        self.assertEqual(self.refused(), "log/pipe.md: not a regular file")
+        opened = []
+        real_open = os.open
+
+        def logged_open(path, *arguments, **keywords):  # type: ignore
+            opened.append(path)
+            return real_open(path, *arguments, **keywords)
+
+        with unittest.mock.patch("os.open", logged_open):
+            self.assertEqual(
+                self.refused(), "log/pipe.md: not a regular file"
+            )
+        self.assertNotIn("pipe.md", opened)
+
+    def test_refuses_a_nested_symlink(self) -> None:
+        self.write("log/old/2026-11-01.md", "# Log: 2026-11-01\n")
+        os.symlink(self.outside, os.path.join(self.record, "log", "old", "x"))
+        self.assertEqual(
+            self.refused(), "log/old/x: a symlink, or not what a record has"
+        )
+
+    def test_refuses_entries_not_a_directory(self) -> None:
+        shutil.rmtree(os.path.join(self.record, "entries"))
+        self.write("entries", "")
+        self.assertEqual(
+            self.refused(), "entries: a symlink, or not what a record has"
+        )
+
+    def test_refuses_an_index_not_a_file(self) -> None:
+        os.remove(os.path.join(self.record, "OBJECTIVES.md"))
+        os.mkdir(os.path.join(self.record, "OBJECTIVES.md"))
+        self.assertEqual(self.refused(), "OBJECTIVES.md: not a regular file")
 
     def test_refuses_a_large_file(self) -> None:
         limit = len(self.read("OBJECTIVES.md"))
@@ -109,15 +142,43 @@ class TestSnapshot(base.RecordTest):
                 self.refused(), "log/2026-12-02.md: over %d bytes" % limit
             )
             self.write("log/2026-12-02.md", "x" * limit)
-            shutil.rmtree(self.target)
-            os.mkdir(self.target)
             self.assertIn("log/2026-12-02.md", self.take())
 
-    def test_refuses_too_many_files(self) -> None:
+    def test_refuses_too_many_names(self) -> None:
         with unittest.mock.patch.object(
-            objectives_record.snapshot, "FILES_LIMIT", 4
+            objectives_record.snapshot, "NAMES_LIMIT", 3
         ):
-            self.assertEqual(self.refused(), "over 4 files to read")
+            self.assertEqual(
+                self.refused(), "over 3 files and directories"
+            )
+        for number in range(4):
+            os.makedirs(os.path.join(self.record, "log", "many", str(number)))
+        with unittest.mock.patch.object(
+            objectives_record.snapshot, "NAMES_LIMIT", 6
+        ):
+            self.assertEqual(
+                self.refused(), "over 6 files and directories"
+            )
+
+    def test_refuses_too_many_bytes(self) -> None:
+        size = sum(
+            len(self.read(path))
+            for path in (
+                "OBJECTIVES.md",
+                "entries/OR-O001.md",
+                "entries/OR-T001.md",
+                "entries/OR-T002.md",
+                "log/2026-12-01.md",
+            )
+        )
+        with unittest.mock.patch.object(
+            objectives_record.snapshot, "BYTES_LIMIT", size
+        ):
+            self.take()
+            self.write("log/2026-12-02.md", "x")
+            self.assertEqual(
+                self.refused(), "over %d bytes in all" % size
+            )
 
     def test_refuses_deep_directories(self) -> None:
         self.write("log/a/b/c.md", "")

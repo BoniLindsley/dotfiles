@@ -95,6 +95,19 @@ class RecordError(Exception):
     exit_status = 1
 
 
+def shown(text: str, breaks: bool = False) -> str:
+    """The text with characters that are not printable escaped,
+    line breaks too unless `breaks`, so that a name cannot pass
+    for another line or a terminal's control sequence.
+    """
+    if breaks:
+        return "\n".join(shown(line) for line in text.split("\n"))
+    return "".join(
+        character if character.isprintable() else ascii(character)[1:-1]
+        for character in text
+    )
+
+
 def read_lines(path: str) -> List[str]:
     with open(path, encoding="utf-8") as file:
         lines = file.read().split("\n")

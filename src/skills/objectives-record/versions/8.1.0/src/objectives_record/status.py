@@ -171,13 +171,22 @@ def report(record: str) -> Dict[str, Json]:
         broken = checks.fixed_lines(entries)
         if broken:
             raise Broken(
-                "fixed lines not in their form:\n" + "\n".join(broken)
+                "fixed lines not in their form:\n"
+                + "\n".join(layout.shown(line) for line in broken)
             )
         problems = checks.problems_without_git(record)
     except UnicodeDecodeError as error:
         raise snapshot.Unreadable("not UTF-8: %s" % error) from None
     except OSError as error:
-        raise snapshot.Unreadable(str(error)) from None
+        raise snapshot.Unreadable(
+            "%s: %s"
+            % (
+                layout.shown(
+                    os.path.relpath(error.filename or record, record)
+                ),
+                error.strerror or error,
+            )
+        ) from None
     return {
         "format": FORMAT,
         "version": version,
@@ -192,10 +201,14 @@ def report(record: str) -> Dict[str, Json]:
 
 def run(record: str) -> str:
     """The status report of the record's objectives/ directory, as JSON."""
-    target = tempfile.mkdtemp(prefix="record-status-")
     try:
-        snapshot.take(record, target)
-        found = report(target)
-    finally:
-        shutil.rmtree(target)
+        target = tempfile.mkdtemp(prefix="record-status-")
+        try:
+            snapshot.take(record, target)
+            found = report(target)
+        finally:
+            shutil.rmtree(target)
+    except OSError as error:
+        # The host's own side, such as a full temporary directory.
+        raise layout.RecordError("cannot copy the record: %s" % error)
     return json.dumps(found, indent=2, sort_keys=True) + "\n"
