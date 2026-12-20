@@ -88,6 +88,12 @@ project_version() {
       "run \`${script_name} init\` on the host"
     return 1
   fi
+  # A container started before init added the mount line lacks it.
+  if [[ ! -d "${target}" ]]; then
+    warn "${target} is missing: run \`${script_name} init\` on the host," \
+      "then, in a container, start the container again to mount it"
+    return 1
+  fi
   config="${target}/config"
   # --file reads that file alone, without includes or the repository's hooks.
   repository_project="$(

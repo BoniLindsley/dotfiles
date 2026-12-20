@@ -135,6 +135,12 @@ class LauncherTest(unittest.TestCase):
                     os.path.join(self.project, ".meta", "repo-chat", "user")
                 )
 
+    def test_refuses_a_repository_that_is_missing(self) -> None:
+        # As in a container started before init added the mount line.
+        self.link(os.path.join(self.repositories, "flipbot.git"))
+        self.assert_refuses(["pull"], "is missing: run `repo-chat init`")
+        self.assert_refuses(["pull"], "start the container again")
+
     def test_refuses_a_repository_of_another_project(self) -> None:
         self.link(
             self.make_repository(project=os.path.join(self.root, "other"))
