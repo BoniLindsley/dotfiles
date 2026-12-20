@@ -94,6 +94,9 @@ What to write:
   several at once where useful,
   each with a recommendation where there is a choice,
   for the user to answer inline.
+  This holds where other instructions,
+  such as the objectives-record skill's, ask one question at a time:
+  in the chat, each document keeps its question apart.
 - A new document starts with a level-1 heading naming its question.
   Its name is up to 63 lower-case letters, digits and hyphens,
   starting with a letter or digit, then `.md`,
@@ -105,6 +108,13 @@ What to write:
   given before `<session>` or after the documents,
   and say in the message where its outcome went,
   such as a decision recorded or a file changed.
+- Record what the user answers as an answer given in the terminal,
+  wherever the project keeps such things, such as an objectives record:
+  in brief, in the user's words,
+  naming no session, document or commit of the chat,
+  and copying nothing from it.
+  The chat is a way to talk;
+  nothing kept elsewhere depends on it.
 
 `send` refuses while the user has written in the session
 since the agent last read it:
@@ -177,15 +187,11 @@ Each `<path>` is as `read` names it after `=== `,
 from the top of the session.
 It makes `<dir>` if missing, and overwrites nothing:
 where a file is in the way, copy elsewhere.
-
-- A file that `read` shows by its heading only, such as an image or a PDF,
-  or that the user's text links to:
-  copy it into a new directory, such as one from `mktemp -d`,
-  and open it there.
-- A document to keep as answered,
-  such as a decision's question in an objectives record's `data/<ID>/`:
-  copy it there before the `send` that removes it,
-  rather than rebuilding it.
+Use it for a file that `read` shows by its heading only,
+such as an image or a PDF,
+or that the user's text links to:
+copy it into a new directory, such as one from `mktemp -d`,
+and open it there.
 
 The agent's repository and bundles are for `repo-chat` alone:
 never change them, or a session's branch, with Git.

@@ -179,8 +179,8 @@ def make_parser() -> argparse.ArgumentParser:
         "write files of the session, and whole directories,"
         " as the agent last read them, from the user's repository,"
         " under DIR with their paths kept, overwriting nothing;"
-        " for files read shows by name only, and to keep a document"
-        " as answered",
+        " for files read shows by name only, or that the user's text"
+        " links to",
     )
     copy.add_argument(
         "session", metavar="SESSION", help="the session's name, as new prints"
@@ -196,7 +196,7 @@ def make_parser() -> argparse.ArgumentParser:
         "target",
         metavar="DIR",
         help="where to write them, made if missing,"
-        " such as an objectives record's data/<ID>/",
+        " such as a new temporary directory",
     )
     return parser
 

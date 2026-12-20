@@ -277,8 +277,8 @@ Where each part lives is in each version's `layout.md`.
     copied from somewhere else may be needed.
     Can `.meta/repo-chat/agent` be a non-bare checkout?"
     Then "Agreed with recommended." to `copy`.
-    It also ends rebuilding answered documents by hand
-    for an objectives record.
+    It also served at first to keep answered documents
+    in an objectives record, which D-23 ended.
   - Rejected: the agent's repository as a checkout:
     one branch at a time across conversations,
     files the agent could edit outside `send`,
@@ -397,3 +397,38 @@ Where each part lives is in each version's `layout.md`.
     two conversations at once could not share it,
     as one's `read` would mark a reply read for the other,
     and each one's `send` would end the other's wait.
+- **D-23** `[accepted]` The chat is a way to talk, not a store:
+  an answer read in it is recorded where the project keeps such things,
+  such as an objectives record, as one given in the terminal,
+  in brief and in the user's words,
+  naming nothing in the chat and copying nothing from it.
+  A document per question holds
+  even where other instructions ask one question at a time.
+  - Reason: user, 2026-12-20, after answered documents
+    had been copied into an objectives record:
+    "Project code is standalone by itself.
+    Objectives record is a place to store decisions and plans
+    of the project with a one way dependence on the project code.
+    The repo chat is another layer on top
+    to discuss the decisions and plans.
+    That is, the objectives records should themselves be independent
+    from repo chat.
+    Without repo chat and previously only working with terminal prompts,
+    agents summarise my answers with no direct pointer to the prompts.
+    Can be good to keep doing the same,
+    and repo chat focus on providing an alternative communication method."
+    Before that, on the copies: "the extra step in archiving
+    repo-chat information into objectives-record
+    creating a large corpus of chat log,
+    alongside its own log history", and
+    "This is similar to documentation, issue tracker and code
+    potentially desyncing from each other."
+  - Rejected: a copy of each answered document in the record,
+    made with `copy`, as at first.
+  - Rejected: the record naming the session, document and commit
+    in place of a copy.
+  - Rejected: the user answering in the record itself, without committing,
+    inline in its entries or in a file per question:
+    the record's files are the user's there by convention only,
+    and with no send, the agent needs the user's word to read an answer,
+    a second place when chatting.
