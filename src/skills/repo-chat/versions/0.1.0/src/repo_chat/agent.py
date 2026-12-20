@@ -97,15 +97,15 @@ class _Repository(git.Repository):
         )
 
     def make_commit(
-        self, parent: str, changes: Dict[str, _Change], subject: str
+        self, parent: str, edits: Dict[str, _Change], subject: str
     ) -> str:
         """Make a commit on parent with the files at the top of its tree
-        that changes names changed, and return it, moving no branch."""
+        that edits names changed, and return it, moving no branch."""
         entries = []  # type: List[str]
         olds = {}  # type: Dict[str, Tuple[str, bytes]]
         for entry in self.run(["ls-tree", "-z", parent]).split("\0")[:-1]:
             details, _, name = entry.partition("\t")
-            if name not in changes:
+            if name not in edits:
                 entries.append(entry)
                 continue
             mode, kind, blob = details.split(" ")
@@ -115,7 +115,7 @@ class _Repository(git.Repository):
                     " ask the user to make it one".format(common.clean(name))
                 )
             olds[name] = (mode, self.output(["cat-file", "blob", blob]))
-        for name, change in sorted(changes.items()):
+        for name, change in sorted(edits.items()):
             mode, old = olds.get(name, (_FILE_MODES[0], None))
             new = change(old)
             if new is None:
@@ -432,12 +432,12 @@ def send(
     _check_session(session)
     names = _document_names(path, documents, removed)
     message = _read_text(path, "message")
-    changes = {}  # type: Dict[str, _Change]
-    changes[CHAT_FILE] = lambda old: _appended(old or b"", message)
+    edits = {}  # type: Dict[str, _Change]
+    edits[CHAT_FILE] = lambda old: _appended(old or b"", message)
     for name, document in zip(names, documents):
-        changes[name] = _document_change(_read_text(document, "document"))
+        edits[name] = _document_change(_read_text(document, "document"))
     for name in removed:
-        changes[name] = _removal(name)
+        edits[name] = _removal(name)
     project = os.path.realpath(project)
     user = user_repository.linked(project)
     branch = _branch(session)
@@ -452,7 +452,7 @@ def send(
                 " read it with `repo-chat wait {0}`,"
                 " then send again".format(session)
             )
-        commit = repository.make_commit(tip, changes, _subject(message))
+        commit = repository.make_commit(tip, edits, _subject(message))
         repository.run(["update-ref", branch, commit, tip])
         try:
             repository.bundle(project, session)
