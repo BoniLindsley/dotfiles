@@ -36,7 +36,12 @@ class LauncherTest(unittest.TestCase):
         self.project = os.path.join(self.root, "flipbot")
         os.makedirs(os.path.join(self.project, ".meta", "repo-chat"))
         self.repositories = os.path.join(
-            self.home, ".local", "share", "ai-agents", "repo-chat"
+            self.home,
+            ".local",
+            "share",
+            "ai-agents",
+            "repo-chat",
+            "repositories",
         )
 
     def add_version(self, version: str) -> None:
@@ -50,7 +55,7 @@ class LauncherTest(unittest.TestCase):
     def make_repository(
         self, name: str = "flipbot", version: str = "0.2.0", project: str = ""
     ) -> str:
-        repository = os.path.join(self.repositories, name + ".git")
+        repository = os.path.join(self.repositories, name + ".repo-chat.git")
         subprocess.check_call(["git", "init", "-q", "--bare", repository])
         for key, value in (
             ("version", version),
@@ -128,12 +133,17 @@ class LauncherTest(unittest.TestCase):
         for target in (
             os.path.relpath(repository, os.path.join(self.project, ".meta")),
             repository + "/",
-            os.path.join(self.repositories, ".", "flipbot.git"),
-            os.path.join(self.repositories, "x", "..", "flipbot.git"),
-            os.path.join(self.root, "elsewhere", "flipbot.git"),
-            os.path.join(self.repositories, "Flipbot.git"),
+            os.path.join(self.repositories, ".", "flipbot.repo-chat.git"),
+            os.path.join(
+                self.repositories, "x", "..", "flipbot.repo-chat.git"
+            ),
+            os.path.join(self.root, "elsewhere", "flipbot.repo-chat.git"),
+            os.path.join(self.repositories, "Flipbot.repo-chat.git"),
             os.path.join(self.repositories, "flipbot"),
-            os.path.join(self.repositories, ".git"),
+            os.path.join(self.repositories, ".repo-chat.git"),
+            os.path.join(self.repositories, "flipbot.git"),
+            # As 0.1.0 named it before it took the repositories/ directory.
+            os.path.join(os.path.dirname(self.repositories), "flipbot.git"),
         ):
             with self.subTest(target=target):
                 self.link(target)
@@ -144,7 +154,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_refuses_a_repository_that_is_missing(self) -> None:
         # As in a container started before init added the mount line.
-        self.link(os.path.join(self.repositories, "flipbot.git"))
+        self.link(os.path.join(self.repositories, "flipbot.repo-chat.git"))
         self.assert_refuses(["pull"], "is missing: run `repo-chat init`")
         self.assert_refuses(["pull"], "start the container again")
 
@@ -155,7 +165,7 @@ class LauncherTest(unittest.TestCase):
         self.assert_refuses(["pull"], "is not the repository of")
 
     def test_refuses_a_repository_without_a_version(self) -> None:
-        repository = os.path.join(self.repositories, "flipbot.git")
+        repository = os.path.join(self.repositories, "flipbot.repo-chat.git")
         subprocess.check_call(["git", "init", "-q", "--bare", repository])
         self.link(repository)
         self.assert_refuses(["pull"], "is not the repository of")

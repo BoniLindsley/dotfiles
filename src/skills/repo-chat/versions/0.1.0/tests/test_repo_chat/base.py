@@ -66,7 +66,7 @@ class ChatTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.repositories = self.path(
-            "home", ".local", "share", "ai-agents", "repo-chat"
+            "home", ".local", "share", "ai-agents", "repo-chat", "repositories"
         )
         self.project = self.make_project("flipbot")
 
@@ -85,7 +85,7 @@ class ChatTest(unittest.TestCase):
         return self.meta("repo-chat", *parts, project=project)
 
     def repository_path(self, name: str = "flipbot") -> str:
-        return os.path.join(self.repositories, name + ".git")
+        return os.path.join(self.repositories, name + ".repo-chat.git")
 
     def config_path(self) -> str:
         return self.meta("dockered-claude", "config")

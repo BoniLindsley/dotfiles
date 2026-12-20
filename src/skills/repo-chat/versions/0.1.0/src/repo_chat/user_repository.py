@@ -24,8 +24,10 @@ from . import VERSION, common, files, git
 KEY_PREFIX = "ai-agents.repo-chat."
 BRANCH = "main"
 LOCK = ".lock"
-# A repository's directory is its name and this, as bare ones usually are.
-SUFFIX = ".git"
+# A repository's directory is its name and this: .git, as bare ones
+# usually end, after .repo-chat, so that a plain clone of it
+# beside the project, NAME.repo-chat, does not clash with the project.
+SUFFIX = ".repo-chat.git"
 # What an agent is to do about a missing or wrong link or repository.
 ASK_FOR_INIT = (
     "ask the user to run `repo-chat init` in the project, on the host"
@@ -45,7 +47,8 @@ def repositories_directory() -> str:
             " such as /home/user: it is {!r}".format(common.clean(home))
         )
     # Joined as bin/repo-chat joins it, which compares link targets as text.
-    return home + "/.local/share/ai-agents/repo-chat"
+    # In a directory of their own, leaving repo-chat/ room for other data.
+    return home + "/.local/share/ai-agents/repo-chat/repositories"
 
 
 def path(repositories: str, name: str) -> str:
@@ -55,7 +58,7 @@ def path(repositories: str, name: str) -> str:
 
 def name_in(target: str, repositories: str) -> str:
     """Return the name in a link's target of the one form,
-    repositories/NAME.git, or "" for any other."""
+    repositories/NAME.repo-chat.git, or "" for any other."""
     parent, _, base = target.rpartition("/")
     name = base[: -len(SUFFIX)]
     if (

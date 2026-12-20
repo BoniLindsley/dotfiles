@@ -48,8 +48,8 @@ def make_parser() -> argparse.ArgumentParser:
         metavar="NAME",
         nargs="?",
         default="",
-        help="the name of the user's repository, NAME.git, of lower case"
-        " letters, digits and hyphens: by default the name in use,"
+        help="the name of the user's repository, NAME.repo-chat.git, of"
+        " lower case letters, digits and hyphens: by default the name in use,"
         " else the directory's",
     )
     add_command(
