@@ -48,6 +48,7 @@ run in the project's root directory, as the skill's `SKILL.md` says.
    ```
 
    It appends the message to `chat.md` under `## Agent`,
+   ending it with an empty `## User` heading for the user's reply,
    makes each document that the session lacks as written,
    adds the text to the end of one it has, under `## Agent`,
    commits it all as one commit,
@@ -137,7 +138,8 @@ The user, in their terminal:
    to take the agent's messages into that repository.
 3. In the clone, runs `git pull`,
    then `git switch chat/<session>` the first time in a session.
-4. Replies at the end of `chat.md`, under a heading `## User`,
+4. Replies at the end of `chat.md`,
+   under the empty `## User` heading that ends the agent's message,
    and inline in the documents;
    commits, and runs `git push`.
    Drafts may be committed on another branch first:

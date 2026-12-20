@@ -18,6 +18,8 @@ from . import base
 
 SESSION = base.SESSION
 BRANCH = base.BRANCH
+# What send adds after each message in chat.md.
+END = "\n## User\n"
 
 
 class SendTest(base.SessionTest):
@@ -100,7 +102,8 @@ class SendTest(base.SessionTest):
         self.assertEqual(
             self.chat_text(),
             "## Agent\n\nWhat form should a session take?\n\n"
-            "One branch with a directory per session, or a branch each.\n",
+            "One branch with a directory per session, or a branch each.\n"
+            + END,
         )
         # Whatever identity the environment gives.
         self.assertEqual(
@@ -120,7 +123,8 @@ class SendTest(base.SessionTest):
         first = self.tip()
         self.ok("send", SESSION, self.message("Second.\n"))
         self.assertEqual(
-            self.chat_text(), "## Agent\n\nFirst.\n\n## Agent\n\nSecond.\n"
+            self.chat_text(),
+            "## Agent\n\nFirst.\n" + END + "\n## Agent\n\nSecond.\n" + END,
         )
         self.assertEqual(self.agent_git("rev-parse", BRANCH + "^"), first)
         self.assert_bundled(self.start)
@@ -137,7 +141,7 @@ class SendTest(base.SessionTest):
     def test_refuses_while_the_user_has_replied(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
         self.pull()
-        self.reply("\n## User\n\nYes.\n")
+        self.reply("\nYes.\n")
         tip = self.tip()
         path = self.message("Second.\n")
         err = self.bad("send", SESSION, path)
@@ -149,12 +153,13 @@ class SendTest(base.SessionTest):
         self.ok("send", SESSION, self.message("First.\n"))
         self.pull()
         # Without a newline at the end, which send adds.
-        reply = self.reply("\n## User\n\nYes.", extra="sketch.txt")
+        reply = self.reply("\nYes.", extra="sketch.txt")
         self.read_reply()
         self.ok("send", SESSION, self.message("Second.\n"))
         self.assertEqual(
             self.chat_text(),
-            "## Agent\n\nFirst.\n\n## User\n\nYes.\n\n## Agent\n\nSecond.\n",
+            "## Agent\n\nFirst.\n" + END + "\nYes.\n\n"
+            "## Agent\n\nSecond.\n" + END,
         )
         self.assertEqual(
             self.agent_git("ls-tree", "--name-only", BRANCH),
@@ -181,7 +186,9 @@ class SendTest(base.SessionTest):
         self.assertTrue(subject.endswith("..."), subject)
         # Cut at the end of a word.
         self.assertTrue(("agent: " + line).startswith(subject[:-3] + " "))
-        self.assertEqual(self.chat_text(), "## Agent\n\n" + line + "\nMore.\n")
+        self.assertEqual(
+            self.chat_text(), "## Agent\n\n" + line + "\nMore.\n" + END
+        )
 
     def test_trims_blank_lines_around_the_message(self) -> None:
         self.ok(
@@ -190,7 +197,8 @@ class SendTest(base.SessionTest):
             self.message("\n \n\tAn  indented line.\nThe last.  \n\n\n"),
         )
         self.assertEqual(
-            self.chat_text(), "## Agent\n\n\tAn  indented line.\nThe last.\n"
+            self.chat_text(),
+            "## Agent\n\n\tAn  indented line.\nThe last.\n" + END,
         )
         self.assertEqual(
             self.agent_git("log", "-1", "--format=%s", BRANCH),
@@ -277,7 +285,7 @@ class SendTest(base.SessionTest):
         )
         self.assertEqual(
             self.chat_text(),
-            "## Agent\n\nTwo questions: see layout.md and names.md.\n",
+            "## Agent\n\nTwo questions: see layout.md and names.md.\n" + END,
         )
         # Trimmed of blank lines around it, as a message is.
         self.assertEqual(
@@ -316,8 +324,8 @@ class SendTest(base.SessionTest):
         )
         self.assertEqual(
             self.chat_text(),
-            "## Agent\n\nSee layout.md.\n\n"
-            "## Agent\n\nAnswered in layout.md.\n",
+            "## Agent\n\nSee layout.md.\n" + END + "\n"
+            "## Agent\n\nAnswered in layout.md.\n" + END,
         )
         self.assert_bundled(reply)
 
@@ -348,8 +356,8 @@ class SendTest(base.SessionTest):
         )
         self.assertEqual(
             self.chat_text(),
-            "## Agent\n\nSee all three.\n\n"
-            "## Agent\n\nlayout.md and bundles.md are settled.\n",
+            "## Agent\n\nSee all three.\n" + END + "\n"
+            "## Agent\n\nlayout.md and bundles.md are settled.\n" + END,
         )
         self.assertFalse(os.path.lexists(names))
         self.assert_bundled(self.start)

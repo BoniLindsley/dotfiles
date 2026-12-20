@@ -33,6 +33,8 @@ CHAT_FILE = "chat.md"
 # The form of a document's name: a file at the top of the session.
 DOCUMENT_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\.md\Z")
 HEADING = "## Agent"
+# Ends each message in the chat, for the user to write under.
+USER_HEADING = "## User"
 # The most that a message or a document may hold.
 MESSAGE_LIMIT = 1024 * 1024
 SUBJECT_PREFIX = "agent: "
@@ -452,7 +454,9 @@ def send(
     names = _document_names(path, documents, removed)
     message = _read_text(path, "message")
     edits = {}  # type: Dict[str, _Change]
-    edits[CHAT_FILE] = lambda old: _appended(old or b"", message)
+    edits[CHAT_FILE] = lambda old: _appended(
+        old or b"", "{}\n{}\n".format(message, USER_HEADING)
+    )
     for name, document in zip(names, documents):
         edits[name] = _document_change(_read_text(document, "document"))
     for name in removed:

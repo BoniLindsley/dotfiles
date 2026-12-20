@@ -79,7 +79,8 @@ def make_parser() -> argparse.ArgumentParser:
         "send",
         commands.run_send,
         "send the message in FILE: append it to the session's chat.md"
-        " under '## Agent', with any documents beside it,"
+        " under '## Agent', ending it with an empty '## User',"
+        " with any documents beside it,"
         " commit it all at once, and leave the session's bundle"
         " for the user to pull; then remove FILE and the DOC files",
     )

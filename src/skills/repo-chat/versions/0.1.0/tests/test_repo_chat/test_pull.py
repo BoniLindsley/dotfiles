@@ -128,14 +128,16 @@ class PullTest(base.SessionTest):
         self.assert_pulled(tip)
         self.assertEqual(
             self.git(self.user, "show", BRANCH + ":chat.md"),
-            "## Agent\n\nFirst.",
+            "## Agent\n\nFirst.\n\n## User",
         )
         self.assert_private_directory(self.incoming)
         # The user reads it in their clone, after git pull.
         self.git(self.clone, "pull", "-q")
         self.git(self.clone, "checkout", "-q", BRANCH)
         with open(os.path.join(self.clone, "chat.md")) as file:
-            self.assertEqual(file.read(), "## Agent\n\nFirst.\n")
+            self.assertEqual(
+                file.read(), "## Agent\n\nFirst.\n\n## User\n"
+            )
 
     def test_pulls_every_session(self) -> None:
         first = self.send("First.\n")
@@ -155,7 +157,7 @@ class PullTest(base.SessionTest):
     def test_fast_forwards_a_session_after_the_user_replies(self) -> None:
         self.send("First.\n")
         self.ok("pull")
-        reply = self.reply("\n## User\n\nYes.\n")
+        reply = self.reply("\nYes.\n")
         self.read_reply()
         second = self.send("Second.\n")
         self.assertEqual(
@@ -172,7 +174,7 @@ class PullTest(base.SessionTest):
         self.ok("pull")
         # The agent sends again as the user replies to its first message.
         self.send("Second.\n")
-        reply = self.reply("\n## User\n\nYes.\n")
+        reply = self.reply("\nYes.\n")
         self.assertEqual(
             self.ok("pull"),
             "Removed the bundle of {}: it does not build on {},"
@@ -198,7 +200,7 @@ class PullTest(base.SessionTest):
         ) -> object:
             # The user replies just before pull moves the branch.
             if "update-ref" in arguments and not replies:
-                replies.append(self.reply("\n## User\n\nYes.\n"))
+                replies.append(self.reply("\nYes.\n"))
             return output(arguments, *rest, **keywords)  # type: ignore
 
         with unittest.mock.patch("repo_chat.git.output", pushing):

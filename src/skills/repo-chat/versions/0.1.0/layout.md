@@ -80,6 +80,7 @@ from `init`, which containers started after it mount read-only.
   subject `agent: ` and the message's first line,
   up to 72 characters.
   Each appends the message to `chat.md` under `## Agent`,
+  ending it with an empty `## User`,
   makes or appends to documents, the latter under `## Agent`,
   and removes the documents settled.
 - Limits: a message or a document up to 1 MiB, a bundle up to 16 MiB.

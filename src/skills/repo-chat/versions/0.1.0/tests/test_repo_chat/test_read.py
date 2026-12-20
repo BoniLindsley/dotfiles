@@ -19,7 +19,7 @@ AGAIN = (
     "Nothing new from the user in {} since the agent read it;"
     " the last reply again:\n".format(SESSION)
 )
-ANSWER = "\n=== chat.md\n@@\n  First question?\n+ ## User\n+\n+ Yes.\n"
+ANSWER = "\n=== chat.md\n@@\n  ## User\n+ Yes.\n"
 
 
 class ReadTest(base.SessionTest):
@@ -38,7 +38,7 @@ class ReadTest(base.SessionTest):
         and return the answer's commit."""
         self.send("First question?\n")
         self.ok("pull")
-        return self.reply("\n## User\n\nYes.\n")
+        return self.reply("\nYes.\n")
 
     def test_prints_a_reply_at_the_end_of_chat_md(self) -> None:
         reply = self.answer()
@@ -63,7 +63,7 @@ class ReadTest(base.SessionTest):
                 b"Names?\n- chat/<slug>\n",
             )
             with open(os.path.join(clone, "chat.md"), "a") as file:
-                file.write("\n## User\n\nSee layout.md.\n")
+                file.write("\nSee layout.md.\n")
 
         self.push_reply(answer)
         self.assertEqual(
@@ -71,9 +71,7 @@ class ReadTest(base.SessionTest):
             NEW + "\n"
             "=== chat.md\n"
             "@@\n"
-            "  See layout.md.\n"
-            "+ ## User\n"
-            "+\n"
+            "  ## User\n"
             "+ See layout.md.\n"
             "\n"
             "=== layout.md\n"
@@ -157,7 +155,7 @@ class ReadTest(base.SessionTest):
         self.assertEqual(self.read(), no_reply)
         self.assertEqual(self.tip(), tip)
         # Nor since the agent answered a reply.
-        self.reply("\n## User\n\nYes.\n")
+        self.reply("\nYes.\n")
         self.read()
         self.send("Then I start.\n")
         self.ok("pull")
@@ -198,6 +196,8 @@ class ReadTest(base.SessionTest):
             "+ ## Agent\n"
             "+\n"
             "+ Then I start.\n"
+            "+\n"
+            "+ ## User\n"
             "\n"
             "=== plan.md (new)\n"
             "@@\n"

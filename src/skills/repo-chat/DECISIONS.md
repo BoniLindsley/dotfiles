@@ -119,14 +119,20 @@ Where each part lives is in each version's `layout.md`.
   `chat/<UTC date>-<slug>`, starting from the root on `main`,
   with `chat.md` at its top and documents beside it.
   In `chat.md`, the agent's messages start with `## Agent`
-  and the user's with `## User`; nothing parses them.
+  and end with an empty `## User`, under which the user writes;
+  nothing parses them.
   The agent commits as `Agent <agent@repo-chat.invalid>`,
   subject `agent: ` and the message's first line.
   - Reason: user, 2026-12-19: "Yes." to a branch per session;
     "Agreed to `pull` ref and all four." to the name and headings.
     The user's commits are their message,
     and `git blame` shows who wrote each line.
+  - The empty `## User`: user, 2026-12-20, "Agreed with recommended.",
+    after finding the heading easy to forget in the first round trip.
+    Where the user replies only in documents,
+    it stays empty above the next `## Agent`.
   - Rejected: one branch with a directory per session.
+  - Rejected: the user writing the `## User` heading.
 - **D-8** `[accepted]` Moving the session's branch sends:
   the user may commit drafts on another branch first.
   The agent sends with `send`, one commit per send,
