@@ -105,6 +105,13 @@ class LauncherTest(unittest.TestCase):
         self.link(self.make_repository())
         self.assert_runs(["pull", "--x"], ["0.2.0", "pull", "--x"])
 
+    def test_version_is_the_repository_version_tool(self) -> None:
+        self.link(self.make_repository())
+        self.assert_runs(["--version"], ["0.2.0", "--version"])
+
+    def test_version_refuses_a_project_not_set_up(self) -> None:
+        self.assert_refuses(["--version"], "repo-chat init")
+
     def test_help_is_the_launcher_own(self) -> None:
         result = self.run_launcher("--help")
         self.assertEqual(result.returncode, 0, result.stderr)
