@@ -37,6 +37,14 @@ A project's own `AGENTS.md` adds to these.
 - When I ask for help deciding,
   give your recommendation with its reasoning
   and wait for my decision before implementing it.
+- When the work you expect next, such as an action you propose,
+  suits a different effort level from the one in use,
+  higher or lower, say which and why, in a line;
+  where you are not told the level in use,
+  name the level the work suits when it is clearly light or heavy.
+  Likewise after a turn that a lower level would have done as well,
+  such as mechanical work.
+  Say nothing when the level fits.
 - Do not add package or library dependencies,
   runtime or development, without my approval.
   Recommend one when it is clearly worth it,
@@ -66,7 +74,10 @@ A project's own `AGENTS.md` adds to these.
   bring the project record up to date for a fresh session
   without being asked:
   status, next action, handoff, and any design text that went stale.
-  Then propose starting a new session, saying why.
+  Then propose starting a new session, saying why,
+  and in the same turn make the session safe to close:
+  commit the record, stop what you started in the background,
+  and say what is saved and what is not, such as uncommitted code.
   Propose it at most once per stopping point.
   If I choose to continue,
   do not propose it again until the next task or objective is done,
