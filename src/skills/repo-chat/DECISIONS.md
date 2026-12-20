@@ -370,3 +370,30 @@ Where each part lives is in each version's `layout.md`.
     delivering until stopped,
     which tells the user nothing in the clone they reply in.
   - Rejected: the agent's line in the terminal alone, as before.
+- **D-22** `[accepted]` A session is a thread that conversations carry on:
+  a new conversation continues the session the user names,
+  else the one named in the project's notes for the next conversation,
+  such as an objectives record's handoff, else asks;
+  a new session starts only when the user asks for one,
+  carrying nothing over.
+  - Reason: user, 2026-12-20, after a session started
+    by summing up the one before:
+    "There seems to be persistent need for a new session
+    to read the last reply of the previous session.
+    [...] Agents seems to be able to continue the conversations okay,
+    from the repo-chat log,
+    but this contradicts the initial expectation
+    of one branch per session."
+    Then "Agreed with recommended."
+    `read` gives a new conversation the reply it has not read,
+    and the project's notes say where work stands,
+    so nothing needs carrying over, even into a new session.
+  - Rejected: one session per conversation, as first written,
+    which broke the thread at each new conversation.
+  - Rejected: a new session quoting the last exchange of another,
+    as `new SLUG --from SESSION`: the text in two places.
+  - Rejected: one thread per project, with no sessions,
+    toward which the user leaned first:
+    two conversations at once could not share it,
+    as one's `read` would mark a reply read for the other,
+    and each one's `send` would end the other's wait.

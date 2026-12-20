@@ -17,21 +17,34 @@ run in the project's root directory, as the skill's `SKILL.md` says.
 
 ## Sessions
 
-- Start a session when the user asks to chat through repo-chat
-  and gives no session's name:
+A session is a thread that conversations carry on,
+not one conversation:
+a new conversation continues the session in use,
+and a new session starts only when the user asks for one.
+
+- Continue the session the user names;
+  else the one named where the project keeps notes
+  for the next conversation, such as an objectives record's handoff;
+  else ask the user in the terminal which session to continue,
+  or whether to start one.
+  Do not guess from branch names, which may be another session's.
+  First run `repo-chat read <session>`, as under [Reading](#reading).
+- Start a session only when the user asks for one,
+  such as for a second conversation at the same time,
+  or for a fresh `chat.md` once theirs is long:
   run `repo-chat new <slug>`,
   the slug saying what the session is about,
   such as `outline-docs`.
   It prints the session's name, `<session>` below,
   the slug and the date in UTC, such as `outline-docs-2026-12-20`.
-  Say the name in the terminal, to keep it in the conversation.
-- Where the user gives a session's name, as to continue a session
-  in a new conversation, use that session:
-  first run `repo-chat read <session>`, as under [Reading](#reading).
-- After compaction, take the session's name from the summary.
-  If it is not there, ask the user for it in the terminal;
-  do not guess from branch names, which may be another session's.
-- Use one session per conversation unless the user asks for more.
+  Carry nothing over into it:
+  the conversation and the project's notes hold where work stands,
+  and the old session stays in the user's repository.
+- Say the session's name in the terminal, to keep it in the conversation,
+  and, where the project keeps notes for the next conversation,
+  name the session in use there.
+- After compaction, take the session's name from the summary;
+  if it is not there, find it as above.
 
 ## Sending
 
@@ -214,7 +227,8 @@ The user, in their terminal on the host:
 5. Waits for the agent, whose `wait` sees the reply,
    while its conversation is open.
    Otherwise, such as in a new conversation,
-   asks the agent to read the chat, naming the session.
+   asks the agent to read the chat,
+   naming the session where the project's notes do not.
 
 On a branch not under `chat/`,
 or on `main` with no session to switch to,
