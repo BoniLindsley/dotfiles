@@ -513,7 +513,7 @@ parse_run_arguments() {
       kwargs[ports_given]=1
       ;;
     --no-save) kwargs[no_save]=1 ;;
-    # Options of earlier versions, which Claude Code would otherwise get.
+    # Options of earlier versions, which the harness would otherwise get.
     -b | --build)
       warn "${argument} was replaced by the command: ${script_name} build"
       return 1
@@ -2070,7 +2070,7 @@ link_harness_files() {
 }
 
 # Print the relative path from the home directory PATH, in the container,
-# up to the home, such as ../../ for .claude/skills.
+# up to the home, such as ../../ for .config/app.
 climb_to_home() {
   declare path="$1" climb='../'
   while [[ "${path}" == */* ]]; do
@@ -2083,8 +2083,8 @@ climb_to_home() {
 # Symlink each entry in the host directory ~/SOURCE,
 # which run_container mounts at the same path in the container's home,
 # into STATE_PATH, the host directory of the home directory TARGET,
-# such as ~/.claude for ~/.config/claude,
-# using relative path ../.config/claude/<name> for that one.
+# such as ~/.app for ~/.config/app,
+# using relative path ../.config/app/<name> for that one.
 link_config_files() {
   declare source="$1" target="$2" config_target="$3"
   declare config_source="${HOME:?}/${source}"
@@ -3187,7 +3187,7 @@ build_images() {
 }
 
 # Do the command in kwargs[command]:
-# run Claude Code with args, as the options in kwargs, tools, packages,
+# run the harness with args, as the options in kwargs, tools, packages,
 # mounts and ports say; rebuild the images; list or build profiles or tools;
 # or clean the targets in args.
 run() {
