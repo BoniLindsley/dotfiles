@@ -56,7 +56,7 @@ def make_parser() -> argparse.ArgumentParser:
     add_command(
         subparsers,
         "pull",
-        commands.run_pull,
+        commands.run_deliver,
         "on the host: take the agent's bundles into the user's repository,"
         " fast-forwarding the sessions' branches,"
         " and say what is left to the user",

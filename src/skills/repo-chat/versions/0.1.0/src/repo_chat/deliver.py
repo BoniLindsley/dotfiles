@@ -28,7 +28,7 @@ INCOMING = ("repo-chat", "incoming")
 REFUSED = ("repo-chat", "refused")
 # pull's ref of each session is this prefix and the session's name,
 # under the namespace of the user's tools.
-PULLED_REFS = "refs/remotes/ai-agents/repo-chat/"
+DELIVERED_REFS = "refs/remotes/ai-agents/repo-chat/"
 # A bundle taken keeps its name until copied; its copy takes this suffix.
 _COPY_SUFFIX = ".copy"
 # The most entries of other names reported one by one.
@@ -38,7 +38,7 @@ _HEADS = "refs/heads/"
 _REMOTES = "refs/remotes/"
 
 
-def pull_bundles(project: str) -> Iterator[str]:
+def deliver_bundles(project: str) -> Iterator[str]:
     """Take the agent's bundles into the user's repository,
     yielding a line for each bundle and each thing left to the user."""
     if common.in_container():
@@ -56,7 +56,7 @@ def pull_bundles(project: str) -> Iterator[str]:
         ) as bundles, files.directory(user, INCOMING, create=True) as incoming:
             # Made where missing, so never None.
             assert bundles is not None and incoming is not None
-            yield from _Pull(user, bundles, incoming).run()
+            yield from _Delivery(user, bundles, incoming).run()
 
 
 class _Refusal(Exception):
@@ -88,7 +88,7 @@ def _text(data: bytes) -> str:
     return data.decode("utf-8", "replace")
 
 
-class _Pull:
+class _Delivery:
     """One run of pull,
     between the agent's bundles and the user's repository."""
 
@@ -238,7 +238,7 @@ class _Pull:
         and return the line reporting it;
         None where a push moved the branch as this was at work."""
         branch = _HEADS + common.BRANCH_PREFIX + session
-        ref = PULLED_REFS + session
+        ref = DELIVERED_REFS + session
         old_branch, old_ref = self.user.commit(branch), self.user.commit(ref)
         if old_ref is not None and self.user.contains(old_ref, tip):
             return "Removed the bundle of {}: it holds nothing new.".format(

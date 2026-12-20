@@ -13,7 +13,7 @@ from . import base
 
 SESSION = base.SESSION
 BRANCH = base.BRANCH
-PULLED_REF = "refs/remotes/ai-agents/repo-chat/" + SESSION
+DELIVERED_REF = "refs/remotes/ai-agents/repo-chat/" + SESSION
 NEW = "New from the user in {}:\n".format(SESSION)
 AGAIN = (
     "Nothing new from the user in {} since the agent read it;"
@@ -215,19 +215,19 @@ class ReadTest(base.SessionTest):
         tip = self.tip()
         self.git(self.user, "update-ref", "refs/heads/" + BRANCH, self.start)
         err = self.bad("read", SESSION)
-        self.assertIn("does not build on " + PULLED_REF, err)
+        self.assertIn("does not build on " + DELIVERED_REF, err)
         self.assertEqual(self.tip(), tip)
 
     def test_refuses_pulls_ref_or_the_branch_alone(self) -> None:
         self.send("First question?\n")
         self.ok("pull")
-        pulled = self.git(self.user, "rev-parse", PULLED_REF)
-        self.git(self.user, "update-ref", "-d", PULLED_REF)
+        pulled = self.git(self.user, "rev-parse", DELIVERED_REF)
+        self.git(self.user, "update-ref", "-d", DELIVERED_REF)
         err = self.bad("read", SESSION)
         self.assertIn(
-            "has the branch {}, but not {}".format(BRANCH, PULLED_REF), err
+            "has the branch {}, but not {}".format(BRANCH, DELIVERED_REF), err
         )
-        self.git(self.user, "update-ref", PULLED_REF, pulled)
+        self.git(self.user, "update-ref", DELIVERED_REF, pulled)
         self.git(self.user, "update-ref", "-d", "refs/heads/" + BRANCH)
         err = self.bad("read", SESSION)
         self.assertIn("has no branch " + BRANCH, err)

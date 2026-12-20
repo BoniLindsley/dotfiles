@@ -37,7 +37,7 @@ from typing import (
 )
 
 # Internal modules.
-from . import changes, common, files, git, pull, user_repository
+from . import changes, common, deliver, files, git, user_repository
 
 USER_REMOTE = "user"
 USER_REFS = "refs/remotes/{}/".format(USER_REMOTE)
@@ -512,12 +512,16 @@ def read(project: str, session: str) -> str:
         tip = repository.session_tip(session)
         # Taken before fetching, so that a push landing after waits
         # for the next read, as send refuses until then.
-        pulled = user.commit(pull.PULLED_REFS + session)
+        delivered = user.commit(deliver.DELIVERED_REFS + session)
         reply = user.commit(branch)
-        if pulled is None and reply is None:
+        if delivered is None and reply is None:
             return _NOT_PULLED.format(session)
-        if pulled is None or reply is None or not user.contains(reply, pulled):
-            raise _unreadable(user.path, session, pulled, reply)
+        if (
+            delivered is None
+            or reply is None
+            or not user.contains(reply, delivered)
+        ):
+            raise _unreadable(user.path, session, delivered, reply)
         repository.fetch(user.path)
         if repository.commit(reply) is None:
             raise common.ChatError(
@@ -526,15 +530,15 @@ def read(project: str, session: str) -> str:
             )
         # What the agent last read, as the agent's branch holds it.
         last = repository.merge_base(tip, reply)
-        start = _start(user, last, pulled, reply)
+        start = _start(user, last, delivered, reply)
         if start != reply:
             lines = [_NEW.format(session)] + _shown(user, start, reply)
-        elif pulled != reply:
-            lines = [_AGAIN.format(session)] + _shown(user, pulled, reply)
+        elif delivered != reply:
+            lines = [_AGAIN.format(session)] + _shown(user, delivered, reply)
         else:
             lines = [_NO_REPLY.format(session)]
         if not repository.contains(tip, reply):
-            # The agent's commits that the reply lacks can never be pulled.
+            # The agent's commits that the reply lacks can never be delivered.
             dropped = not repository.contains(reply, tip)
             if dropped:
                 lines += ["", _NOT_DELIVERED]
@@ -546,13 +550,16 @@ def read(project: str, session: str) -> str:
 
 
 def _unreadable(
-    user: str, session: str, pulled: Union[None, str], reply: Union[None, str]
+    user: str,
+    session: str,
+    delivered: Union[None, str],
+    reply: Union[None, str],
 ) -> common.ChatError:
     """Return the error refusing a reply that cannot be told
     from the agent's messages, by what the user's repository lacks."""
     branch = common.BRANCH_PREFIX + session
-    ref = pull.PULLED_REFS + session
-    if pulled is None:
+    ref = deliver.DELIVERED_REFS + session
+    if delivered is None:
         problem = (
             "has the branch {}, but not {},"
             " which `repo-chat pull` keeps at the agent's last message"
@@ -580,19 +587,19 @@ def _unreadable(
 
 
 def _start(
-    user: git.Repository, last: Union[None, str], pulled: str, reply: str
+    user: git.Repository, last: Union[None, str], delivered: str, reply: str
 ) -> str:
     """Return where the reply still to read starts in the user's repository:
-    at last, what the agent last read, where it lies from pulled to reply,
-    else at pulled."""
+    at last, what the agent last read, where it lies from delivered to reply,
+    else at delivered."""
     if (
         last is not None
         and user.commit(last) == last
-        and user.contains(last, pulled)
+        and user.contains(last, delivered)
         and user.contains(reply, last)
     ):
         return last
-    return pulled
+    return delivered
 
 
 def _shown(repository: git.Repository, base: str, tip: str) -> List[str]:

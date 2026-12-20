@@ -22,12 +22,12 @@ from . import base
 
 SESSION = base.SESSION
 BRANCH = base.BRANCH
-PULLED_REF = "refs/remotes/ai-agents/repo-chat/" + SESSION
+DELIVERED_REF = "refs/remotes/ai-agents/repo-chat/" + SESSION
 # base.NOW, as pull names what it keeps aside.
 STAMP = "20261219T233000Z"
 
 
-class PullTest(base.SessionTest):
+class DeliverTest(base.SessionTest):
     def setUp(self) -> None:
         super().setUp()
         self.incoming = os.path.join(self.user, "repo-chat", "incoming")
@@ -56,7 +56,7 @@ class PullTest(base.SessionTest):
         and pull's ref."""
         return (
             self.user_commit("refs/heads/" + BRANCH),
-            self.user_commit(PULLED_REF),
+            self.user_commit(DELIVERED_REF),
         )
 
     def read_bytes(self, path: str) -> bytes:
@@ -223,7 +223,7 @@ class PullTest(base.SessionTest):
         other = self.git(
             self.user, "commit-tree", "-m", "Other", "main^{tree}"
         )
-        self.git(self.user, "update-ref", PULLED_REF, other)
+        self.git(self.user, "update-ref", DELIVERED_REF, other)
         self.send("Second.\n")
         self.assertIn(
             "it does not build on ai-agents/repo-chat/{}".format(SESSION),
@@ -249,7 +249,7 @@ class PullTest(base.SessionTest):
         data = self.read_bytes(self.bundle())
         self.ok("pull")
         # As if pull's ref had been deleted by hand.
-        self.git(self.user, "update-ref", "-d", PULLED_REF)
+        self.git(self.user, "update-ref", "-d", DELIVERED_REF)
         self.write_bundle(data)
         self.assertEqual(
             self.ok("pull"),
