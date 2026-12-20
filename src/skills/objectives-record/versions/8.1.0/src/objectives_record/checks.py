@@ -41,7 +41,8 @@ _RECORD_ID = re.compile(r"^OR-(?:[OTDCA]|AC)[0-9]{3,}$")
 _DROPPED = re.compile(r"^- (commit_[k-z]{16}) dropped: ")
 
 
-def _fixed_lines(entries: List[layout.Entry]) -> List[str]:
+def fixed_lines(entries: List[layout.Entry]) -> List[str]:
+    """Entries' fixed lines not in their form, as path:line: text."""
     statuses = layout.OPEN | layout.FINISHED
     found = []
     for entry in entries:
@@ -150,12 +151,17 @@ def _log_ids_without_entries(
     return found
 
 
-def _version(index: List[str], version: str) -> List[str]:
-    named = "\n".join(
+def named_versions(index: List[str]) -> List[str]:
+    """The versions the index's version lines name, in order."""
+    return [
         match.group(1)
         for match in map(_VERSION_LINE.match, index)
         if match is not None
-    )
+    ]
+
+
+def _version(index: List[str], version: str) -> List[str]:
+    named = "\n".join(named_versions(index))
     if named and named == version:
         return []
     return [
@@ -289,7 +295,7 @@ def problems_without_git(
     entries = layout.read_entries(record)
     index = layout.read_lines(os.path.join(record, "OBJECTIVES.md"))
     return (
-        _fixed_lines(entries)
+        fixed_lines(entries)
         + _objectives_without_files(record, entries)
         + _other_forms(record, entries)
         + _id_ranges(record)
