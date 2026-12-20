@@ -1,12 +1,13 @@
-# responsibility: The host's `pull`: the agent's bundles taken into the user's
-# repository, checked, and fast-forwarded onto the sessions' branches.
-# |- The repository is bare: pull moves only refs,
+# responsibility: The host's `deliver`: the agent's bundles taken into
+# the user's repository, checked,
+# and fast-forwarded onto the sessions' branches.
+# |- The repository is bare: deliver moves only refs,
 #    and the user takes the messages into their clone with git pull.
 # |- A bundle is moved out of the agent's reach, then copied:
 #    git reads only the copy, which an agent holding the bundle open
 #    cannot change.
 # |- refs/remotes/ai-agents/repo-chat/SESSION marks the agent's latest
-#    commit pulled, from which the agent's side reads the user's reply.
+#    commit delivered, from which the agent's side reads the user's reply.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -23,10 +24,10 @@ from typing import Dict, Iterator, List, Tuple, Union
 from . import common, files, git, user_repository
 
 # Below the user's repository, beside git's files:
-# where pull takes bundles, and where it keeps those it refuses.
+# where deliver takes bundles, and where it keeps those it refuses.
 INCOMING = ("repo-chat", "incoming")
 REFUSED = ("repo-chat", "refused")
-# pull's ref of each session is this prefix and the session's name,
+# deliver's ref of each session is this prefix and the session's name,
 # under the namespace of the user's tools.
 DELIVERED_REFS = "refs/remotes/ai-agents/repo-chat/"
 # A bundle taken keeps its name until copied; its copy takes this suffix.
@@ -43,7 +44,7 @@ def deliver_bundles(project: str) -> Iterator[str]:
     yielding a line for each bundle and each thing left to the user."""
     if common.in_container():
         raise common.ChatError(
-            "pull runs on the host only,"
+            "deliver runs on the host only,"
             " where it can write the user's repository: run it there"
         )
     project = os.path.realpath(project)
@@ -89,7 +90,7 @@ def _text(data: bytes) -> str:
 
 
 class _Delivery:
-    """One run of pull,
+    """One run of deliver,
     between the agent's bundles and the user's repository."""
 
     def __init__(self, user: str, bundles: int, incoming: int) -> None:
@@ -98,7 +99,7 @@ class _Delivery:
         self.incoming = incoming
 
     def run(self) -> Iterator[str]:
-        """Take up what an interrupted pull left, then each bundle."""
+        """Take up what an interrupted deliver left, then each bundle."""
         # Listed first, so that what a leftover puts back waits.
         listed = sorted(os.listdir(self.bundles))
         said = False
@@ -129,10 +130,10 @@ class _Delivery:
                 )
             )
         if not said and not others:
-            yield "No bundles to pull."
+            yield "No bundles to deliver."
 
     def _take_up_leftovers(self) -> Iterator[str]:
-        """Finish what an interrupted pull left in incoming/:
+        """Finish what an interrupted deliver left in incoming/:
         a bundle taken but not copied, or a copy of one."""
         names = os.listdir(self.incoming)
         found = {}  # type: Dict[str, bool]
@@ -171,7 +172,7 @@ class _Delivery:
             if error.errno != errno.EXDEV:
                 raise
             raise common.ChatError(
-                "pull cannot move bundles from {}"
+                "deliver cannot move bundles from {}"
                 " into the user's repository {}, on another filesystem:"
                 " keep the project and the repository"
                 " on one filesystem".format(
@@ -233,7 +234,7 @@ class _Delivery:
         yield line
 
     def _fast_forward(self, session: str, tip: str) -> Union[None, str]:
-        """Fast-forward the session's branch and pull's ref to tip,
+        """Fast-forward the session's branch and deliver's ref to tip,
         or neither where tip holds nothing new or does not build on them,
         and return the line reporting it;
         None where a push moved the branch as this was at work."""
@@ -262,13 +263,13 @@ class _Delivery:
                 )
             )
         # Only fast-forwards: a branch that holds the agent's message,
-        # as where pull's ref was deleted, stays where it is.
+        # as where deliver's ref was deleted, stays where it is.
         updates = [(ref, tip, old_ref)]
         if old_branch is None or not self.user.contains(old_branch, tip):
             updates.insert(0, (branch, tip, old_branch))
         if not self._update(updates):
             return None
-        return "Pulled {}, at commit {}.".format(session, tip[:12])
+        return "Delivered {}, at commit {}.".format(session, tip[:12])
 
     def _check(self, path: str, data: bytes, branch: str) -> str:
         """Return the commit that the bundle at path, holding data,
@@ -324,7 +325,7 @@ class _Delivery:
         )
         try:
             self.user.output(
-                ["update-ref", "-m", "repo-chat pull", "--stdin"],
+                ["update-ref", "-m", "repo-chat deliver", "--stdin"],
                 data=lines.encode("utf-8"),
             )
         except common.ChatError:

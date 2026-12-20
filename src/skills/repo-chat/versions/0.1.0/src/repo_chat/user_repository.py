@@ -193,7 +193,7 @@ def make(repository: str, project: str) -> None:
             (KEY_PREFIX + "version", VERSION),
             (KEY_PREFIX + "project", project),
             # Pushes only add to what is there,
-            # so that replies build on what pull brought in;
+            # so that replies build on what deliver brought in;
             # the user may change these after.
             ("receive.denyNonFastForwards", "true"),
             ("receive.denyDeletes", "true"),

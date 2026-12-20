@@ -108,7 +108,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_a_command_runs_the_version_of_the_repository(self) -> None:
         self.link(self.make_repository())
-        self.assert_runs(["pull", "--x"], ["0.2.0", "pull", "--x"])
+        self.assert_runs(["deliver", "--x"], ["0.2.0", "deliver", "--x"])
 
     def test_version_is_the_repository_version_tool(self) -> None:
         self.link(self.make_repository())
@@ -126,7 +126,7 @@ class LauncherTest(unittest.TestCase):
         self.assert_refuses([], "expected a COMMAND")
 
     def test_refuses_a_project_not_set_up(self) -> None:
-        self.assert_refuses(["pull"], "repo-chat init")
+        self.assert_refuses(["deliver"], "repo-chat init")
 
     def test_refuses_a_link_of_another_form(self) -> None:
         repository = self.make_repository()
@@ -147,7 +147,7 @@ class LauncherTest(unittest.TestCase):
         ):
             with self.subTest(target=target):
                 self.link(target)
-                self.assert_refuses(["pull"], "not of the form")
+                self.assert_refuses(["deliver"], "not of the form")
                 os.unlink(
                     os.path.join(self.project, ".meta", "repo-chat", "user")
                 )
@@ -155,28 +155,28 @@ class LauncherTest(unittest.TestCase):
     def test_refuses_a_repository_that_is_missing(self) -> None:
         # As in a container started before init added the mount line.
         self.link(os.path.join(self.repositories, "flipbot.repo-chat.git"))
-        self.assert_refuses(["pull"], "is missing: run `repo-chat init`")
-        self.assert_refuses(["pull"], "start the container again")
+        self.assert_refuses(["deliver"], "is missing: run `repo-chat init`")
+        self.assert_refuses(["deliver"], "start the container again")
 
     def test_refuses_a_repository_of_another_project(self) -> None:
         self.link(
             self.make_repository(project=os.path.join(self.root, "other"))
         )
-        self.assert_refuses(["pull"], "is not the repository of")
+        self.assert_refuses(["deliver"], "is not the repository of")
 
     def test_refuses_a_repository_without_a_version(self) -> None:
         repository = os.path.join(self.repositories, "flipbot.repo-chat.git")
         subprocess.check_call(["git", "init", "-q", "--bare", repository])
         self.link(repository)
-        self.assert_refuses(["pull"], "is not the repository of")
+        self.assert_refuses(["deliver"], "is not the repository of")
 
     def test_refuses_a_version_not_installed(self) -> None:
         self.link(self.make_repository(version="0.3.0"))
-        self.assert_refuses(["pull"], "0.3.0")
+        self.assert_refuses(["deliver"], "0.3.0")
 
     def test_refuses_a_version_of_another_form(self) -> None:
         self.link(self.make_repository(version="../0.2.0"))
-        self.assert_refuses(["pull"], "not a version")
+        self.assert_refuses(["deliver"], "not a version")
 
 
 if __name__ == "__main__":

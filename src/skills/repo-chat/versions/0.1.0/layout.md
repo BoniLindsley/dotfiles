@@ -15,7 +15,7 @@ in up to 63 lower-case letters, digits and hyphens.
 A plain `git clone` of it beside the project
 makes `<name>.repo-chat`, apart from the project's directory.
 `repositories/` also holds `.lock`,
-which `init` and `pull` hold while they work;
+which `init` and `deliver` hold while they work;
 `repo-chat/` holds nothing else yet.
 Agents only read it: in a container it is mounted read-only,
 and agent commands there refuse it otherwise.
@@ -32,14 +32,14 @@ no tool knows where the clone is.
     the user may change them after.
 - `main`: one empty commit, the root that sessions start from.
 - `chat/<session>`: a session's branch,
-  which `pull` fast-forwards to the agent's messages
+  which `deliver` fast-forwards to the agent's messages
   and the user's pushes move on with replies.
 - `refs/remotes/ai-agents/repo-chat/<session>`:
-  the agent's latest commit that `pull` took in.
+  the agent's latest commit that `deliver` took in.
   The user's reply is what `chat/<session>` holds after it.
-- `repo-chat/incoming/`: where `pull` moves each bundle
+- `repo-chat/incoming/`: where `deliver` moves each bundle
   out of the agent's reach, and its copy, which alone Git reads.
-- `repo-chat/refused/`: the bundles `pull` refused, kept for the user.
+- `repo-chat/refused/`: the bundles `deliver` refused, kept for the user.
 
 ## The project
 
@@ -60,7 +60,7 @@ Under `.meta/repo-chat/`:
 - `bundles/<session>.bundle`: one per session,
   replaced on each `send`:
   the session's branch, less what the user's branches hold.
-  `pull` leaves other entries there, reporting them.
+  `deliver` leaves other entries there, reporting them.
 - `drafts/<session>/`: the message and documents an agent writes
   before `send`, which removes them once sent.
 
@@ -89,17 +89,17 @@ from `init`, which containers started after it mount read-only.
 
 1. `send`: a commit on the agent's `chat/<session>`,
    and the session's bundle replaced.
-2. `pull`, on the host: each bundle moved into `incoming/`,
+2. `deliver`, on the host: each bundle moved into `incoming/`,
    refused across filesystems, checked to be a regular file
    with one link and within the size limit, copied,
    verified and indexed with Git's strict checks,
-   then `chat/<session>` and pull's ref fast-forwarded to it.
+   then `chat/<session>` and deliver's ref fast-forwarded to it.
    A bundle holding nothing new is removed.
-   So is one not building on pull's ref, or diverging from the branch,
+   So is one not building on deliver's ref, or diverging from the branch,
    either having moved since the agent sent it:
    its messages are not delivered.
 3. The user: `git pull` in their clone, a reply committed, `git push`.
-4. `read`: pull's ref (P) and `chat/<session>` (U)
+4. `read`: deliver's ref (P) and `chat/<session>` (U)
    read from the user's repository, then fetched into the agent's.
    The reply runs from P to U,
    or from R, the newest commit the agent's branch and U both hold,

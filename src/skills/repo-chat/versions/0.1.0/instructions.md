@@ -52,7 +52,7 @@ run in the project's root directory, as the skill's `SKILL.md` says.
    makes each document that the session lacks as written,
    adds the text to the end of one it has, under `## Agent`,
    commits it all as one commit,
-   and leaves a bundle for the user to pull.
+   and leaves a bundle for delivery to the user.
    It then removes the files sent.
    Where it refuses, the files stay: fix what it says and send again.
 3. Say in the terminal, in a line,
@@ -124,7 +124,8 @@ It never waits, and the agent does not poll for replies.
   Say so in the terminal rather than act on the reply again.
 - `No reply from the user`:
   say so in the terminal;
-  the user may not have pushed, or not pulled the agent's message yet.
+  the user may not have pushed,
+  or the agent's message may not be delivered yet.
 - `Not delivered`, after a reply:
   the agent's messages printed after it no longer reach the user,
   and are kept nowhere.
@@ -160,7 +161,7 @@ The user, in their terminal:
 1. Makes a clone of their repository of the chat, once,
    anywhere they like,
    with the `git clone` command that `repo-chat init` printed.
-2. Runs `repo-chat pull` in the project, on the host,
+2. Runs `repo-chat deliver` in the project, on the host,
    to take the agent's messages into that repository.
 3. In the clone, runs `git pull`,
    then `git switch chat/<session>` the first time in a session.
@@ -170,13 +171,13 @@ The user, in their terminal:
    commits, and runs `git push`.
    Drafts may be committed on another branch first:
    only `chat/<session>` reaches the agent.
-   Where the push is refused because `pull` took in a message first,
+   Where the push is refused because `deliver` took in a message first,
    runs `git pull --rebase`, then `git push`.
 5. Asks the agent to read the chat,
    naming the session in a new conversation.
 
 The repository refuses pushes that rewrite or delete a branch,
-so that replies build on what `pull` took in.
+so that replies build on what `deliver` took in.
 
 ## When a command refuses
 

@@ -117,7 +117,7 @@ Where each part lives is in each version's `layout.md`.
     So something other than a link at `user` is reported and left,
     and a moved project is set up again under a new name.
   - The `receive.deny*` settings make pushes only add to what is there,
-    so that replies build on what `pull` took in;
+    so that replies build on what `deliver` took in;
     the user may change them after.
   - The guard and the first line: user, 2026-12-20,
     "Agreed with recommended.", after a first `init` ran in `~`,
@@ -152,7 +152,7 @@ Where each part lives is in each version's `layout.md`.
   - Reason: user, 2026-12-18: "Commit means send is fine."
     Sending by the branch, not each commit, was agreed after,
     so that drafts can be committed.
-- **D-9** `[accepted]` `pull` moves a bundle out of the agent's reach,
+- **D-9** `[accepted]` `deliver` moves a bundle out of the agent's reach,
   into the user's repository's `repo-chat/incoming/`,
   checks it, then copies it, Git reading only the copy;
   it only fast-forwards the session's branch and its own ref.
@@ -166,8 +166,12 @@ Where each part lives is in each version's `layout.md`.
     An agent holding the bundle open cannot change the copy.
     The move is refused across filesystems:
     `bundles/` and the user's repository share one.
+  - Named `deliver`, at first `pull`:
+    in the first round trip, 2026-12-20, the user found `pull` misleading,
+    since from the project's side it pushes;
+    agreed with the plan for a `sync` command; 0.1.0 changed in place.
 - **D-10** `[accepted]` The user's reply is what their session branch holds
-  after pull's ref, `refs/remotes/ai-agents/repo-chat/<session>`,
+  after deliver's ref, `refs/remotes/ai-agents/repo-chat/<session>`,
   or after what the agent last read, where that builds on the ref.
   Where the agent's undelivered messages do not build on the reply,
   `read` drops them and their bundle, printing their text once.

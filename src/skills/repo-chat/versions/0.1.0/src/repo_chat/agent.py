@@ -8,7 +8,7 @@
 #    the agent appends to them, never changing the user's text,
 #    and removes those settled.
 # |- read takes the user's reply from the user's repository,
-#    after what pull last took in there, which marks the agent's text.
+#    after what deliver last took in there, which marks the agent's text.
 # |- copy writes files as the agent last read them,
 #    from the user's repository, overwriting nothing.
 
@@ -76,9 +76,11 @@ _AGAIN = (
 )
 _NO_REPLY = (
     "No reply from the user in {}"
-    " since they pulled the agent's last message."
+    " since the agent's last message was delivered."
 )
-_NOT_PULLED = "No reply from the user in {}: they have not pulled it yet."
+_NOT_DELIVERED_YET = (
+    "No reply from the user in {}: the agent's message is not delivered yet."
+)
 # Then, after a reply, before the agent's messages that read drops.
 _NOT_DELIVERED = (
     "Not delivered, as it does not build on this reply;"
@@ -176,7 +178,7 @@ class _Repository(git.Repository):
         """Write the session's bundle for the user, replacing any waiting:
         its branch, less what the user's branches hold."""
         name = session + common.BUNDLE_SUFFIX
-        # Starting with a dot, unlike a session's name: pull leaves it.
+        # Starting with a dot, unlike a session's name: deliver leaves it.
         temporary = ".{}.{}".format(name, uuid.uuid4().hex)
         with files.directory(project, _BUNDLES, create=True) as bundles:
             try:
@@ -193,9 +195,10 @@ class _Repository(git.Repository):
                 size = os.stat(temporary, dir_fd=bundles).st_size
                 if size > common.BUNDLE_LIMIT:
                     raise common.ChatError(
-                        "the bundle of the messages the user has not pulled"
+                        "the bundle of the messages not yet delivered"
                         " would be {} bytes, over the {} bytes that"
-                        " `repo-chat pull` takes: ask the user to pull,"
+                        " `repo-chat deliver` takes:"
+                        " ask the user to deliver them,"
                         " then send again".format(size, common.BUNDLE_LIMIT)
                     )
                 os.rename(
@@ -515,7 +518,7 @@ def read(project: str, session: str) -> str:
         delivered = user.commit(deliver.DELIVERED_REFS + session)
         reply = user.commit(branch)
         if delivered is None and reply is None:
-            return _NOT_PULLED.format(session)
+            return _NOT_DELIVERED_YET.format(session)
         if (
             delivered is None
             or reply is None
@@ -562,20 +565,20 @@ def _unreadable(
     if delivered is None:
         problem = (
             "has the branch {}, but not {},"
-            " which `repo-chat pull` keeps at the agent's last message"
-            " pulled".format(branch, ref)
+            " which `repo-chat deliver` keeps at the agent's last message"
+            " delivered".format(branch, ref)
         )
         fix = "restore that ref"
     elif reply is None:
         problem = (
-            "has no branch {}, though `repo-chat pull`"
+            "has no branch {}, though `repo-chat deliver`"
             " took the agent's messages into it".format(branch)
         )
         fix = "restore the branch"
     else:
         problem = (
             "has the branch {}, which does not build on {},"
-            " the agent's last message pulled".format(branch, ref)
+            " the agent's last message delivered".format(branch, ref)
         )
         fix = "make the branch build on that ref again"
     return common.ChatError(
@@ -635,7 +638,7 @@ def copy(
             raise common.ChatError(
                 "the user's repository lacks the session {}"
                 " as the agent last read it:"
-                " the user has not pulled it yet".format(session)
+                " the agent's messages are not delivered yet".format(session)
             )
         found = _files_at(user, last, wanted)
     _check_target(target, found)

@@ -55,7 +55,7 @@ def make_parser() -> argparse.ArgumentParser:
     )
     add_command(
         subparsers,
-        "pull",
+        "deliver",
         commands.run_deliver,
         "on the host: take the agent's bundles into the user's repository,"
         " fast-forwarding the sessions' branches,"
@@ -83,7 +83,7 @@ def make_parser() -> argparse.ArgumentParser:
         " under '## Agent', ending it with an empty '## User',"
         " with any documents beside it,"
         " commit it all at once, and leave the session's bundle"
-        " for the user to pull; then remove FILE and the DOC files",
+        " for delivery to the user; then remove FILE and the DOC files",
     )
     send.add_argument(
         "session", metavar="SESSION", help="the session's name, as new prints"
@@ -124,7 +124,7 @@ def make_parser() -> argparse.ArgumentParser:
         " each change after '@@' and the nearest line above it, indented,"
         " with lines removed marked '-' and lines added '+';"
         " then the agent's messages that do not build on the reply,"
-        " which the user can no longer pull, as they are dropped",
+        " which can no longer be delivered, as they are dropped",
     )
     read.add_argument(
         "session", metavar="SESSION", help="the session's name, as new prints"

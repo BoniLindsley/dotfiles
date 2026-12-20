@@ -50,7 +50,10 @@ class ContainerTest(base.SessionTest):
             self.ok("new", "second-question"),
             base.TODAY + "-second-question\n",
         )
-        self.assertIn("they have not pulled it yet", self.ok("read", SESSION))
+        self.assertIn(
+            "the agent's message is not delivered yet",
+            self.ok("read", SESSION),
+        )
 
     def test_refuses_a_writable_repository(self) -> None:
         branches = self.branches()

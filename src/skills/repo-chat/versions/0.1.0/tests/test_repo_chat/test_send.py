@@ -52,7 +52,7 @@ class SendTest(base.SessionTest):
         )
         self.assertEqual(verified.returncode, 0, verified.stderr)
 
-    def pull(self) -> None:
+    def deliver(self) -> None:
         """Take the bundle into the user's repository, fast-forward only."""
         self.git(
             self.user, "fetch", "-q", self.bundle(), "{0}:{0}".format(BRANCH)
@@ -80,14 +80,14 @@ class SendTest(base.SessionTest):
         self.push_reply(write)
 
     def send_layout(self) -> None:
-        """Send a question in a document, layout.md, and pull it."""
+        """Send a question in a document, layout.md, and deliver it."""
         self.ok(
             "send",
             SESSION,
             self.message("See layout.md.\n"),
             self.document("layout.md", "# Layout\n\nA branch each?\n"),
         )
-        self.pull()
+        self.deliver()
 
     def test_sends_the_first_message(self) -> None:
         path = self.message(
@@ -118,7 +118,7 @@ class SendTest(base.SessionTest):
         self.assertFalse(os.path.lexists(path))
         self.assert_bundled(self.start)
 
-    def test_bundles_every_message_the_user_has_not_pulled(self) -> None:
+    def test_bundles_every_message_the_user_has_not_delivered(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
         first = self.tip()
         self.ok("send", SESSION, self.message("Second.\n"))
@@ -132,15 +132,15 @@ class SendTest(base.SessionTest):
     def test_bundles_only_what_the_user_lacks(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
         first = self.tip()
-        self.pull()
+        self.deliver()
         self.ok("send", SESSION, self.message("Second.\n"))
         self.assert_bundled(first)
-        self.pull()
+        self.deliver()
         self.assertEqual(self.git(self.user, "rev-parse", BRANCH), self.tip())
 
     def test_refuses_while_the_user_has_replied(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
-        self.pull()
+        self.deliver()
         self.reply("\nYes.\n")
         tip = self.tip()
         path = self.message("Second.\n")
@@ -151,7 +151,7 @@ class SendTest(base.SessionTest):
 
     def test_sends_after_the_reply_is_read(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
-        self.pull()
+        self.deliver()
         # Without a newline at the end, which send adds.
         reply = self.reply("\nYes.", extra="sketch.txt")
         self.read_reply()
@@ -169,7 +169,7 @@ class SendTest(base.SessionTest):
 
     def test_refuses_a_chat_md_that_is_not_a_file(self) -> None:
         self.ok("send", SESSION, self.message("First.\n"))
-        self.pull()
+        self.deliver()
         self.link("chat.md", "elsewhere.md")
         self.read_reply()
         tip = self.tip()

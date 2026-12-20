@@ -29,7 +29,7 @@ class CopyTest(base.SessionTest):
             self.message("See layout.md.\n"),
             self.document("layout.md", LAYOUT),
         )
-        self.ok("pull")
+        self.ok("deliver")
         self.target = self.path("data")
 
     def answer(self) -> str:
@@ -147,9 +147,9 @@ class CopyTest(base.SessionTest):
         err = self.bad("copy", "2026-12-19-other", "layout.md", self.target)
         self.assertIn("no session 2026-12-19-other", err)
 
-    def test_refuses_a_session_the_user_has_not_pulled(self) -> None:
+    def test_refuses_a_session_the_user_has_not_delivered(self) -> None:
         session = self.ok("new", "second").strip()
         self.ok("send", session, self.message("Second.\n"))
         err = self.bad("copy", session, "chat.md", self.target)
-        self.assertIn("the user has not pulled it yet", err)
+        self.assertIn("the agent's messages are not delivered yet", err)
         self.assertFalse(os.path.lexists(self.target))
