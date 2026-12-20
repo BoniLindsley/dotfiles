@@ -36,7 +36,7 @@ Run `repo-chat --version`.
 - It refuses, saying to run `repo-chat init`:
   the project's chat is not set up, or not visible here.
   Tell the user what it printed,
-  and that `repo-chat init`, run by them in the project on the host,
+  and that `repo-chat init`, run by them in the project's root on the host,
   sets the chat up or repairs it;
   a container started before that needs starting again.
   Agents never run `init`, which refuses to run in a container.

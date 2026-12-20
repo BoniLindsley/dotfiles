@@ -41,7 +41,8 @@ def make_parser() -> argparse.ArgumentParser:
         "init",
         commands.run_init,
         "on the host: set up the chat of the project"
-        " in the current directory, or repair it",
+        " whose root, the top of its git checkout,"
+        " is the current directory, or repair it",
     )
     init.add_argument(
         "name",

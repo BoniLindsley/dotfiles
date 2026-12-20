@@ -105,6 +105,10 @@ Where each part lives is in each version's `layout.md`.
   replaces a link of the wrong form,
   reports what it leaves, and refuses a repository
   without its keys, of another project or of another version.
+  It runs only at the top of a git worktree,
+  found by its `.git` without running git there,
+  naming the top where run below one;
+  its first line names the project and its directory.
   - Reason: agents cannot write the container's config,
     and must not write the user's repository,
     so the user runs `init` on the host.
@@ -115,6 +119,13 @@ Where each part lives is in each version's `layout.md`.
   - The `receive.deny*` settings make pushes only add to what is there,
     so that replies build on what `pull` took in;
     the user may change them after.
+  - The guard and the first line: user, 2026-12-20,
+    "Agreed with recommended.", after a first `init` ran in `~`,
+    setting up a chat for the home directory.
+    The guard misses a home directory that is itself a checkout;
+    the first line shows it at once.
+    Git is not run in the project:
+    on the host it would obey configuration that agents can write.
 - **D-7** `[accepted]` A branch per session in both repositories,
   `chat/<UTC date>-<slug>`, starting from the root on `main`,
   with `chat.md` at its top and documents beside it.

@@ -74,8 +74,9 @@ class ChatTest(unittest.TestCase):
         return os.path.join(self.root, *parts)
 
     def make_project(self, name: str) -> str:
+        """Make a project: the top of a git worktree, as init needs."""
         project = self.path(name)
-        os.mkdir(project)
+        subprocess.check_call(["git", "init", "-q", project])
         return project
 
     def meta(self, *parts: str, project: str = "") -> str:
