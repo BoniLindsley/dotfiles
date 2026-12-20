@@ -1,0 +1,102 @@
+# Layout of a chat, version 0.1.0
+
+Where each part of a project's chat lives, and what holds it there.
+For reviewing or changing the tool, and converting a chat;
+not needed to chat.
+Why it is so is in the skill's [DECISIONS.md](../../DECISIONS.md).
+
+## The user's repository
+
+`~/.local/share/ai-agents/repo-chat/<name>.git` on the host:
+a bare repository that `repo-chat init` makes,
+named by the project's directory unless the user names it,
+in up to 63 lower-case letters, digits and hyphens.
+Agents only read it: in a container it is mounted read-only,
+and agent commands there refuse it otherwise.
+The user replies in a clone of it, anywhere, and pushes to it;
+no tool knows where the clone is.
+
+- `config`, besides Git's keys:
+  - `ai-agents.repo-chat.version`: the version the chat follows,
+    which the launcher runs for every command but `init`;
+  - `ai-agents.repo-chat.project`: the project's absolute path,
+    which must be the directory the launcher runs in;
+  - `receive.denyNonFastForwards` and `receive.denyDeletes`, `true`,
+    so that pushes only add to what is there;
+    the user may change them after.
+- `main`: one empty commit, the root that sessions start from.
+- `chat/<session>`: a session's branch,
+  which `pull` fast-forwards to the agent's messages
+  and the user's pushes move on with replies.
+- `refs/remotes/ai-agents/repo-chat/<session>`:
+  the agent's latest commit that `pull` took in.
+  The user's reply is what `chat/<session>` holds after it.
+- `repo-chat/incoming/`: where `pull` moves each bundle
+  out of the agent's reach, and its copy, which alone Git reads.
+- `repo-chat/refused/`: the bundles `pull` refused, kept for the user.
+
+## The project
+
+Under `.meta/repo-chat/`:
+
+- `user`: a symbolic link to the user's repository,
+  exactly `<home>/.local/share/ai-agents/repo-chat/<name>.git`.
+  Agents can write it, so it is read, never followed,
+  and used only in that form,
+  the repository's `project` key confirming the pair.
+- `agent/`: the agent's repository, bare,
+  made by `repo-chat new` in the directory that `init` makes:
+  - `chat/<session>`: a session's branch, with the agent's messages,
+    moved on to the user's reply by `read`;
+  - `refs/remotes/user/`: the user's branches, as last fetched,
+    which bundles leave out.
+- `bundles/<session>.bundle`: one per session,
+  replaced on each `send`:
+  the session's branch, less what the user's branches hold.
+  `pull` leaves other entries there, reporting them.
+- `drafts/<session>/`: the message and documents an agent writes
+  before `send`, which removes them once sent.
+
+`.meta/dockered-claude/config` gets a line `mount = <repository>`
+from `init`, which containers started after it mount read-only.
+
+## A session
+
+- Its name: the date it started in UTC, a hyphen and a slug,
+  `YYYY-MM-DD-<slug>`, the slug in up to 63 lower-case letters,
+  digits and hyphens, starting with a letter or digit.
+- Its files, at the top of its branch:
+  `chat.md`, and documents beside it,
+  named as the slug is, then `.md`.
+  Other files the user adds are shown by `read` but not written by agents.
+- The agent's commits: by `Agent <agent@repo-chat.invalid>`,
+  subject `agent: ` and the message's first line,
+  up to 72 characters.
+  Each appends the message to `chat.md` under `## Agent`,
+  makes or appends to documents, the latter under `## Agent`,
+  and removes the documents settled.
+- Limits: a message or a document up to 1 MiB, a bundle up to 16 MiB.
+
+## The round
+
+1. `send`: a commit on the agent's `chat/<session>`,
+   and the session's bundle replaced.
+2. `pull`, on the host: each bundle moved into `incoming/`,
+   refused across filesystems, checked to be a regular file
+   with one link and within the size limit, copied,
+   verified and indexed with Git's strict checks,
+   then `chat/<session>` and pull's ref fast-forwarded to it.
+   A bundle holding nothing new is removed.
+   So is one not building on pull's ref, or diverging from the branch,
+   either having moved since the agent sent it:
+   its messages are not delivered.
+3. The user: `git pull` in their clone, a reply committed, `git push`.
+4. `read`: pull's ref (P) and `chat/<session>` (U)
+   read from the user's repository, then fetched into the agent's.
+   The reply runs from P to U,
+   or from R, the newest commit the agent's branch and U both hold,
+   where R builds on P and U on R.
+   The agent's branch moves to U;
+   its commits that U lacks are printed as not delivered,
+   and the session's bundle deleted.
+   Refused: U not building on P, and U or P missing without the other.
