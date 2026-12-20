@@ -52,12 +52,25 @@ def deliver_bundles(project: str) -> Iterator[str]:
         user = user_repository.linked(
             project, fix="run `repo-chat init` in the project"
         )
-        with files.directory(
-            project, _BUNDLES, create=True
-        ) as bundles, files.directory(user, INCOMING, create=True) as incoming:
-            # Made where missing, so never None.
-            assert bundles is not None and incoming is not None
-            yield from _Delivery(user, bundles, incoming).run()
+        said = False
+        for line in take_bundles(project, user):
+            said = True
+            yield line
+        if not said:
+            yield "No bundles to deliver."
+
+
+def take_bundles(project: str, user: str) -> Iterator[str]:
+    """Take the agent's bundles in the project into the user's repository,
+    whose lock the caller holds,
+    yielding a line for each bundle and each thing left to the user,
+    and none where there is nothing."""
+    with files.directory(
+        project, _BUNDLES, create=True
+    ) as bundles, files.directory(user, INCOMING, create=True) as incoming:
+        # Made where missing, so never None.
+        assert bundles is not None and incoming is not None
+        yield from _Delivery(user, bundles, incoming).run()
 
 
 class _Refusal(Exception):
@@ -102,10 +115,7 @@ class _Delivery:
         """Take up what an interrupted deliver left, then each bundle."""
         # Listed first, so that what a leftover puts back waits.
         listed = sorted(os.listdir(self.bundles))
-        said = False
-        for line in self._take_up_leftovers():
-            said = True
-            yield line
+        yield from self._take_up_leftovers()
         others = []  # type: List[str]
         for name in listed:
             if name.startswith("."):
@@ -115,7 +125,6 @@ class _Delivery:
             if not session:
                 others.append(name)
             elif self._take(name):
-                said = True
                 yield from self._copy(session)
         for name in others[:_OTHERS_SHOWN]:
             yield (
@@ -129,8 +138,6 @@ class _Delivery:
                     len(others) - _OTHERS_SHOWN, files.shown(_BUNDLES)
                 )
             )
-        if not said and not others:
-            yield "No bundles to deliver."
 
     def _take_up_leftovers(self) -> Iterator[str]:
         """Finish what an interrupted deliver left in incoming/:
