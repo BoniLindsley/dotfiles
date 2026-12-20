@@ -309,3 +309,26 @@ Where each part lives is in each version's `layout.md`.
     Git run on the agent's repository on the host
     would obey its configuration, such as `core.fsmonitor`.
   - Rejected: `sync --no-push`, and `sync` committing for the user to push.
+  - What is staged is committed after the delivery and the fetch,
+    which leave the clone's files alone,
+    so that a switch (D-20) can refuse first.
+- **D-20** `[accepted]` `repo-chat sync PART` switches sessions in the clone:
+  to the session named PART, else the one alone whose name holds it;
+  on `main` with no PART, to the session with the agent's newest message;
+  on a session's branch with no PART, it stays.
+  It refuses to switch with changes not committed, staged or not;
+  untracked files go with it, unless Git refuses.
+  It then syncs the session it switched to,
+  and says where the session left has commits not sent.
+  - Reason: user, 2026-12-20, on switching in the clone:
+    "switching to the session in the chat clone
+    needed autocompleting for a long name."
+    Then "Agreed with recommendation.",
+    switching being part of the one command the user runs (D-19).
+  - The agent's newest message, by the dates of its commits,
+    not the branch's newest commit, which may be the user's own reply.
+  - The branch made is not set to track its remote branch:
+    Git refuses that where the clone fetches only some branches,
+    and `sync` pushes by name.
+  - Rejected: shorter branch names without the date,
+    and leaving it to Git's completion.

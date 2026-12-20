@@ -164,9 +164,13 @@ The user, in their terminal on the host:
    with the `git clone` command that `repo-chat init` printed.
 2. In the clone, runs `repo-chat sync`,
    which delivers the agent's messages into the repository
-   and takes them into the clone,
-   then `git switch chat/<session>` the first time in a session,
-   as `sync` says.
+   and takes them into the clone.
+   On `main`, it switches to the session
+   with the agent's newest message.
+   `repo-chat sync PART` switches to the one session
+   whose name holds PART, such as its slug,
+   as `sync` says where another session has news.
+   Neither switches with changes not committed.
 3. Replies at the end of `chat.md`,
    under the empty `## User` heading that ends the agent's message,
    and inline in the documents,
@@ -183,7 +187,8 @@ The user, in their terminal on the host:
 5. Asks the agent to read the chat,
    naming the session in a new conversation.
 
-On a branch not under `chat/`, such as `main`,
+On a branch not under `chat/`,
+or on `main` with no session to switch to,
 `sync` only takes in:
 drafts may be committed on another branch first,
 as only `chat/<session>` reaches the agent.

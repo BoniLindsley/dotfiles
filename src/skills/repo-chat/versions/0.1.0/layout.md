@@ -111,9 +111,17 @@ from `init`, which containers started after it mount read-only.
    refused where the project's link names another repository,
    while a rebase, merge, cherry-pick or revert is half done,
    or where conflicts are left;
-   on `chat/<session>`, what is staged committed as `user: reply`;
    the bundles delivered as in 2;
    the repository's branches fetched into `refs/remotes/origin/`;
+   given PART, a switch to the session named so,
+   else the one alone whose name holds it;
+   on `main` without, to the session
+   whose newest commit by the agent is the newest;
+   refused with changes not committed, staged or not,
+   and the branch made from `origin/chat/<session>` where missing,
+   not tracking it;
+   without a switch, on `chat/<session>`,
+   what is staged committed as `user: reply`;
    where `origin/chat/<session>` holds commits that HEAD lacks,
    `git rebase --autostash` onto it, pushing nothing;
    else HEAD pushed to `chat/<session>` where ahead of it.

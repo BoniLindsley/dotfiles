@@ -40,7 +40,7 @@ def run_deliver(arguments: argparse.Namespace) -> int:
 
 
 def run_sync(arguments: argparse.Namespace) -> int:
-    for line in sync.sync(os.getcwd()):
+    for line in sync.sync(os.getcwd(), arguments.part):
         common.write_text(line + "\n")
     return 0
 

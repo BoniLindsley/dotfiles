@@ -3,6 +3,8 @@
 #    each run goes one way, after committing what is staged:
 #    it takes in what is new, rebasing the user's commits on it,
 #    or else pushes them.
+# |- Given part of a session's name, or on main, it first switches
+#    to that session, or to the agent's newest, with nothing uncommitted.
 # |- In the project's root, it does what deliver does.
 # |- Git runs in the clone as the user's own git would, hooks and all,
 #    so sync refuses a clone in a chat's project, which agents can write.
@@ -13,7 +15,7 @@
 # Standard libraries.
 import os
 
-from typing import Dict, Iterator, List
+from typing import Dict, Iterable, Iterator, List
 
 # Internal modules.
 from . import common, deliver, files, git, user_repository
@@ -37,9 +39,10 @@ _UNFINISHED = (
 _PATHS_SHOWN = 10
 
 
-def sync(directory: str) -> Iterator[str]:
+def sync(directory: str, part: str = "") -> Iterator[str]:
     """Run sync in directory, yielding what to tell the user:
-    in the project's root, a delivery; elsewhere, a round in a clone."""
+    in the project's root, a delivery; elsewhere, a round in a clone,
+    on the session that part of its name picks, if given."""
     if common.in_container():
         raise common.ChatError(
             "sync runs on the host only,"
@@ -48,17 +51,52 @@ def sync(directory: str) -> Iterator[str]:
     with files.directory(directory, common.CHAT) as chat:
         in_project = chat is not None
     if in_project:
+        if part:
+            raise common.ChatError(
+                "in a project's root, sync delivers, taking no session's"
+                " name: run `repo-chat sync {}` in your clone"
+                " to switch to the session there".format(common.clean(part))
+            )
         yield from deliver.deliver_bundles(directory)
         return
     repositories = user_repository.repositories_directory()
     clone = _find_clone(os.path.realpath(directory), repositories)
     with user_repository.lock(repositories):
-        yield from clone.sync()
+        yield from clone.sync(part)
 
 
 def _within(path: str, directory: str) -> bool:
     """Return whether path is directory or below it, both absolute."""
     return path == directory or path.startswith(directory.rstrip("/") + "/")
+
+
+def _matching(part: str, sessions: Iterable[str]) -> str:
+    """Return the session that part of its name picks:
+    the one named so, else the one alone whose name holds it;
+    refusing none or several."""
+    shown = common.clean(part)
+    if part.startswith(common.BRANCH_PREFIX):
+        part = part[len(common.BRANCH_PREFIX) :]
+    if not part:
+        raise common.ChatError(
+            "{!r} names no session: give part of a session's name,"
+            " such as its slug".format(shown)
+        )
+    if part in sessions:
+        return part
+    found = sorted(name for name in sessions if part in name)
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise common.ChatError(
+            "{!r} is in the names of several sessions, {}:"
+            " give more of the name".format(shown, _listed(found))
+        )
+    raise common.ChatError(
+        "{!r} is in no session's name; the sessions are {}".format(
+            shown, _listed(sorted(sessions)) or "none yet"
+        )
+    )
 
 
 def _listed(paths: List[str]) -> str:
@@ -149,9 +187,11 @@ class _Clone(git.Worktree):
         self.repository = repository
         self.project = project
 
-    def sync(self) -> Iterator[str]:
-        """Commit what is staged on a session's branch,
-        take in the agent's bundles and fetch,
+    def sync(self, part: str) -> Iterator[str]:
+        """Take in the agent's bundles and fetch;
+        switch to the session that part of its name picks,
+        or from main to the agent's newest, where there is one;
+        commit what is staged on a session's branch,
         then take in what is new on the branch, or else push it;
         with the host's lock held."""
         user = user_repository.linked(
@@ -178,12 +218,6 @@ class _Clone(git.Worktree):
             _HEADS + common.BRANCH_PREFIX
         ):
             session = branch[len(_HEADS + common.BRANCH_PREFIX) :]
-        if session and self.staged():
-            self.run(["commit", "-q", "-m", SUBJECT])
-            # Without its commit, which a rebase on what is new replaces.
-            yield "Committed what was staged on {}.".format(
-                common.clean(common.BRANCH_PREFIX + session)
-            )
         yield from deliver.take_bundles(self.project, user)
         before = self._sessions()
         # Every branch, whatever the clone's configuration fetches,
@@ -198,13 +232,31 @@ class _Clone(git.Worktree):
             ]
         )
         after = self._sessions()
+        target = session
+        if part:
+            target = _matching(part, after)
+        elif branch == _HEADS + user_repository.BRANCH:
+            target = self._newest(after)
         for name, commit in sorted(after.items()):
-            if name != session and before.get(name) != commit:
-                yield "New on {0}: `git switch {0}`, then sync.".format(
-                    common.clean(common.BRANCH_PREFIX + name)
+            if name != target and before.get(name) != commit:
+                yield "New on {}: `repo-chat sync {}`.".format(
+                    common.clean(common.BRANCH_PREFIX + name),
+                    common.clean(name),
                 )
-        if session:
-            yield from self._sync_session(common.BRANCH_PREFIX + session)
+        switched = target != session
+        if switched:
+            yield from self._switch(session, target, part)
+        elif session and self.staged():
+            # Before taking in what is new, which would put it back unstaged.
+            self.run(["commit", "-q", "-m", SUBJECT])
+            # Without its commit, which a rebase on what is new replaces.
+            yield "Committed what was staged on {}.".format(
+                common.clean(common.BRANCH_PREFIX + session)
+            )
+        if target:
+            yield from self._sync_session(
+                common.BRANCH_PREFIX + target, switched
+            )
             return
         where = (
             "a detached HEAD"
@@ -264,9 +316,104 @@ class _Clone(git.Worktree):
                 found[ref[len(prefix) :]] = commit
         return found
 
-    def _sync_session(self, branch: str) -> Iterator[str]:
+    def _newest(self, sessions: Dict[str, str]) -> str:
+        """Return the session with the agent's newest message,
+        or "" where there is none."""
+        newest = ""
+        latest = (-1, "")
+        for name in sessions:
+            when = self.run(
+                [
+                    "log",
+                    "-1",
+                    "--format=%ct",
+                    "--fixed-strings",
+                    "--author=<{}>".format(common.AGENT_EMAIL),
+                    _REMOTE_REFS + common.BRANCH_PREFIX + name,
+                    "--",
+                ]
+            ).strip()
+            if when and (int(when), name) > latest:
+                latest = (int(when), name)
+                newest = name
+        return newest
+
+    def _switch(self, session: str, target: str, part: str) -> Iterator[str]:
+        """Switch from the session's branch, if on one, to the target's,
+        made from its remote branch where missing,
+        refusing with anything uncommitted."""
+        branch = common.BRANCH_PREFIX + target
+        shown = common.clean(branch)
+        changed = self.paths(
+            ["diff", "--cached", "--name-only", "-z"]
+        ) + self.paths(["diff", "--name-only", "-z"])
+        if changed:
+            again = "repo-chat sync"
+            if part:
+                again += " " + common.clean(part)
+            raise common.ChatError(
+                "not switching to {} with changes not committed in {},"
+                " to {}: on a session's branch, `git add` them"
+                " and run `repo-chat sync` to send them, or set them"
+                " aside; then run `{}` again".format(
+                    shown,
+                    common.clean(self.path),
+                    _listed(sorted(set(changed))),
+                    again,
+                )
+            )
+        if self.commit(_HEADS + branch) is None:
+            # Not tracking it, which git refuses where the clone's
+            # configuration fetches only some branches; sync pushes by name.
+            command = [
+                "switch",
+                "-q",
+                "--no-track",
+                "-c",
+                branch,
+                _REMOTE_REFS + branch,
+            ]
+        else:
+            command = ["switch", "-q", branch]
+        result = self.attempt(command)
+        if result.returncode != 0:
+            raise common.ChatError(
+                "git refused to switch to {}, leaving the clone as it was:"
+                " {}".format(
+                    shown,
+                    common.clean(
+                        result.stderr.decode("utf-8", "replace").strip(),
+                        keep="\n\t",
+                    ),
+                )
+            )
+        yield "Switched to {}.".format(shown)
+        if not session:
+            return
+        left = common.BRANCH_PREFIX + session
+        if self.commit(_REMOTE_REFS + left) is None:
+            return
+        ahead = int(
+            self.run(
+                [
+                    "rev-list",
+                    "--count",
+                    _REMOTE_REFS + left + ".." + _HEADS + left,
+                ]
+            )
+        )
+        if ahead:
+            yield "Not sent from {}: {}; `repo-chat sync {}` sends {}.".format(
+                common.clean(left),
+                "a commit" if ahead == 1 else "{} commits".format(ahead),
+                common.clean(session),
+                "it" if ahead == 1 else "them",
+            )
+
+    def _sync_session(self, branch: str, switched: bool) -> Iterator[str]:
         """Take in what is new on the session's branch, if anything,
-        or else push it."""
+        or else push it; quiet where there is neither just after
+        switching to it."""
         shown = common.clean(branch)
         remote = _REMOTE_REFS + branch
         tip = self.commit(remote)
@@ -283,6 +430,10 @@ class _Clone(git.Worktree):
             return
         left = _listed(self._not_staged())
         if head == tip:
+            if switched:
+                if left:
+                    yield "Not staged on {}: {}.".format(shown, left)
+                return
             if left:
                 yield (
                     "Nothing to send on {}. Not staged: {};"
