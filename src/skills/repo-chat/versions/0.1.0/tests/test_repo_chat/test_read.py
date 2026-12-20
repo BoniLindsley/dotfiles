@@ -11,23 +11,23 @@ import os
 # Internal modules.
 from . import base
 
-SESSION = base.SESSION
+THREAD = base.THREAD
 BRANCH = base.BRANCH
-DELIVERED_REF = "refs/remotes/ai-agents/repo-chat/" + SESSION
-NEW = "New from the user in {}:\n".format(SESSION)
+DELIVERED_REF = "refs/remotes/ai-agents/repo-chat/" + THREAD
+NEW = "New from the user in {}:\n".format(THREAD)
 AGAIN = (
     "Nothing new from the user in {} since the agent read it;"
-    " the last reply again:\n".format(SESSION)
+    " the last reply again:\n".format(THREAD)
 )
 ANSWER = "\n=== chat.md\n@@\n  ## User\n+ Yes.\n"
 
 
-class ReadTest(base.SessionTest):
+class ReadTest(base.ThreadTest):
     def send(self, text: str, *documents: str) -> None:
-        self.ok("send", SESSION, self.message(text), *documents)
+        self.ok("send", THREAD, self.message(text), *documents)
 
     def read(self) -> str:
-        return self.ok("read", SESSION)
+        return self.ok("read", THREAD)
 
     def write(self, clone: str, name: str, data: bytes) -> None:
         with open(os.path.join(clone, name), "wb") as file:
@@ -119,7 +119,7 @@ class ReadTest(base.SessionTest):
         self.git(self.clone, "commit", "-q", "--allow-empty", "-m", "Go on")
         self.git(self.clone, "push", "-q", "origin", BRANCH)
         self.assertEqual(
-            self.read(), NEW + "\nNo change to the session's files.\n"
+            self.read(), NEW + "\nNo change to the thread's files.\n"
         )
 
     def test_prints_only_what_is_new_since_the_agent_read(self) -> None:
@@ -150,7 +150,7 @@ class ReadTest(base.SessionTest):
         tip = self.tip()
         no_reply = (
             "No reply from the user in {}"
-            " since the agent's last message was delivered.\n".format(SESSION)
+            " since the agent's last message was delivered.\n".format(THREAD)
         )
         self.assertEqual(self.read(), no_reply)
         self.assertEqual(self.tip(), tip)
@@ -164,7 +164,7 @@ class ReadTest(base.SessionTest):
     def test_says_when_nothing_is_delivered_yet(self) -> None:
         not_delivered = (
             "No reply from the user in {}:"
-            " the agent's message is not delivered yet.\n".format(SESSION)
+            " the agent's message is not delivered yet.\n".format(THREAD)
         )
         self.assertEqual(self.read(), not_delivered)
         self.send("First question?\n")
@@ -214,7 +214,7 @@ class ReadTest(base.SessionTest):
         self.ok("deliver")
         tip = self.tip()
         self.git(self.user, "update-ref", "refs/heads/" + BRANCH, self.start)
-        err = self.bad("read", SESSION)
+        err = self.bad("read", THREAD)
         self.assertIn("does not build on " + DELIVERED_REF, err)
         self.assertEqual(self.tip(), tip)
 
@@ -223,23 +223,23 @@ class ReadTest(base.SessionTest):
         self.ok("deliver")
         delivered = self.git(self.user, "rev-parse", DELIVERED_REF)
         self.git(self.user, "update-ref", "-d", DELIVERED_REF)
-        err = self.bad("read", SESSION)
+        err = self.bad("read", THREAD)
         self.assertIn(
             "has the branch {}, but not {}".format(BRANCH, DELIVERED_REF), err
         )
         self.git(self.user, "update-ref", DELIVERED_REF, delivered)
         self.git(self.user, "update-ref", "-d", "refs/heads/" + BRANCH)
-        err = self.bad("read", SESSION)
+        err = self.bad("read", THREAD)
         self.assertIn("has no branch " + BRANCH, err)
 
-    def test_refuses_a_session_not_started(self) -> None:
+    def test_refuses_a_thread_not_started(self) -> None:
         err = self.bad("read", "other-" + base.TODAY)
         self.assertIn("start one with `repo-chat new SLUG`", err)
         err = self.bad("read", "first-question")
-        self.assertIn("is not a session's name", err)
+        self.assertIn("is not a thread's name", err)
         # The form names had before, the date first.
         err = self.bad("read", base.TODAY + "-first-question")
-        self.assertIn("is not a session's name", err)
+        self.assertIn("is not a thread's name", err)
 
     def test_works_with_safe_bare_repository_explicit(self) -> None:
         self.answer()

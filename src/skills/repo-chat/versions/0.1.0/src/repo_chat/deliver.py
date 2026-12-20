@@ -1,12 +1,12 @@
 # responsibility: The host's `deliver`: the agent's bundles taken into
 # the user's repository, checked,
-# and fast-forwarded onto the sessions' branches.
+# and fast-forwarded onto the threads' branches.
 # |- The repository is bare: deliver moves only refs,
 #    and the user takes the messages into their clone with git pull.
 # |- A bundle is moved out of the agent's reach, then copied:
 #    git reads only the copy, which an agent holding the bundle open
 #    cannot change.
-# |- refs/remotes/ai-agents/repo-chat/SESSION marks the agent's latest
+# |- refs/remotes/ai-agents/repo-chat/THREAD marks the agent's latest
 #    commit delivered, from which the agent's side reads the user's reply.
 
 # Need Python 3.5 support.
@@ -27,7 +27,7 @@ from . import common, files, git, user_repository
 # where deliver takes bundles, and where it keeps those it refuses.
 INCOMING = ("repo-chat", "incoming")
 REFUSED = ("repo-chat", "refused")
-# deliver's ref of each session is this prefix and the session's name,
+# deliver's ref of each thread is this prefix and the thread's name,
 # under the namespace of the user's tools.
 DELIVERED_REFS = "refs/remotes/ai-agents/repo-chat/"
 # A bundle taken keeps its name until copied; its copy takes this suffix.
@@ -74,11 +74,11 @@ def take_bundles(project: str, user: str) -> Iterator[str]:
 
 
 def bundles_waiting(project: str) -> bool:
-    """Return whether a session's bundle waits in the project,
+    """Return whether a thread's bundle waits in the project,
     locking nothing and moving nothing."""
     with files.directory(project, _BUNDLES) as bundles:
         return bundles is not None and any(
-            _session_of(name, common.BUNDLE_SUFFIX)
+            _thread_of(name, common.BUNDLE_SUFFIX)
             for name in os.listdir(bundles)
         )
 
@@ -92,11 +92,11 @@ class _Refusal(Exception):
         self.details = details
 
 
-def _session_of(name: str, suffix: str) -> str:
-    """Return the session that name is of with suffix, or "" if none."""
-    session = name[: -len(suffix)]
-    if name.endswith(suffix) and common.SESSION_PATTERN.match(session):
-        return session
+def _thread_of(name: str, suffix: str) -> str:
+    """Return the thread that name is of with suffix, or "" if none."""
+    thread = name[: -len(suffix)]
+    if name.endswith(suffix) and common.THREAD_PATTERN.match(thread):
+        return thread
     return ""
 
 
@@ -131,20 +131,20 @@ class _Delivery:
             if name.startswith("."):
                 # Names that send writes before renaming them into place.
                 continue
-            session = _session_of(name, common.BUNDLE_SUFFIX)
-            if not session:
+            thread = _thread_of(name, common.BUNDLE_SUFFIX)
+            if not thread:
                 others.append(name)
             elif self._take(name):
-                yield from self._copy(session)
+                yield from self._copy(thread)
         for name in others[:_OTHERS_SHOWN]:
             yield (
-                "Left {}: not a session's bundle, SESSION.bundle;"
+                "Left {}: not a thread's bundle, THREAD.bundle;"
                 " remove it.".format(files.shown(_BUNDLES + (name,)))
             )
         if len(others) > _OTHERS_SHOWN:
             yield (
                 "Left {} more entries in {}"
-                " that are not sessions' bundles.".format(
+                " that are not threads' bundles.".format(
                     len(others) - _OTHERS_SHOWN, files.shown(_BUNDLES)
                 )
             )
@@ -155,25 +155,25 @@ class _Delivery:
         names = os.listdir(self.incoming)
         found = {}  # type: Dict[str, bool]
         for name in names:
-            session = _session_of(name, common.BUNDLE_SUFFIX)
-            if session:
-                found[session] = True
-            session = _session_of(name, _COPY_SUFFIX)
-            if session:
-                found.setdefault(session, False)
-        for session, taken in sorted(found.items()):
-            copy = session + _COPY_SUFFIX
+            thread = _thread_of(name, common.BUNDLE_SUFFIX)
+            if thread:
+                found[thread] = True
+            thread = _thread_of(name, _COPY_SUFFIX)
+            if thread:
+                found.setdefault(thread, False)
+        for thread, taken in sorted(found.items()):
+            copy = thread + _COPY_SUFFIX
             if not taken:
                 data = files.read_file(
                     self.incoming, INCOMING + (copy,), common.BUNDLE_LIMIT
                 )
                 assert data is not None
-                yield from self._apply(session, data)
+                yield from self._apply(thread, data)
                 continue
             if copy in names:
                 # Maybe partial: the bundle taken goes once its copy is whole.
                 os.unlink(copy, dir_fd=self.incoming)
-            yield from self._copy(session)
+            yield from self._copy(thread)
 
     def _take(self, name: str) -> bool:
         """Move a bundle into incoming/, out of the agent's reach,
@@ -198,10 +198,10 @@ class _Delivery:
             ) from None
         return True
 
-    def _copy(self, session: str) -> Iterator[str]:
-        """Check the bundle taken for the session as a file,
+    def _copy(self, thread: str) -> Iterator[str]:
+        """Check the bundle taken for the thread as a file,
         copy it and apply the copy, or keep it aside as it is."""
-        name = session + common.BUNDLE_SUFFIX
+        name = thread + common.BUNDLE_SUFFIX
         limit = common.BUNDLE_LIMIT
         # Its type is checked before opening it, which can no longer race.
         status = os.stat(name, dir_fd=self.incoming, follow_symlinks=False)
@@ -222,19 +222,19 @@ class _Delivery:
                 # Grown since, through a descriptor that the agent kept open.
                 reason = "it is over {} bytes".format(limit)
         if data is None:
-            yield self._keep(session, name, _Refusal(reason))
+            yield self._keep(thread, name, _Refusal(reason))
             return
-        files.write_new_file(self.incoming, session + _COPY_SUFFIX, data)
+        files.write_new_file(self.incoming, thread + _COPY_SUFFIX, data)
         # The copy is whole on disk before the bundle goes.
         os.fsync(self.incoming)
         os.unlink(name, dir_fd=self.incoming)
-        yield from self._apply(session, data)
+        yield from self._apply(thread, data)
 
-    def _apply(self, session: str, data: bytes) -> Iterator[str]:
-        """Check the copy of the session's bundle, whose content is data,
-        then fast-forward the session to it, or drop or keep it."""
-        copy = session + _COPY_SUFFIX
-        branch = _HEADS + common.BRANCH_PREFIX + session
+    def _apply(self, thread: str, data: bytes) -> Iterator[str]:
+        """Check the copy of the thread's bundle, whose content is data,
+        then fast-forward the thread to it, or drop or keep it."""
+        copy = thread + _COPY_SUFFIX
+        branch = _HEADS + common.BRANCH_PREFIX + thread
         try:
             tip = self._check(
                 os.path.join(self.user.path, *(INCOMING + (copy,))),
@@ -242,25 +242,25 @@ class _Delivery:
                 branch,
             )
         except _Refusal as refusal:
-            yield self._keep(session, copy, refusal)
+            yield self._keep(thread, copy, refusal)
             return
         line = None  # type: Union[None, str]
         while line is None:
-            line = self._fast_forward(session, tip)
+            line = self._fast_forward(thread, tip)
         os.unlink(copy, dir_fd=self.incoming)
         yield line
 
-    def _fast_forward(self, session: str, tip: str) -> Union[None, str]:
-        """Fast-forward the session's branch and deliver's ref to tip,
+    def _fast_forward(self, thread: str, tip: str) -> Union[None, str]:
+        """Fast-forward the thread's branch and deliver's ref to tip,
         or neither where tip holds nothing new or does not build on them,
         and return the line reporting it;
         None where a push moved the branch as this was at work."""
-        branch = _HEADS + common.BRANCH_PREFIX + session
-        ref = DELIVERED_REFS + session
+        branch = _HEADS + common.BRANCH_PREFIX + thread
+        ref = DELIVERED_REFS + thread
         old_branch, old_ref = self.user.commit(branch), self.user.commit(ref)
         if old_ref is not None and self.user.contains(old_ref, tip):
             return "Removed the bundle of {}: it holds nothing new.".format(
-                session
+                thread
             )
         moved = ""
         if old_ref is not None and not self.user.contains(tip, old_ref):
@@ -276,7 +276,7 @@ class _Delivery:
                 "Removed the bundle of {}: it does not build on {},"
                 " which has moved since the agent sent it,"
                 " so the agent's messages in it are not delivered.".format(
-                    session, moved
+                    thread, moved
                 )
             )
         # Only fast-forwards: a branch that holds the agent's message,
@@ -286,7 +286,7 @@ class _Delivery:
             updates.insert(0, (branch, tip, old_branch))
         if not self._update(updates):
             return None
-        return "Delivered {}, at commit {}.".format(session, tip[:12])
+        return "Delivered {}, at commit {}.".format(thread, tip[:12])
 
     def _check(self, path: str, data: bytes, branch: str) -> str:
         """Return the commit that the bundle at path, holding data,
@@ -351,23 +351,23 @@ class _Delivery:
             return False
         return True
 
-    def _keep(self, session: str, name: str, refusal: _Refusal) -> str:
+    def _keep(self, thread: str, name: str, refusal: _Refusal) -> str:
         """Move name from incoming/ into refused/, as it is,
         and return the line reporting it."""
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(time.time()))
         with files.directory(self.user.path, REFUSED, create=True) as refused:
             assert refused is not None
-            kept = "{}.{}{}".format(session, stamp, common.BUNDLE_SUFFIX)
+            kept = "{}.{}{}".format(thread, stamp, common.BUNDLE_SUFFIX)
             number = 1
             while files.file_type(refused, kept) is not None:
                 number += 1
                 kept = "{}.{}-{}{}".format(
-                    session, stamp, number, common.BUNDLE_SUFFIX
+                    thread, stamp, number, common.BUNDLE_SUFFIX
                 )
             os.rename(name, kept, src_dir_fd=self.incoming, dst_dir_fd=refused)
         return _with_details(
             "Refused the bundle of {}, kept as {}: {}.".format(
-                session,
+                thread,
                 common.clean(
                     os.path.join(self.user.path, *(REFUSED + (kept,)))
                 ),

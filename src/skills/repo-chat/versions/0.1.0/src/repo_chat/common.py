@@ -16,13 +16,13 @@ from typing import Any, Union
 # bin/repo-chat, the launcher, checks the same.
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
 
-# The form of a session's name: a slug, then the date it started in UTC,
+# The form of a thread's name: a slug, then the date it started in UTC,
 # so that git completes a branch's name from the slug.
-# It names the session's branch, chat/NAME, and its bundle, NAME.bundle.
-SESSION_PATTERN = re.compile(
+# It names the thread's branch, chat/NAME, and its bundle, NAME.bundle.
+THREAD_PATTERN = re.compile(
     r"[a-z0-9][a-z0-9-]{0,62}-[0-9]{4}-[0-9]{2}-[0-9]{2}\Z"
 )
-# A session's branch, in both repositories, is this prefix and its name.
+# A thread's branch, in both repositories, is this prefix and its name.
 BRANCH_PREFIX = "chat/"
 BUNDLE_SUFFIX = ".bundle"
 # The email of the agent's commits, which find the agent's messages.

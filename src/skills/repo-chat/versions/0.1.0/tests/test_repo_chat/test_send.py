@@ -1,4 +1,4 @@
-# responsibility: `send` appends a message to a session's chat.md,
+# responsibility: `send` appends a message to a thread's chat.md,
 # makes, appends to or removes documents beside it, commits it all
 # |- and bundles what the user's repository lacks, or changes nothing.
 
@@ -16,13 +16,13 @@ from typing import List, Tuple
 # Internal modules.
 from . import base
 
-SESSION = base.SESSION
+THREAD = base.THREAD
 BRANCH = base.BRANCH
 # What send adds after each message in chat.md.
 END = "\n## User\n"
 
 
-class SendTest(base.SessionTest):
+class SendTest(base.ThreadTest):
     def bundle_header(self) -> Tuple[List[str], List[str]]:
         """Return the commits that the bundle requires, and its refs."""
         with open(self.bundle(), "rb") as file:
@@ -42,7 +42,7 @@ class SendTest(base.SessionTest):
             ([requires], ["{} refs/heads/{}".format(self.tip(), BRANCH)]),
         )
         self.assertEqual(
-            os.listdir(self.chat("bundles")), [SESSION + ".bundle"]
+            os.listdir(self.chat("bundles")), [THREAD + ".bundle"]
         )
         verified = subprocess.run(
             ["git", "-C", self.user, "bundle", "verify", self.bundle()],
@@ -65,11 +65,11 @@ class SendTest(base.SessionTest):
             self.assertTrue(os.path.exists(path), path)
         self.assertEqual(os.listdir(self.chat("bundles")), [])
 
-    def session_files(self) -> List[str]:
+    def thread_files(self) -> List[str]:
         return self.agent_git("ls-tree", "--name-only", BRANCH).split("\n")
 
     def link(self, name: str, target: str) -> None:
-        """Push the user's change of a file of the session
+        """Push the user's change of a file of the thread
         into a symlink to target."""
 
         def write(clone: str) -> None:
@@ -83,7 +83,7 @@ class SendTest(base.SessionTest):
         """Send a question in a document, layout.md, and deliver it."""
         self.ok(
             "send",
-            SESSION,
+            THREAD,
             self.message("See layout.md.\n"),
             self.document("layout.md", "# Layout\n\nA branch each?\n"),
         )
@@ -91,18 +91,18 @@ class SendTest(base.SessionTest):
 
     def test_sends_the_first_message(self) -> None:
         path = self.message(
-            "What form should a session take?\n\n"
-            "One branch with a directory per session, or a branch each.\n"
+            "What form should a thread take?\n\n"
+            "One branch with a directory per thread, or a branch each.\n"
         )
-        out = self.ok("send", SESSION, path)
+        out = self.ok("send", THREAD, path)
         tip = self.tip()
         self.assertEqual(
-            out, "Sent to {}, as commit {}.\n".format(SESSION, tip[:12])
+            out, "Sent to {}, as commit {}.\n".format(THREAD, tip[:12])
         )
         self.assertEqual(
             self.chat_text(),
-            "## Agent\n\nWhat form should a session take?\n\n"
-            "One branch with a directory per session, or a branch each.\n"
+            "## Agent\n\nWhat form should a thread take?\n\n"
+            "One branch with a directory per thread, or a branch each.\n"
             + END,
         )
         # Whatever identity the environment gives.
@@ -112,16 +112,16 @@ class SendTest(base.SessionTest):
         )
         self.assertEqual(
             self.agent_git("log", "-1", "--format=%B", tip),
-            "agent: What form should a session take?",
+            "agent: What form should a thread take?",
         )
         self.assertEqual(self.agent_git("rev-parse", tip + "^"), self.start)
         self.assertFalse(os.path.lexists(path))
         self.assert_bundled(self.start)
 
     def test_bundles_every_message_the_user_has_not_delivered(self) -> None:
-        self.ok("send", SESSION, self.message("First.\n"))
+        self.ok("send", THREAD, self.message("First.\n"))
         first = self.tip()
-        self.ok("send", SESSION, self.message("Second.\n"))
+        self.ok("send", THREAD, self.message("Second.\n"))
         self.assertEqual(
             self.chat_text(),
             "## Agent\n\nFirst.\n" + END + "\n## Agent\n\nSecond.\n" + END,
@@ -130,32 +130,32 @@ class SendTest(base.SessionTest):
         self.assert_bundled(self.start)
 
     def test_bundles_only_what_the_user_lacks(self) -> None:
-        self.ok("send", SESSION, self.message("First.\n"))
+        self.ok("send", THREAD, self.message("First.\n"))
         first = self.tip()
         self.deliver()
-        self.ok("send", SESSION, self.message("Second.\n"))
+        self.ok("send", THREAD, self.message("Second.\n"))
         self.assert_bundled(first)
         self.deliver()
         self.assertEqual(self.git(self.user, "rev-parse", BRANCH), self.tip())
 
     def test_refuses_while_the_user_has_replied(self) -> None:
-        self.ok("send", SESSION, self.message("First.\n"))
+        self.ok("send", THREAD, self.message("First.\n"))
         self.deliver()
         self.reply("\nYes.\n")
         tip = self.tip()
         path = self.message("Second.\n")
-        err = self.bad("send", SESSION, path)
-        self.assertIn("the user has written in the session " + SESSION, err)
-        self.assertIn("`repo-chat read {}`".format(SESSION), err)
+        err = self.bad("send", THREAD, path)
+        self.assertIn("the user has written in the thread " + THREAD, err)
+        self.assertIn("`repo-chat read {}`".format(THREAD), err)
         self.assert_unchanged(tip, path)
 
     def test_sends_after_the_reply_is_read(self) -> None:
-        self.ok("send", SESSION, self.message("First.\n"))
+        self.ok("send", THREAD, self.message("First.\n"))
         self.deliver()
         # Without a newline at the end, which send adds.
         reply = self.reply("\nYes.", extra="sketch.txt")
         self.read_reply()
-        self.ok("send", SESSION, self.message("Second.\n"))
+        self.ok("send", THREAD, self.message("Second.\n"))
         self.assertEqual(
             self.chat_text(),
             "## Agent\n\nFirst.\n" + END + "\nYes.\n\n"
@@ -168,19 +168,19 @@ class SendTest(base.SessionTest):
         self.assert_bundled(reply)
 
     def test_refuses_a_chat_md_that_is_not_a_file(self) -> None:
-        self.ok("send", SESSION, self.message("First.\n"))
+        self.ok("send", THREAD, self.message("First.\n"))
         self.deliver()
         self.link("chat.md", "elsewhere.md")
         self.read_reply()
         tip = self.tip()
         path = self.message("Second.\n")
-        err = self.bad("send", SESSION, path)
-        self.assertIn("chat.md in the session is not a regular file", err)
+        err = self.bad("send", THREAD, path)
+        self.assertIn("chat.md in the thread is not a regular file", err)
         self.assert_unchanged(tip, path)
 
     def test_shortens_a_long_first_line_for_the_subject(self) -> None:
         line = "A first line" + " that goes on" * 8 + " and ends here."
-        self.ok("send", SESSION, self.message(line + "\nMore.\n"))
+        self.ok("send", THREAD, self.message(line + "\nMore.\n"))
         subject = self.agent_git("log", "-1", "--format=%s", BRANCH)
         self.assertLessEqual(len(subject), 72)
         self.assertTrue(subject.endswith("..."), subject)
@@ -193,7 +193,7 @@ class SendTest(base.SessionTest):
     def test_trims_blank_lines_around_the_message(self) -> None:
         self.ok(
             "send",
-            SESSION,
+            THREAD,
             self.message("\n \n\tAn  indented line.\nThe last.  \n\n\n"),
         )
         self.assertEqual(
@@ -214,64 +214,64 @@ class SendTest(base.SessionTest):
         ):
             with self.subTest(data=data):
                 path = self.message_data(data)
-                self.assertIn(problem, self.bad("send", SESSION, path))
+                self.assertIn(problem, self.bad("send", THREAD, path))
                 self.assert_unchanged(self.start, path)
 
     def test_refuses_an_empty_message(self) -> None:
         for text in ("", "\n \t\n"):
             with self.subTest(text=text):
                 path = self.message(text)
-                err = self.bad("send", SESSION, path)
+                err = self.bad("send", THREAD, path)
                 self.assertIn("holds no message", err)
                 self.assert_unchanged(self.start, path)
 
     def test_refuses_a_message_over_a_mebibyte(self) -> None:
         path = self.message("a" * 1024 * 1024 + "\n")
-        self.assertIn("over 1048576 bytes", self.bad("send", SESSION, path))
+        self.assertIn("over 1048576 bytes", self.bad("send", THREAD, path))
         self.assert_unchanged(self.start, path)
 
     def test_refuses_a_message_file_that_is_not_there(self) -> None:
-        err = self.bad("send", SESSION, self.path("missing.md"))
+        err = self.bad("send", THREAD, self.path("missing.md"))
         self.assertIn("is not there", err)
-        err = self.bad("send", SESSION, self.root)
+        err = self.bad("send", THREAD, self.root)
         self.assertIn("is not a regular file", err)
 
-    def test_refuses_a_session_not_started(self) -> None:
+    def test_refuses_a_thread_not_started(self) -> None:
         path = self.message("Hello.\n")
         err = self.bad("send", "other-" + base.TODAY, path)
         self.assertIn("start one with `repo-chat new SLUG`", err)
         self.assertTrue(os.path.exists(path))
 
-    def test_refuses_a_name_not_of_a_session(self) -> None:
+    def test_refuses_a_name_not_of_a_thread(self) -> None:
         # The second, the date first, is the form names had before.
         for name in ("first-question", base.TODAY + "-first-question"):
             with self.subTest(name=name):
                 err = self.bad("send", name, self.message("Hello.\n"))
-                self.assertIn("is not a session's name", err)
+                self.assertIn("is not a thread's name", err)
 
-    def test_refuses_before_any_session(self) -> None:
+    def test_refuses_before_any_thread(self) -> None:
         shutil.rmtree(self.chat("agent"))
         os.mkdir(self.chat("agent"))
-        err = self.bad("send", SESSION, self.message("Hello.\n"))
-        self.assertIn("the agent has started no session", err)
+        err = self.bad("send", THREAD, self.message("Hello.\n"))
+        self.assertIn("the agent has started no thread", err)
         self.assertEqual(os.listdir(self.chat("agent")), [])
 
     def test_needs_the_user_link(self) -> None:
         os.unlink(self.chat("user"))
         path = self.message("Hello.\n")
-        err = self.bad("send", SESSION, path)
+        err = self.bad("send", THREAD, path)
         self.assertIn("ask the user to run `repo-chat init`", err)
         self.assert_unchanged(self.start, path)
 
     def test_works_with_safe_bare_repository_explicit(self) -> None:
         with self.explicit_bare_repositories():
-            self.ok("send", SESSION, self.message("First.\n"))
+            self.ok("send", THREAD, self.message("First.\n"))
         self.assert_bundled(self.start)
 
     def test_changes_nothing_if_the_bundle_cannot_be_kept(self) -> None:
         path = self.message("Hello.\n")
         with unittest.mock.patch("repo_chat.common.BUNDLE_LIMIT", 100):
-            err = self.bad("send", SESSION, path)
+            err = self.bad("send", THREAD, path)
         self.assertIn("over the 100 bytes", err)
         self.assert_unchanged(self.start, path)
 
@@ -281,10 +281,10 @@ class SendTest(base.SessionTest):
             "layout.md", "\n# Layout\n\nOne branch, or a branch each?\n\n"
         )
         names = self.document("names.md", "# Names\n\nWhich form?\n")
-        out = self.ok("send", SESSION, path, layout, names)
+        out = self.ok("send", THREAD, path, layout, names)
         tip = self.tip()
         self.assertEqual(
-            out, "Sent to {}, as commit {}.\n".format(SESSION, tip[:12])
+            out, "Sent to {}, as commit {}.\n".format(THREAD, tip[:12])
         )
         self.assertEqual(
             self.chat_text(),
@@ -316,7 +316,7 @@ class SendTest(base.SessionTest):
         self.read_reply()
         self.ok(
             "send",
-            SESSION,
+            THREAD,
             self.message("Answered in layout.md.\n"),
             self.document("layout.md", "Agreed: a branch each.\n"),
         )
@@ -335,25 +335,25 @@ class SendTest(base.SessionTest):
     def test_removes_documents_settled(self) -> None:
         self.ok(
             "send",
-            SESSION,
+            THREAD,
             self.message("See all three.\n"),
             self.document("layout.md", "# Layout\n"),
             self.document("names.md", "# Names\n"),
             self.document("bundles.md", "# Bundles\n"),
         )
         names = self.document("names.md", "Still open.\n")
-        # Options before the session, or after the documents.
+        # Options before the thread, or after the documents.
         self.ok(
             "send",
             "--remove",
             "layout.md",
-            SESSION,
+            THREAD,
             self.message("layout.md and bundles.md are settled.\n"),
             names,
             "--remove",
             "bundles.md",
         )
-        self.assertEqual(self.session_files(), ["chat.md", "names.md"])
+        self.assertEqual(self.thread_files(), ["chat.md", "names.md"])
         self.assertEqual(
             self.text("names.md"), "# Names\n\n## Agent\n\nStill open.\n"
         )
@@ -376,12 +376,12 @@ class SendTest(base.SessionTest):
             with self.subTest(name=name):
                 path = self.message("See it.\n")
                 document = self.document(name, "# Layout\n")
-                err = self.bad("send", SESSION, path, document)
+                err = self.bad("send", THREAD, path, document)
                 self.assertIn(
                     "{!r} cannot name a document".format(name), err
                 )
                 self.assert_unchanged(self.start, path, document)
-                err = self.bad("send", "--remove", name, SESSION, path)
+                err = self.bad("send", "--remove", name, THREAD, path)
                 self.assertIn(
                     "{!r} cannot name a document".format(name), err
                 )
@@ -390,10 +390,10 @@ class SendTest(base.SessionTest):
     def test_refuses_chat_md_as_a_document(self) -> None:
         path = self.message("See it.\n")
         document = self.document("chat.md", "More.\n")
-        err = self.bad("send", SESSION, path, document)
-        self.assertIn("chat.md is the session's chat", err)
-        err = self.bad("send", "--remove", "chat.md", SESSION, path)
-        self.assertIn("chat.md is the session's chat", err)
+        err = self.bad("send", THREAD, path, document)
+        self.assertIn("chat.md is the thread's chat", err)
+        err = self.bad("send", "--remove", "chat.md", THREAD, path)
+        self.assertIn("chat.md is the thread's chat", err)
         self.assert_unchanged(self.start, path, document)
 
     def test_refuses_a_document_given_twice(self) -> None:
@@ -401,31 +401,31 @@ class SendTest(base.SessionTest):
         first = self.document("layout.md", "# Layout\n")
         second = self.path("layout.md")
         shutil.copy(first, second)
-        err = self.bad("send", SESSION, path, first, second)
+        err = self.bad("send", THREAD, path, first, second)
         self.assertIn("two documents are named layout.md", err)
         err = self.bad(
             "send",
             "--remove",
             "layout.md",
-            SESSION,
+            THREAD,
             path,
             "--remove",
             "layout.md",
         )
         self.assertIn("layout.md is to be removed twice", err)
-        err = self.bad("send", "--remove", "layout.md", SESSION, path, first)
+        err = self.bad("send", "--remove", "layout.md", THREAD, path, first)
         self.assertIn("layout.md is both sent and removed", err)
         # The message's own file, named as a document may be.
-        err = self.bad("send", SESSION, path, path)
+        err = self.bad("send", THREAD, path, path)
         self.assertIn("is both the message and a document", err)
         self.assert_unchanged(self.start, path, first, second)
 
-    def test_refuses_removing_a_document_the_session_lacks(self) -> None:
+    def test_refuses_removing_a_document_the_thread_lacks(self) -> None:
         self.send_layout()
         tip = self.tip()
         path = self.message("names.md is settled.\n")
-        err = self.bad("send", "--remove", "names.md", SESSION, path)
-        self.assertIn("the session has no document names.md to remove", err)
+        err = self.bad("send", "--remove", "names.md", THREAD, path)
+        self.assertIn("the thread has no document names.md to remove", err)
         self.assert_unchanged(tip, path)
 
     def test_refuses_a_document_that_is_not_plain_text(self) -> None:
@@ -436,23 +436,23 @@ class SendTest(base.SessionTest):
         ):
             with self.subTest(text=text):
                 document = self.document("layout.md", text)
-                err = self.bad("send", SESSION, path, document)
+                err = self.bad("send", THREAD, path, document)
                 self.assertIn(problem, err)
                 self.assert_unchanged(self.start, path, document)
-        err = self.bad("send", SESSION, path, self.path("missing.md"))
+        err = self.bad("send", THREAD, path, self.path("missing.md"))
         self.assertIn("is not there: write the document in it", err)
         self.assert_unchanged(self.start, path)
 
-    def test_refuses_a_document_in_the_session_not_a_file(self) -> None:
+    def test_refuses_a_document_in_the_thread_not_a_file(self) -> None:
         self.send_layout()
         self.link("layout.md", "chat.md")
         self.read_reply()
         tip = self.tip()
         path = self.message("See it.\n")
         document = self.document("layout.md", "More.\n")
-        err = self.bad("send", SESSION, path, document)
-        self.assertIn("layout.md in the session is not a regular file", err)
+        err = self.bad("send", THREAD, path, document)
+        self.assertIn("layout.md in the thread is not a regular file", err)
         self.assert_unchanged(tip, path, document)
-        err = self.bad("send", "--remove", "layout.md", SESSION, path)
-        self.assertIn("layout.md in the session is not a regular file", err)
+        err = self.bad("send", "--remove", "layout.md", THREAD, path)
+        self.assertIn("layout.md in the thread is not a regular file", err)
         self.assert_unchanged(tip, path)

@@ -58,7 +58,7 @@ def make_parser() -> argparse.ArgumentParser:
         "deliver",
         commands.run_deliver,
         "on the host: take the agent's bundles into the user's repository,"
-        " fast-forwarding the sessions' branches,"
+        " fast-forwarding the threads' branches,"
         " and say what is left to the user",
     )
     sync = add_command(
@@ -67,10 +67,10 @@ def make_parser() -> argparse.ArgumentParser:
         commands.run_sync,
         "for the user, on the host: in a clone of the user's repository,"
         " take in the agent's bundles and fetch;"
-        " switch to the session that PART picks, or from main"
+        " switch to the thread that PART picks, or from main"
         " to the one with the agent's newest message, refusing"
-        " with changes not committed; on a session's branch,"
-        " chat/SESSION, commit what is staged as 'user: reply',"
+        " with changes not committed; on a thread's branch,"
+        " chat/THREAD, commit what is staged as 'user: reply',"
         " then rebase on what is new on the branch, setting aside"
         " and restoring edits not staged, or else push it;"
         " on another branch, only take in; in the project's root,"
@@ -81,43 +81,43 @@ def make_parser() -> argparse.ArgumentParser:
         metavar="PART",
         nargs="?",
         default="",
-        help="part of a session's name, such as its slug:"
-        " the session named so, else the one alone whose name holds it",
+        help="part of a thread's name, such as its slug:"
+        " the thread named so, else the one alone whose name holds it",
     )
     sync.add_argument(
         "--wait",
         action="store_true",
         help="in a clone, where the sync took in nothing new,"
         " wait, locking nothing and with no time limit,"
-        " for the agent's next message in any session,"
+        " for the agent's next message in any thread,"
         " then take it in as another sync would; Ctrl-C stops",
     )
     new = add_command(
         subparsers,
         "new",
         commands.run_new,
-        "start a session, on a branch chat/SESSION of the agent's repository"
-        " from the user's main, and print its name, SESSION:"
+        "start a thread, on a branch chat/THREAD of the agent's repository"
+        " from the user's main, and print its name, THREAD:"
         " SLUG, a hyphen and today's date in UTC",
     )
     new.add_argument(
         "slug",
         metavar="SLUG",
-        help="what the session is about, in up to 63 lower case letters,"
+        help="what the thread is about, in up to 63 lower case letters,"
         " digits and hyphens, starting with a letter or digit",
     )
     send = add_command(
         subparsers,
         "send",
         commands.run_send,
-        "send the message in FILE: append it to the session's chat.md"
+        "send the message in FILE: append it to the thread's chat.md"
         " under '## Agent', ending it with an empty '## User',"
         " with any documents beside it,"
-        " commit it all at once, and leave the session's bundle"
+        " commit it all at once, and leave the thread's bundle"
         " for delivery to the user; then remove FILE and the DOC files",
     )
     send.add_argument(
-        "session", metavar="SESSION", help="the session's name, as new prints"
+        "thread", metavar="THREAD", help="the thread's name, as new prints"
     )
     send.add_argument(
         "file",
@@ -133,7 +133,7 @@ def make_parser() -> argparse.ArgumentParser:
         help="a document, in UTF-8 Markdown, a question each, named"
         " by its file's name: up to 63 lower case letters, digits"
         " and hyphens, starting with a letter or digit, then .md;"
-        " made as written where the session lacks it,"
+        " made as written where the thread lacks it,"
         " else added at its end under '## Agent'",
     )
     send.add_argument(
@@ -141,15 +141,15 @@ def make_parser() -> argparse.ArgumentParser:
         metavar="NAME",
         action="append",
         default=[],
-        help="remove the session's document NAME, as settled,"
-        " FILE saying where it went; given before SESSION"
+        help="remove the thread's document NAME, as settled,"
+        " FILE saying where it went; given before THREAD"
         " or after the DOC files, as often as needed",
     )
     read = add_command(
         subparsers,
         "read",
         commands.run_read,
-        "print what the user has written in the session"
+        "print what the user has written in the thread"
         " since the agent last read it, else the last reply again,"
         " and mark it read, never waiting: file by file,"
         " each change after '@@' and the nearest line above it, indented,"
@@ -158,38 +158,38 @@ def make_parser() -> argparse.ArgumentParser:
         " which can no longer be delivered, as they are dropped",
     )
     read.add_argument(
-        "session", metavar="SESSION", help="the session's name, as new prints"
+        "thread", metavar="THREAD", help="the thread's name, as new prints"
     )
     wait = add_command(
         subparsers,
         "wait",
         commands.run_wait,
-        "wait, with no time limit, until the user has pushed to the session"
+        "wait, with no time limit, until the user has pushed to the thread"
         " what the agent has not read, or the agent's branch of it moves,"
         " by a send or a read; then say which, for the agent to read"
         " the reply or not: run in the background after each send",
     )
     wait.add_argument(
-        "session", metavar="SESSION", help="the session's name, as new prints"
+        "thread", metavar="THREAD", help="the thread's name, as new prints"
     )
     copy = add_command(
         subparsers,
         "copy",
         commands.run_copy,
-        "write files of the session, and whole directories,"
+        "write files of the thread, and whole directories,"
         " as the agent last read them, from the user's repository,"
         " under DIR with their paths kept, overwriting nothing;"
         " for files read shows by name only, or that the user's text"
         " links to",
     )
     copy.add_argument(
-        "session", metavar="SESSION", help="the session's name, as new prints"
+        "thread", metavar="THREAD", help="the thread's name, as new prints"
     )
     copy.add_argument(
         "paths",
         metavar="PATH",
         nargs="+",
-        help="a file or directory in the session, from its top,"
+        help="a file or directory in the thread, from its top,"
         " as read names it after '==='",
     )
     copy.add_argument(

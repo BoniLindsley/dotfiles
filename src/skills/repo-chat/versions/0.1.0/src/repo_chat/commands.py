@@ -55,13 +55,13 @@ def run_new(arguments: argparse.Namespace) -> int:
 
 
 def run_read(arguments: argparse.Namespace) -> int:
-    common.write_text(agent.read(os.getcwd(), arguments.session) + "\n")
+    common.write_text(agent.read(os.getcwd(), arguments.thread) + "\n")
     return 0
 
 
 def run_wait(arguments: argparse.Namespace) -> int:
     try:
-        text = agent.wait(os.getcwd(), arguments.session)
+        text = agent.wait(os.getcwd(), arguments.thread)
     except KeyboardInterrupt:
         # Stopped as asked: nothing to report.
         return 130
@@ -72,7 +72,7 @@ def run_wait(arguments: argparse.Namespace) -> int:
 def run_copy(arguments: argparse.Namespace) -> int:
     common.write_text(
         agent.copy(
-            os.getcwd(), arguments.session, arguments.paths, arguments.target
+            os.getcwd(), arguments.thread, arguments.paths, arguments.target
         )
         + "\n"
     )
@@ -83,7 +83,7 @@ def run_send(arguments: argparse.Namespace) -> int:
     common.write_text(
         agent.send(
             os.getcwd(),
-            arguments.session,
+            arguments.thread,
             arguments.file,
             arguments.documents,
             arguments.remove,

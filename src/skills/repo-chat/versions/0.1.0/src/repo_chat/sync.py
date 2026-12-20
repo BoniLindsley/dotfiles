@@ -1,12 +1,12 @@
 # responsibility: The user's `sync`, in their clone or the project's root.
-# |- In a clone of the user's repository, on a session's branch,
+# |- In a clone of the user's repository, on a thread's branch,
 #    each run goes one way, after committing what is staged:
 #    it takes in what is new, rebasing the user's commits on it,
 #    or else pushes them.
-# |- Given part of a session's name, or on main, it first switches
-#    to that session, or to the agent's newest, with nothing uncommitted.
+# |- Given part of a thread's name, or on main, it first switches
+#    to that thread, or to the agent's newest, with nothing uncommitted.
 # |- With --wait, where a round took nothing in, it waits, locking nothing,
-#    for the agent's next message in any session, then takes it in.
+#    for the agent's next message in any thread, then takes it in.
 # |- In the project's root, it does what deliver does.
 # |- Git runs in the clone as the user's own git would, hooks and all,
 #    so sync refuses a clone in a chat's project, which agents can write.
@@ -47,7 +47,7 @@ _SENT = (
 )
 # How long sync --wait sleeps between looks, in seconds.
 WAIT_INTERVAL = 5
-WAITING = "Waiting for the agent's next message, in any session; Ctrl-C stops."
+WAITING = "Waiting for the agent's next message, in any thread; Ctrl-C stops."
 
 
 def sync(
@@ -55,7 +55,7 @@ def sync(
 ) -> Iterator[str]:
     """Run sync in directory, yielding what to tell the user:
     in the project's root, a delivery; elsewhere, a round in a clone,
-    on the session that part of its name picks, if given;
+    on the thread that part of its name picks, if given;
     then, if wait is set and the round took nothing in,
     another once the agent has sent something, until one takes it in."""
     if common.in_container():
@@ -70,7 +70,7 @@ def sync(
             raise common.ChatError(
                 "in a project's root, sync delivers, {}:"
                 " run `repo-chat sync{}` in your clone instead".format(
-                    "taking no session's name" if part else "never waiting",
+                    "taking no thread's name" if part else "never waiting",
                     (" " + common.clean(part) if part else "")
                     + (" --wait" if wait else ""),
                 )
@@ -99,8 +99,8 @@ def _within(path: str, directory: str) -> bool:
     return path == directory or path.startswith(directory.rstrip("/") + "/")
 
 
-def _matching(part: str, sessions: Iterable[str]) -> str:
-    """Return the session that part of its name picks:
+def _matching(part: str, threads: Iterable[str]) -> str:
+    """Return the thread that part of its name picks:
     the one named so, else the one alone whose name holds it;
     refusing none or several."""
     shown = common.clean(part)
@@ -108,22 +108,22 @@ def _matching(part: str, sessions: Iterable[str]) -> str:
         part = part[len(common.BRANCH_PREFIX) :]
     if not part:
         raise common.ChatError(
-            "{!r} names no session: give part of a session's name,"
+            "{!r} names no thread: give part of a thread's name,"
             " such as its slug".format(shown)
         )
-    if part in sessions:
+    if part in threads:
         return part
-    found = sorted(name for name in sessions if part in name)
+    found = sorted(name for name in threads if part in name)
     if len(found) == 1:
         return found[0]
     if found:
         raise common.ChatError(
-            "{!r} is in the names of several sessions, {}:"
+            "{!r} is in the names of several threads, {}:"
             " give more of the name".format(shown, _listed(found))
         )
     raise common.ChatError(
-        "{!r} is in no session's name; the sessions are {}".format(
-            shown, _listed(sorted(sessions)) or "none yet"
+        "{!r} is in no thread's name; the threads are {}".format(
+            shown, _listed(sorted(threads)) or "none yet"
         )
     )
 
@@ -220,9 +220,9 @@ class _Clone(git.Worktree):
 
     def sync(self, part: str) -> Iterator[str]:
         """Take in the agent's bundles and fetch;
-        switch to the session that part of its name picks,
+        switch to the thread that part of its name picks,
         or from main to the agent's newest, where there is one;
-        commit what is staged on a session's branch,
+        commit what is staged on a thread's branch,
         then take in what is new on the branch, or else push it;
         with the host's lock held."""
         user = user_repository.linked(
@@ -244,13 +244,13 @@ class _Clone(git.Worktree):
             )
         self._check_finished()
         branch = self.branch()
-        session = ""
+        thread = ""
         if branch is not None and branch.startswith(
             _HEADS + common.BRANCH_PREFIX
         ):
-            session = branch[len(_HEADS + common.BRANCH_PREFIX) :]
+            thread = branch[len(_HEADS + common.BRANCH_PREFIX) :]
         yield from deliver.take_bundles(self.project, user)
-        before = self._sessions()
+        before = self._threads()
         # Every branch, whatever the clone's configuration fetches,
         # as a clone of one branch would fetch only that.
         self.run(
@@ -262,9 +262,9 @@ class _Clone(git.Worktree):
                 "+{}*:{}*".format(_HEADS, _REMOTE_REFS),
             ]
         )
-        after = self._sessions()
+        after = self._threads()
         self.took_in = after != before
-        target = session
+        target = thread
         if part:
             target = _matching(part, after)
         elif branch == _HEADS + user_repository.BRANCH:
@@ -275,18 +275,18 @@ class _Clone(git.Worktree):
                     common.clean(common.BRANCH_PREFIX + name),
                     common.clean(name),
                 )
-        switched = target != session
+        switched = target != thread
         if switched:
-            yield from self._switch(session, target, part)
-        elif session and self.staged():
+            yield from self._switch(thread, target, part)
+        elif thread and self.staged():
             # Before taking in what is new, which would put it back unstaged.
             self.run(["commit", "-q", "-m", SUBJECT])
             # Without its commit, which a rebase on what is new replaces.
             yield "Committed what was staged on {}.".format(
-                common.clean(common.BRANCH_PREFIX + session)
+                common.clean(common.BRANCH_PREFIX + thread)
             )
         if target:
-            yield from self._sync_session(
+            yield from self._sync_thread(
                 common.BRANCH_PREFIX + target, switched
             )
             return
@@ -296,7 +296,7 @@ class _Clone(git.Worktree):
             else common.clean(branch[len(_HEADS) :])
         )
         yield (
-            "On {}, not a session's branch:"
+            "On {}, not a thread's branch:"
             " nothing committed or sent.".format(where)
         )
 
@@ -330,8 +330,8 @@ class _Clone(git.Worktree):
                 )
             )
 
-    def _sessions(self) -> Dict[str, str]:
-        """Return the commit of each session's branch, by its name,
+    def _threads(self) -> Dict[str, str]:
+        """Return the commit of each thread's branch, by its name,
         as the clone last fetched them."""
         prefix = _REMOTE_REFS + common.BRANCH_PREFIX
         found = {}  # type: Dict[str, str]
@@ -350,7 +350,7 @@ class _Clone(git.Worktree):
 
     def news(self) -> bool:
         """Return whether the agent has sent anything that the clone
-        has not fetched: a bundle waiting, or a session's branch
+        has not fetched: a bundle waiting, or a thread's branch
         in the user's repository that the clone last fetched otherwise;
         locking nothing."""
         if deliver.bundles_waiting(self.project):
@@ -363,7 +363,7 @@ class _Clone(git.Worktree):
                 prefix.rstrip("/"),
             ]
         )
-        fetched = self._sessions()
+        fetched = self._threads()
         for line in listed.splitlines():
             commit, _, ref = line.partition(" ")
             if (
@@ -373,12 +373,12 @@ class _Clone(git.Worktree):
                 return True
         return False
 
-    def _newest(self, sessions: Dict[str, str]) -> str:
-        """Return the session with the agent's newest message,
+    def _newest(self, threads: Dict[str, str]) -> str:
+        """Return the thread with the agent's newest message,
         or "" where there is none."""
         newest = ""
         latest = (-1, "")
-        for name in sessions:
+        for name in threads:
             when = self.run(
                 [
                     "log",
@@ -395,8 +395,8 @@ class _Clone(git.Worktree):
                 newest = name
         return newest
 
-    def _switch(self, session: str, target: str, part: str) -> Iterator[str]:
-        """Switch from the session's branch, if on one, to the target's,
+    def _switch(self, thread: str, target: str, part: str) -> Iterator[str]:
+        """Switch from the thread's branch, if on one, to the target's,
         made from its remote branch where missing,
         refusing with anything uncommitted."""
         branch = common.BRANCH_PREFIX + target
@@ -410,7 +410,7 @@ class _Clone(git.Worktree):
                 again += " " + common.clean(part)
             raise common.ChatError(
                 "not switching to {} with changes not committed in {},"
-                " to {}: on a session's branch, `git add` them"
+                " to {}: on a thread's branch, `git add` them"
                 " and run `repo-chat sync` to send them, or set them"
                 " aside; then run `{}` again".format(
                     shown,
@@ -445,9 +445,9 @@ class _Clone(git.Worktree):
                 )
             )
         yield "Switched to {}.".format(shown)
-        if not session:
+        if not thread:
             return
-        left = common.BRANCH_PREFIX + session
+        left = common.BRANCH_PREFIX + thread
         if self.commit(_REMOTE_REFS + left) is None:
             return
         ahead = int(
@@ -463,12 +463,12 @@ class _Clone(git.Worktree):
             yield "Not sent from {}: {}; `repo-chat sync {}` sends {}.".format(
                 common.clean(left),
                 "a commit" if ahead == 1 else "{} commits".format(ahead),
-                common.clean(session),
+                common.clean(thread),
                 "it" if ahead == 1 else "them",
             )
 
-    def _sync_session(self, branch: str, switched: bool) -> Iterator[str]:
-        """Take in what is new on the session's branch, if anything,
+    def _sync_thread(self, branch: str, switched: bool) -> Iterator[str]:
+        """Take in what is new on the thread's branch, if anything,
         or else push it; quiet where there is neither just after
         switching to it."""
         shown = common.clean(branch)
@@ -478,7 +478,7 @@ class _Clone(git.Worktree):
             raise common.ChatError(
                 "the user's repository has no branch {0},"
                 " so {0} cannot be sent there:"
-                " sessions start with the agent's first message;"
+                " threads start with the agent's first message;"
                 " switch to a branch that one started".format(shown)
             )
         head = self.run(["rev-parse", "HEAD"]).strip()

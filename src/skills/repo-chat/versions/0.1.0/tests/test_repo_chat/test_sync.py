@@ -1,5 +1,5 @@
 # responsibility: `sync`, in the user's clone and in the project's root.
-# |- In the clone, each run commits what is staged on a session's branch,
+# |- In the clone, each run commits what is staged on a thread's branch,
 #    then takes in what is new, or else pushes;
 #    git never runs in a clone in a chat's project.
 # |- With --wait, where a run took nothing in, it waits for the agent.
@@ -22,31 +22,31 @@ import repo_chat.sync
 
 from . import base
 
-SESSION = base.SESSION
+THREAD = base.THREAD
 BRANCH = base.BRANCH
-# A second session, as the agent may start.
+# A second thread, as the agent may start.
 OTHER = "second-question-" + base.TODAY
 SENT = (
     "Sent {}, at commit {}: an agent waiting reads it;"
     " else ask the agent to read it.\n"
 )
 WAITING = (
-    "Waiting for the agent's next message, in any session; Ctrl-C stops.\n"
+    "Waiting for the agent's next message, in any thread; Ctrl-C stops.\n"
 )
 
 
-class SyncTest(base.SessionTest):
-    def send(self, text: str, session: str = SESSION) -> str:
+class SyncTest(base.ThreadTest):
+    def send(self, text: str, thread: str = THREAD) -> str:
         """Send a message as the agent, returning its commit."""
-        self.ok("send", session, self.message(text))
-        return self.agent_git("rev-parse", "chat/" + session)
+        self.ok("send", thread, self.message(text))
+        return self.agent_git("rev-parse", "chat/" + thread)
 
     def sync(self, directory: str = "") -> str:
         """Sync in the clone, or in directory, and return the output."""
         return self.ok("sync", project=directory or self.clone)
 
     def sync_to(self, part: str) -> str:
-        """Sync in the clone, giving part of a session's name."""
+        """Sync in the clone, giving part of a thread's name."""
         return self.ok("sync", part, project=self.clone)
 
     def deliver(self) -> None:
@@ -106,7 +106,7 @@ class SyncTest(base.SessionTest):
 
     def begin(self) -> str:
         """Have the agent send a first message, and the user take it in
-        and switch to the session's branch; return the message's commit."""
+        and switch to the thread's branch; return the message's commit."""
         tip = self.send("First.\n")
         self.sync()
         self.clone_git("switch", "-q", BRANCH)
@@ -137,12 +137,12 @@ class SyncTest(base.SessionTest):
         self.git(directory, "commit", "-q", "-m", "Trap")
         self.assertTrue(os.path.exists(marker))
 
-    def test_switches_from_main_to_a_new_session(self) -> None:
+    def test_switches_from_main_to_a_new_thread(self) -> None:
         tip = self.send("First.\n")
         self.assertEqual(
             self.sync(),
             "Delivered {0}, at commit {1}.\n"
-            "Switched to {2}.\n".format(SESSION, tip[:12], BRANCH),
+            "Switched to {2}.\n".format(THREAD, tip[:12], BRANCH),
         )
         self.assertEqual(self.clone_git("rev-parse", "origin/" + BRANCH), tip)
         self.assertEqual(self.head(), tip)
@@ -153,11 +153,11 @@ class SyncTest(base.SessionTest):
         with self.dated(1000):
             self.send("First.\n")
         with self.dated(2000):
-            self.send("Other.\n", session=OTHER)
+            self.send("Other.\n", thread=OTHER)
         with self.dated(3000):
             self.send("Again.\n")
         self.deliver()
-        # The user's reply in the other session, newer still,
+        # The user's reply in the other thread, newer still,
         # is not the agent's.
         other = "chat/" + OTHER
         self.clone_git("fetch", "-q")
@@ -171,27 +171,27 @@ class SyncTest(base.SessionTest):
         self.assertEqual(self.sync(fresh), "Switched to {}.\n".format(BRANCH))
         self.assertEqual(self.git(fresh, "branch", "--show-current"), BRANCH)
 
-    def test_stays_on_main_without_sessions(self) -> None:
+    def test_stays_on_main_without_threads(self) -> None:
         self.assertEqual(
             self.sync(),
-            "On main, not a session's branch:"
+            "On main, not a thread's branch:"
             " nothing committed or sent.\n",
         )
 
-    def test_switches_between_sessions(self) -> None:
+    def test_switches_between_threads(self) -> None:
         self.begin()
         self.write("chat.md", "\nMine.\n")
         self.clone_git("commit", "-q", "-a", "-m", "By hand")
         mine = self.head()
         self.ok("new", "second-question")
-        other = self.send("Other.\n", session=OTHER)
+        other = self.send("Other.\n", thread=OTHER)
         self.assertEqual(
             self.sync_to("second"),
             "Delivered {0}, at commit {1}.\n"
             "Switched to chat/{0}.\n"
             "Not sent from {2}: a commit;"
             " `repo-chat sync {3}` sends it.\n".format(
-                OTHER, other[:12], BRANCH, SESSION
+                OTHER, other[:12], BRANCH, THREAD
             ),
         )
         self.assertEqual(self.head(), other)
@@ -204,7 +204,7 @@ class SyncTest(base.SessionTest):
         )
         self.assertEqual(self.user_branch(), mine)
         # To a branch the clone has, taking in what is new there.
-        newer = self.send("Again.\n", session=OTHER)
+        newer = self.send("Again.\n", thread=OTHER)
         self.assertEqual(
             self.sync_to("second"),
             "Delivered {0}, at commit {1}.\n"
@@ -213,19 +213,19 @@ class SyncTest(base.SessionTest):
         )
         self.assertEqual(self.head(), newer)
 
-    def test_switches_to_a_session_named_in_full(self) -> None:
+    def test_switches_to_a_thread_named_in_full(self) -> None:
         self.begin()
-        # A name that holds the first session's whole name.
-        again = "re-" + SESSION
+        # A name that holds the first thread's whole name.
+        again = "re-" + THREAD
         self.assertEqual(self.ok("new", "re-first-question"), again + "\n")
-        self.send("Again.\n", session=again)
+        self.send("Again.\n", thread=again)
         self.clone_git("switch", "-q", "main")
-        self.assertIn("Switched to {}.".format(BRANCH), self.sync_to(SESSION))
+        self.assertIn("Switched to {}.".format(BRANCH), self.sync_to(THREAD))
         self.assertIn(
             "Switched to chat/{}.".format(again), self.sync_to(again)
         )
 
-    def test_syncs_the_session_it_is_on_when_named(self) -> None:
+    def test_syncs_the_thread_it_is_on_when_named(self) -> None:
         first = self.begin()
         self.write("chat.md", "\nYes.\n")
         self.clone_git("add", "chat.md")
@@ -238,36 +238,36 @@ class SyncTest(base.SessionTest):
         )
         self.assertEqual(self.clone_git("rev-parse", "HEAD^"), first)
 
-    def test_refuses_a_part_of_several_sessions_names(self) -> None:
+    def test_refuses_a_part_of_several_threads_names(self) -> None:
         self.begin()
         self.ok("new", "second-question")
-        self.send("Other.\n", session=OTHER)
+        self.send("Other.\n", thread=OTHER)
         self.deliver()
         self.clone_git("fetch", "-q")
         err = self.bad("sync", "question", project=self.clone)
         self.assertIn(
-            "'question' is in the names of several sessions, {}, {}:"
-            " give more of the name".format(SESSION, OTHER),
+            "'question' is in the names of several threads, {}, {}:"
+            " give more of the name".format(THREAD, OTHER),
             err,
         )
         self.assertEqual(self.clone_git("branch", "--show-current"), BRANCH)
 
-    def test_refuses_a_part_of_no_sessions_name(self) -> None:
+    def test_refuses_a_part_of_no_threads_name(self) -> None:
         self.begin()
         err = self.bad("sync", "third", project=self.clone)
         self.assertIn(
-            "'third' is in no session's name; the sessions are {}".format(
-                SESSION
+            "'third' is in no thread's name; the threads are {}".format(
+                THREAD
             ),
             err,
         )
         err = self.bad("sync", "chat/", project=self.clone)
-        self.assertIn("'chat/' names no session", err)
+        self.assertIn("'chat/' names no thread", err)
 
     def test_refuses_to_switch_with_changes_not_committed(self) -> None:
         first = self.begin()
         self.ok("new", "second-question")
-        self.send("Other.\n", session=OTHER)
+        self.send("Other.\n", thread=OTHER)
         self.deliver()
         self.clone_git("fetch", "-q")
         self.write("chat.md", "\nYes.\n")
@@ -286,10 +286,10 @@ class SyncTest(base.SessionTest):
             self.clone_git("diff", "--cached", "--name-only"), "notes.md"
         )
 
-    def test_refuses_a_session_in_the_project_root(self) -> None:
+    def test_refuses_a_thread_in_the_project_root(self) -> None:
         err = self.bad("sync", "first")
         self.assertIn(
-            "in a project's root, sync delivers, taking no session's name:"
+            "in a project's root, sync delivers, taking no thread's name:"
             " run `repo-chat sync first` in your clone instead",
             err,
         )
@@ -311,7 +311,7 @@ class SyncTest(base.SessionTest):
             self.clone_git("log", "-1", "--format=%s%n%an"),
             "user: reply\nTester",
         )
-        self.assertIn("+ Yes.", self.ok("read", SESSION))
+        self.assertIn("+ Yes.", self.ok("read", THREAD))
 
     def test_sends_commits_made_by_hand(self) -> None:
         self.begin()
@@ -362,7 +362,7 @@ class SyncTest(base.SessionTest):
             "Committed what was staged on {0}.\n"
             "Took in what is new on {0}, rebasing on it your commit"
             " not yet sent: look, then sync again to send it.\n".format(
-                BRANCH, SESSION, second[:12]
+                BRANCH, THREAD, second[:12]
             ),
         )
         self.assertEqual(self.clone_git("rev-parse", "HEAD^"), second)
@@ -379,7 +379,7 @@ class SyncTest(base.SessionTest):
         tip = self.send("First.\n")
         self.ok(
             "send",
-            SESSION,
+            THREAD,
             self.message("Asked.\n"),
             self.document("question.md", "# Which?\n"),
         )
@@ -392,9 +392,7 @@ class SyncTest(base.SessionTest):
         self.assertEqual(
             out,
             "Delivered {}, at commit {}.\n"
-            "Took in what is new on {}.\n".format(
-                SESSION, second[:12], BRANCH
-            ),
+            "Took in what is new on {}.\n".format(THREAD, second[:12], BRANCH),
         )
         self.assertEqual(self.head(), second)
         self.assertEqual(
@@ -409,7 +407,7 @@ class SyncTest(base.SessionTest):
         second = self.send("Second.\n")
         code, out, err = self.command("sync", project=self.clone)
         self.assertEqual(code, 2)
-        self.assertIn("Delivered {}".format(SESSION), out)
+        self.assertIn("Delivered {}".format(THREAD), out)
         self.assertIn(
             "your commits on {} conflict with what is new there,"
             " in chat.md".format(BRANCH),
@@ -446,7 +444,7 @@ class SyncTest(base.SessionTest):
         code, out, err = self.command("sync", project=self.clone)
         self.assertEqual(code, 2)
         self.assertEqual(
-            out, "Delivered {}, at commit {}.\n".format(SESSION, second[:12])
+            out, "Delivered {}, at commit {}.\n".format(THREAD, second[:12])
         )
         self.assertIn(
             "took in what is new on {}, but your edits not yet staged"
@@ -475,7 +473,7 @@ class SyncTest(base.SessionTest):
         second = self.send("Second.\n")
         self.assertEqual(
             self.ok("sync"),
-            "Delivered {}, at commit {}.\n".format(SESSION, second[:12]),
+            "Delivered {}, at commit {}.\n".format(THREAD, second[:12]),
         )
         self.assertEqual(
             self.sync(), "Took in what is new on {}.\n".format(BRANCH)
@@ -485,10 +483,10 @@ class SyncTest(base.SessionTest):
     def test_delivers_in_the_project_root(self) -> None:
         self.assertEqual(self.ok("sync"), "No bundles to deliver.\n")
 
-    def test_names_news_on_other_sessions(self) -> None:
+    def test_names_news_on_other_threads(self) -> None:
         self.begin()
         self.ok("new", "second-question")
-        other = self.send("Other.\n", session=OTHER)
+        other = self.send("Other.\n", thread=OTHER)
         self.assertEqual(
             self.sync(),
             "Delivered {0}, at commit {1}.\n"
@@ -498,13 +496,13 @@ class SyncTest(base.SessionTest):
             ),
         )
 
-    def test_only_takes_in_off_a_session(self) -> None:
+    def test_only_takes_in_off_a_thread(self) -> None:
         self.write("notes.md", "Mine.\n")
         self.clone_git("add", "notes.md")
         out = self.sync()
         self.assertEqual(
             out,
-            "On main, not a session's branch: nothing committed or sent.\n",
+            "On main, not a thread's branch: nothing committed or sent.\n",
         )
         self.assertEqual(
             self.clone_git("diff", "--cached", "--name-only"), "notes.md"
@@ -521,14 +519,14 @@ class SyncTest(base.SessionTest):
             self.sync(),
             "Delivered {0}, at commit {1}.\n"
             "New on {2}: `repo-chat sync {3}`.\n"
-            "On a detached HEAD, not a session's branch:"
+            "On a detached HEAD, not a thread's branch:"
             " nothing committed or sent.\n".format(
-                SESSION, second[:12], BRANCH, SESSION
+                THREAD, second[:12], BRANCH, THREAD
             ),
         )
         self.assertEqual(self.head(), first)
 
-    def test_fetches_every_session_in_a_clone_of_one_branch(self) -> None:
+    def test_fetches_every_thread_in_a_clone_of_one_branch(self) -> None:
         single = self.path("single")
         self.git(
             self.root,
@@ -556,7 +554,7 @@ class SyncTest(base.SessionTest):
         self.assertIn("Sent {}".format(BRANCH), self.sync(notes))
         self.assertEqual(self.user_branch(), self.head())
 
-    def test_refuses_to_send_a_session_the_user_lacks(self) -> None:
+    def test_refuses_to_send_a_thread_the_user_lacks(self) -> None:
         self.begin()
         self.clone_git("switch", "-q", "-c", "chat/by-hand-2026-12-19")
         self.write("chat.md", "\nYes.\n")
@@ -654,7 +652,7 @@ class SyncTest(base.SessionTest):
         answers = []  # type: List[str]
 
         def read_and_answer() -> None:
-            self.ok("read", SESSION)
+            self.ok("read", THREAD)
             answers.append(self.send("Thanks.\n"))
 
         out = self.sync_wait(read_and_answer)
@@ -666,7 +664,7 @@ class SyncTest(base.SessionTest):
             + WAITING
             + "Delivered {}, at commit {}.\n"
             "Took in what is new on {}.\n".format(
-                SESSION, answers[0][:12], BRANCH
+                THREAD, answers[0][:12], BRANCH
             ),
         )
         self.assertEqual(self.head(), answers[0])
@@ -677,9 +675,7 @@ class SyncTest(base.SessionTest):
         self.assertEqual(
             self.sync_wait(),
             "Delivered {}, at commit {}.\n"
-            "Took in what is new on {}.\n".format(
-                SESSION, second[:12], BRANCH
-            ),
+            "Took in what is new on {}.\n".format(THREAD, second[:12], BRANCH),
         )
 
     def test_waits_on_main_for_a_first_message(self) -> None:
@@ -687,19 +683,19 @@ class SyncTest(base.SessionTest):
         out = self.sync_wait(lambda: tips.append(self.send("First.\n")))
         self.assertEqual(
             out,
-            "On main, not a session's branch: nothing committed or sent.\n"
+            "On main, not a thread's branch: nothing committed or sent.\n"
             + WAITING
             + "Delivered {}, at commit {}.\n"
-            "Switched to {}.\n".format(SESSION, tips[0][:12], BRANCH),
+            "Switched to {}.\n".format(THREAD, tips[0][:12], BRANCH),
         )
         self.assertEqual(self.head(), tips[0])
 
-    def test_waits_for_news_in_any_session(self) -> None:
+    def test_waits_for_news_in_any_thread(self) -> None:
         self.begin()
         self.ok("new", "second-question")
         others = []  # type: List[str]
         out = self.sync_wait(
-            lambda: others.append(self.send("Other.\n", session=OTHER))
+            lambda: others.append(self.send("Other.\n", thread=OTHER))
         )
         self.assertEqual(
             out,
@@ -730,7 +726,7 @@ class SyncTest(base.SessionTest):
         )
         self.assertEqual(self.head(), seconds[0])
 
-    def test_waits_past_what_is_not_a_sessions_bundle(self) -> None:
+    def test_waits_past_what_is_not_a_threads_bundle(self) -> None:
         self.begin()
         seconds = []  # type: List[str]
 
@@ -745,9 +741,9 @@ class SyncTest(base.SessionTest):
             out,
             "Nothing to send on {0}, and nothing new on it.\n".format(BRANCH)
             + WAITING
-            + "Delivered {}, at commit {}.\n".format(SESSION, seconds[0][:12])
-            + "Left .meta/repo-chat/bundles/notes.txt: not a session's"
-            " bundle, SESSION.bundle; remove it.\n"
+            + "Delivered {}, at commit {}.\n".format(THREAD, seconds[0][:12])
+            + "Left .meta/repo-chat/bundles/notes.txt: not a thread's"
+            " bundle, THREAD.bundle; remove it.\n"
             "Took in what is new on {}.\n".format(BRANCH),
         )
 

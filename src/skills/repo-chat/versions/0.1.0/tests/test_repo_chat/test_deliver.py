@@ -1,6 +1,6 @@
 # responsibility: `deliver` takes the agent's bundles
 # into the user's repository,
-# |- fast-forwarding sessions, and drops or keeps aside the rest.
+# |- fast-forwarding threads, and drops or keeps aside the rest.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -21,25 +21,25 @@ import repo_chat.git
 
 from . import base
 
-SESSION = base.SESSION
+THREAD = base.THREAD
 BRANCH = base.BRANCH
-DELIVERED_REF = "refs/remotes/ai-agents/repo-chat/" + SESSION
+DELIVERED_REF = "refs/remotes/ai-agents/repo-chat/" + THREAD
 # base.NOW, as deliver names what it keeps aside.
 STAMP = "20261219T233000Z"
 
 
-class DeliverTest(base.SessionTest):
+class DeliverTest(base.ThreadTest):
     def setUp(self) -> None:
         super().setUp()
         self.incoming = os.path.join(self.user, "repo-chat", "incoming")
         self.refused = os.path.join(self.user, "repo-chat", "refused")
         self.kept = os.path.join(
-            self.refused, "{}.{}.bundle".format(SESSION, STAMP)
+            self.refused, "{}.{}.bundle".format(THREAD, STAMP)
         )
 
     def send(self, text: str) -> str:
         """Send a message as the agent, returning its commit."""
-        self.ok("send", SESSION, self.message(text))
+        self.ok("send", THREAD, self.message(text))
         return self.tip()
 
     def user_commit(self, ref: str) -> Union[None, str]:
@@ -53,7 +53,7 @@ class DeliverTest(base.SessionTest):
         return result.stdout.strip() if result.returncode == 0 else None
 
     def user_refs(self) -> Tuple[Union[None, str], Union[None, str]]:
-        """Return the session's branch in the user's repository,
+        """Return the thread's branch in the user's repository,
         and deliver's ref."""
         return (
             self.user_commit("refs/heads/" + BRANCH),
@@ -92,9 +92,9 @@ class DeliverTest(base.SessionTest):
         return data
 
     def interrupt(self, suffix: str) -> None:
-        """Move the bundle into incoming/ under the session's name and suffix,
+        """Move the bundle into incoming/ under the thread's name and suffix,
         as a delivery stopped after taking it would have left it."""
-        os.rename(self.bundle(), os.path.join(self.incoming, SESSION + suffix))
+        os.rename(self.bundle(), os.path.join(self.incoming, THREAD + suffix))
 
     def assert_delivered(self, tip: str) -> None:
         self.assertEqual(self.user_refs(), (tip, tip))
@@ -108,7 +108,7 @@ class DeliverTest(base.SessionTest):
         self.assertTrue(
             out.startswith(
                 "Refused the bundle of {}, kept as {}: {}".format(
-                    SESSION, self.kept, reason
+                    THREAD, self.kept, reason
                 )
             ),
             out,
@@ -120,11 +120,11 @@ class DeliverTest(base.SessionTest):
         self.assertEqual(self.entries(self.incoming), [])
         return out
 
-    def test_delivers_a_new_session(self) -> None:
+    def test_delivers_a_new_thread(self) -> None:
         tip = self.send("First.\n")
         out = self.ok("deliver")
         self.assertEqual(
-            out, "Delivered {}, at commit {}.\n".format(SESSION, tip[:12])
+            out, "Delivered {}, at commit {}.\n".format(THREAD, tip[:12])
         )
         self.assert_delivered(tip)
         self.assertEqual(
@@ -140,7 +140,7 @@ class DeliverTest(base.SessionTest):
                 file.read(), "## Agent\n\nFirst.\n\n## User\n"
             )
 
-    def test_delivers_every_session(self) -> None:
+    def test_delivers_every_thread(self) -> None:
         first = self.send("First.\n")
         self.ok("new", "second-question")
         other = "second-question-" + base.TODAY
@@ -150,13 +150,13 @@ class DeliverTest(base.SessionTest):
             self.ok("deliver"),
             "Delivered {}, at commit {}.\n"
             "Delivered {}, at commit {}.\n".format(
-                SESSION, first[:12], other, second[:12]
+                THREAD, first[:12], other, second[:12]
             ),
         )
         self.assertEqual(self.user_commit("refs/heads/chat/" + other), second)
         self.assert_delivered(first)
 
-    def test_fast_forwards_a_session_after_the_user_replies(self) -> None:
+    def test_fast_forwards_a_thread_after_the_user_replies(self) -> None:
         self.send("First.\n")
         self.ok("deliver")
         reply = self.reply("\nYes.\n")
@@ -164,7 +164,7 @@ class DeliverTest(base.SessionTest):
         second = self.send("Second.\n")
         self.assertEqual(
             self.ok("deliver"),
-            "Delivered {}, at commit {}.\n".format(SESSION, second[:12]),
+            "Delivered {}, at commit {}.\n".format(THREAD, second[:12]),
         )
         self.assert_delivered(second)
         self.assertEqual(
@@ -182,7 +182,7 @@ class DeliverTest(base.SessionTest):
             "Removed the bundle of {}: it does not build on {},"
             " which has moved since the agent sent it,"
             " so the agent's messages in it are not delivered.\n".format(
-                SESSION, BRANCH
+                THREAD, BRANCH
             ),
         )
         self.assertEqual(self.user_refs(), (reply, first))
@@ -211,7 +211,7 @@ class DeliverTest(base.SessionTest):
                 "Removed the bundle of {}: it does not build on {},"
                 " which has moved since the agent sent it,"
                 " so the agent's messages in it are not delivered.\n".format(
-                    SESSION, BRANCH
+                    THREAD, BRANCH
                 ),
             )
         self.assertEqual(self.user_refs(), (replies[0], first))
@@ -228,7 +228,7 @@ class DeliverTest(base.SessionTest):
         self.git(self.user, "update-ref", DELIVERED_REF, other)
         self.send("Second.\n")
         self.assertIn(
-            "it does not build on ai-agents/repo-chat/{}".format(SESSION),
+            "it does not build on ai-agents/repo-chat/{}".format(THREAD),
             self.ok("deliver"),
         )
         self.assertEqual(self.user_refs(), (first, other))
@@ -240,9 +240,7 @@ class DeliverTest(base.SessionTest):
         self.write_bundle(data)
         self.assertEqual(
             self.ok("deliver"),
-            "Removed the bundle of {}: it holds nothing new.\n".format(
-                SESSION
-            ),
+            "Removed the bundle of {}: it holds nothing new.\n".format(THREAD),
         )
         self.assert_delivered(tip)
 
@@ -255,7 +253,7 @@ class DeliverTest(base.SessionTest):
         self.write_bundle(data)
         self.assertEqual(
             self.ok("deliver"),
-            "Delivered {}, at commit {}.\n".format(SESSION, tip[:12]),
+            "Delivered {}, at commit {}.\n".format(THREAD, tip[:12]),
         )
         self.assert_delivered(tip)
 
@@ -412,8 +410,8 @@ class DeliverTest(base.SessionTest):
         self.assertEqual(
             self.entries(self.refused),
             [
-                "{}.{}-2.bundle".format(SESSION, STAMP),
-                "{}.{}.bundle".format(SESSION, STAMP),
+                "{}.{}-2.bundle".format(THREAD, STAMP),
+                "{}.{}.bundle".format(THREAD, STAMP),
             ],
         )
         self.assertEqual(self.read_bytes(self.kept), b"Not a bundle.\n")
@@ -423,7 +421,7 @@ class DeliverTest(base.SessionTest):
         for name in (
             "notes.txt",
             "first-question.bundle",
-            ".{}.bundle.0123".format(SESSION),
+            ".{}.bundle.0123".format(THREAD),
             "red\x1b[31m",
         ):
             with open(os.path.join(bundles, name), "w") as file:
@@ -434,8 +432,8 @@ class DeliverTest(base.SessionTest):
         self.assertEqual(
             out.splitlines(),
             [
-                "Left .meta/repo-chat/bundles/{}: not a session's bundle,"
-                " SESSION.bundle; remove it.".format(name)
+                "Left .meta/repo-chat/bundles/{}: not a thread's bundle,"
+                " THREAD.bundle; remove it.".format(name)
                 for name in (
                     "dir-" + base.TODAY,
                     "first-question.bundle",
@@ -457,13 +455,13 @@ class DeliverTest(base.SessionTest):
         self.assertEqual(len(lines), 11)
         self.assertEqual(
             lines[9],
-            "Left .meta/repo-chat/bundles/note-09.txt: not a session's"
-            " bundle, SESSION.bundle; remove it.",
+            "Left .meta/repo-chat/bundles/note-09.txt: not a thread's"
+            " bundle, THREAD.bundle; remove it.",
         )
         self.assertEqual(
             lines[10],
             "Left 2 more entries in .meta/repo-chat/bundles"
-            " that are not sessions' bundles.",
+            " that are not threads' bundles.",
         )
 
     def test_says_when_there_is_nothing_to_deliver(self) -> None:
@@ -476,7 +474,7 @@ class DeliverTest(base.SessionTest):
         self.interrupt(".bundle")
         self.assertEqual(
             self.ok("deliver"),
-            "Delivered {}, at commit {}.\n".format(SESSION, second[:12]),
+            "Delivered {}, at commit {}.\n".format(THREAD, second[:12]),
         )
         self.assertNotEqual(tip, second)
         self.assert_delivered(second)
@@ -493,7 +491,7 @@ class DeliverTest(base.SessionTest):
         tip = self.send("First.\n")
         data = self.read_bytes(self.bundle())
         self.interrupt(".bundle")
-        copy = os.path.join(self.incoming, SESSION + ".copy")
+        copy = os.path.join(self.incoming, THREAD + ".copy")
         with open(copy, "wb") as file:
             file.write(data[:20])
         self.ok("deliver")
@@ -510,7 +508,7 @@ class DeliverTest(base.SessionTest):
             self.ok("deliver"),
             "Delivered {}, at commit {}.\n"
             "Delivered {}, at commit {}.\n".format(
-                SESSION, first[:12], SESSION, second[:12]
+                THREAD, first[:12], THREAD, second[:12]
             ),
         )
         self.assert_delivered(second)

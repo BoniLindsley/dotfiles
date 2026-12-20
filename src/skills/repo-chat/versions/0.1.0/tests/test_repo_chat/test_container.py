@@ -14,11 +14,11 @@ from typing import Any
 # Internal modules.
 from . import base
 
-SESSION = base.SESSION
+THREAD = base.THREAD
 BRANCH = base.BRANCH
 
 
-class ContainerTest(base.SessionTest):
+class ContainerTest(base.ThreadTest):
     def setUp(self) -> None:
         # Set up on the host, as init refuses to run in a container.
         super().setUp()
@@ -44,7 +44,7 @@ class ContainerTest(base.SessionTest):
 
     def test_works_with_the_repository_mounted_read_only(self) -> None:
         self.mount_read_only()
-        self.ok("send", SESSION, self.message("Hello.\n"))
+        self.ok("send", THREAD, self.message("Hello.\n"))
         self.assertEqual(self.agent_git("rev-parse", BRANCH + "^"), self.start)
         self.assertEqual(
             self.ok("new", "second-question"),
@@ -52,15 +52,15 @@ class ContainerTest(base.SessionTest):
         )
         self.assertIn(
             "the agent's message is not delivered yet",
-            self.ok("read", SESSION),
+            self.ok("read", THREAD),
         )
 
     def test_refuses_a_writable_repository(self) -> None:
         branches = self.branches()
         for arguments in (
             ("new", "second-question"),
-            ("send", SESSION, self.message("Hello.\n")),
-            ("read", SESSION),
+            ("send", THREAD, self.message("Hello.\n")),
+            ("read", THREAD),
         ):
             with self.subTest(command=arguments[0]):
                 err = self.bad(*arguments)
@@ -74,7 +74,7 @@ class ContainerTest(base.SessionTest):
 
     def test_refuses_a_repository_not_mounted(self) -> None:
         os.rename(self.user, self.path("elsewhere.git"))
-        err = self.bad("send", SESSION, self.message("Hello.\n"))
+        err = self.bad("send", THREAD, self.message("Hello.\n"))
         self.assertIn("{} is not in this container".format(self.user), err)
         self.assertIn("run `repo-chat init` in the project", err)
         self.assertIn("start the container again", err)
@@ -82,5 +82,5 @@ class ContainerTest(base.SessionTest):
 
     def test_does_not_check_the_mount_on_the_host(self) -> None:
         self.container = False
-        self.ok("send", SESSION, self.message("Hello.\n"))
+        self.ok("send", THREAD, self.message("Hello.\n"))
         self.assertEqual(self.agent_git("rev-parse", BRANCH + "^"), self.start)
