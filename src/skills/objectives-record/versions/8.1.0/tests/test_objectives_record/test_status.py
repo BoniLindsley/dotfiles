@@ -98,7 +98,8 @@ class TestStatus(base.RecordTest):
             "---\nid: OR-T003\nstatus: todo\nsummary: Serve.\n"
             "objective: OR-O001\n"
             "depends: OR-T001, OR-T002, OR-D001, OR-D002, OR-D004, OR-C001,"
-            " OR-C002, OR-A001, OR-A002, OR-T009, OR-T002, flipbot:OR-T001\n"
+            " OR-C002, OR-A001, OR-A002, OR-T009, OR-T002, flipbot:OR-T001,"
+            " the user's review\n"
             "---\n",
         )
         found = self.report()["entries"]
@@ -116,6 +117,8 @@ class TestStatus(base.RecordTest):
             found[2]["blocked_by"],
             ["OR-T002", "OR-D002", "OR-A002", "OR-T009"],
         )
+        self.assertTrue(found[2]["depends"].endswith(", the user's review"))
+        self.assertNotIn("depends", found[1])
         self.assertEqual(found[4]["revisit"], "when the pan is hot")
         self.assertNotIn("revisit", found[3])
 

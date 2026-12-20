@@ -88,8 +88,9 @@ or one found as a record's by a check of its own.
   "entries": [
     {"id": "OR-O001", "status": "active", "summary": "...",
      "type": "objective"},
-    {"blocked_by": ["OR-D002"], "id": "OR-T003", "objective": "OR-O001",
-     "status": "todo", "summary": "...", "type": "task"},
+    {"blocked_by": ["OR-D002"], "depends": "OR-D002, the user's review",
+     "id": "OR-T003", "objective": "OR-O001", "status": "todo",
+     "summary": "...", "type": "task"},
     {"id": "OR-D002", "revisit": "when the pan is hot",
      "status": "deferred", "summary": "...", "type": "decision"}
   ],
@@ -111,8 +112,9 @@ or one found as a record's by a check of its own.
   the entry IDs in `depends:` not yet met:
   an entry meets one when it is finished, an accepted decision,
   an active constraint or an assumption that holds,
-  and an ID with no entry never does;
-  other words in `depends:` are not reported.
+  and an ID with no entry never does.
+  Tasks with `depends:` add it as `depends`, as written, to display,
+  since items outside the record, such as a review, are words.
   Deferred decisions add their `revisit:`, `null` where they have none.
 - `index`, as text to display, never to parse:
   the bullets `Current task`, `Blockers` and `Waiting on the user`,

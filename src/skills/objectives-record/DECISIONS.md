@@ -964,6 +964,9 @@ Records start at 5.1.0; earlier reasons were not kept.
     `blocked_by` holds the `depends:` IDs not met:
     finished entries, accepted decisions, active constraints
     and assumptions that hold meet one.
+    `depends`, as written, is reported for display,
+    since `depends:` may name items outside the record,
+    such as the user's review, which no script can judge met.
   - Reason: a host tool mails each project's status to the planner,
     and must not run git in a project nor read its record by eye.
     User, 2026-12-13, on splitting record files
@@ -974,6 +977,8 @@ Records start at 5.1.0; earlier reasons were not kept.
     including: "Done and dropped tasks are no longer of interest
     to a planner, other than perhaps knowing what has freshly
     become unblocked."
+    On reporting `depends` as written, user, 2026-12-20:
+    "Agreed with recommended."
     Assumptions that hold were not discussed:
     `holds` says the belief was checked, as `accepted` says of a decision.
   - Rejected: tab-separated output;
@@ -981,7 +986,9 @@ Records start at 5.1.0; earlier reasons were not kept.
     reporting finished entries,
     or accepted decisions, constraints and assumptions;
     refusing a record for any `check` problem,
-    which would leave the planner with a stale report, unaware.
+    which would leave the planner with a stale report, unaware;
+    a list of the items in `depends:` besides IDs,
+    which may hold commas, as in a path and a step in parentheses.
   - Cost: a record is reported only by the helper of its own version;
     the index's labels become a format scripts read,
     though only to display.

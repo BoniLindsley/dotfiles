@@ -99,7 +99,12 @@ def _entries(entries: List[layout.Entry]) -> List[Dict[str, Json]]:
         }  # type: Dict[str, Json]
         if entry.type == "T":
             row["objective"] = entry.objective
-            depends = _ENTRY_ID.findall(_header(entry, "depends") or "")
+            text = _header(entry, "depends")
+            if text is not None:
+                # As written, to display: items outside the record,
+                # such as a review, are words, not entries to look up.
+                row["depends"] = _limited(text)
+            depends = _ENTRY_ID.findall(text or "")
             blocked_by = []  # type: List[str]
             for entry_id in depends:
                 if entry_id not in blocked_by and not _meets(
