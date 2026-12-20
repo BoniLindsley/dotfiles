@@ -260,6 +260,15 @@ Records start on 2026-10-27; earlier reasons were not kept.
     The less effort direction is more likely to be missed
     since the work is done."
     Agreed ("Yes.") to the wording without it.
+  - Amended, 2026-12-20: where the level in use is not known,
+    the level is named only when the work expected next
+    is clearly lighter or heavier than the current turn's;
+    it was "when it is clearly light or heavy",
+    true of most turns, which put the line in nearly every reply.
+    User, 2026-12-20: "Does asking agents to suggest effort change
+    take up extra tokens unnecessarily?"
+    Few tokens, but the line was noise;
+    agreed ("Yes.") to the narrower wording.
 - **D-16** `[accepted]` Commit types: whichever fits best,
   Conventional Commits or the history's own.
   - Change: the commit prefix rule, amended by D-2, is replaced.

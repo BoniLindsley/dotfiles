@@ -42,7 +42,8 @@ A project's own `AGENTS.md` adds to these.
   suits a different effort level from the one in use,
   higher or lower, say which and why, in a line;
   where you are not told the level in use,
-  name the level the work suits when it is clearly light or heavy.
+  name the level the work suits
+  when it is clearly lighter or heavier than this turn's.
   Likewise after a turn that a lower level would have done as well,
   such as mechanical work.
   Say nothing when the level fits.
