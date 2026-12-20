@@ -1,0 +1,195 @@
+# Decisions: repo-chat
+
+Why the repo-chat skill is as it is,
+and what was rejected.
+Read before proposing a change to it; not needed to use it.
+Each entry is the design as it stands;
+designs that no release had are among its rejected options.
+Where each part lives is in each version's `layout.md`.
+
+- **D-1** `[accepted]` Chat through Git repositories,
+  with a skill and a tool of its own.
+  - Reason: user, 2026-12-18:
+    "A repository accessible by user and agent. [...]
+    Diff shows content by which user."
+    Then: "May be one directory per session, and a main chat document.
+    [...] Visible merge conflict is probably a good thing.
+    Separate steps, but steps developers are accustomed to,
+    and hopefully have a smooth workflow for."
+    On the setup: "A new skill can set this up.
+    Requires `repo-chat init` similar to `mailroom` [...]
+    If this goes well, `mailroom` may be dropped in favour of this."
+  - Rejected, for now: building it on the planner's hub service,
+    which stays for later.
+  - Rejected: a branch of the project's own repository,
+    checked out under `.meta/`,
+    and sessions on the objectives record's branch,
+    which mixes durable records with disposable chats.
+- **D-2** `[accepted]` The user's side is a bare repository
+  outside the project, which agents only read:
+  `~/.local/share/ai-agents/repo-chat/<name>.git`,
+  linked from `.meta/repo-chat/user` and mounted read-only;
+  the user replies in a clone of it, anywhere, and pushes.
+  - Reason: what agents read as the user's
+    must be what agents cannot write.
+    User, 2026-12-18: "Mount `~/.local/share/ai-agents/repo-chat/<project>`
+    which `init` would create, add as `mount` and symlink
+    from `.meta/repo-chat/user`."
+    Then, 2026-12-19, on a bare repository in place of a mounted clone:
+    "Switch."; and "Use `NAME.git`."
+    A mounted clone holds the user's unsent drafts in its working tree,
+    and, once pulled, the agent's commits beside the user's.
+  - Rejected: the user's clone inside the project,
+    at `.meta/repo-chat/user`, as first proposed;
+    the user moved it out, the hazard that led there not kept.
+  - Rejected: `init` making the clone:
+    it prints the `git clone` command, and no tool knows where the clone is.
+  - Rejected: a repository both sides write:
+    the user's commits could be forged,
+    and a hook or configuration there is code that agents control
+    running on the host.
+  - Not caught: a second, writable path to the same directory,
+    which only the user's container settings could add.
+- **D-3** `[accepted]` Agent to user by bundle:
+  the user never fetches from a repository that agents write.
+  - Reason: the planner's design (`design/design.md`, "Hub")
+    found that an `objects/info/alternates` written by an agent
+    leaks other repositories' objects into a fetch.
+  - Rejected, for now: SSH or GPG signing of commits,
+    needed only where both sides write one place.
+- **D-4** `[accepted]` Versioned as objectives-record is:
+  each release in `versions/<version>/`,
+  the chat's version in its user's repository,
+  under Git configuration keys in `ai-agents.repo-chat.`;
+  a launcher runs the chat's version,
+  and `repo-chat --version` prints it for agents.
+  - Reason: user, 2026-12-18:
+    "Please version the skill similar to `objectives-record`.
+    There is a good chance we will change layout or convention
+    as the skill is tested."
+    And: "Name space the Git config under `ai-agents.`"
+    The version lives where agents cannot write it.
+  - Rejected: agents reading the version key themselves,
+    which would repeat the launcher's checks of the link.
+- **D-5** `[accepted]` The link to the user's repository is read,
+  never followed, and used only in its one form,
+  `<home>/.local/share/ai-agents/repo-chat/<name>.git`,
+  whose `project` key must name the project.
+  - Reason: agents can write the link.
+    User, 2026-12-18: "Resolve `.meta/repo-chat/user` without opening
+    and make sure it is of the correct form."
+  - Rejected: scanning the user's repositories for the project's.
+- **D-6** `[accepted]` `init`, on the host only, sets up a chat
+  or repairs it:
+  the user's repository with an empty root commit on `main`,
+  its keys, and `receive.denyNonFastForwards` and `receive.denyDeletes`;
+  the mount line, making a missing `.meta/dockered-claude/config`;
+  the link and the directories under `.meta/repo-chat/`.
+  Run again, it changes nothing where all is right,
+  replaces a link of the wrong form,
+  reports what it leaves, and refuses a repository
+  without its keys, of another project or of another version.
+  - Reason: agents cannot write the container's config,
+    and must not write the user's repository,
+    so the user runs `init` on the host.
+    On repairs, user, 2026-12-18: "1. No renaming. Tell me the problem.
+    2. No `--moved`."
+    So something other than a link at `user` is reported and left,
+    and a moved project is set up again under a new name.
+  - The `receive.deny*` settings make pushes only add to what is there,
+    so that replies build on what `pull` took in;
+    the user may change them after.
+- **D-7** `[accepted]` A branch per session in both repositories,
+  `chat/<UTC date>-<slug>`, starting from the root on `main`,
+  with `chat.md` at its top and documents beside it.
+  In `chat.md`, the agent's messages start with `## Agent`
+  and the user's with `## User`; nothing parses them.
+  The agent commits as `Agent <agent@repo-chat.invalid>`,
+  subject `agent: ` and the message's first line.
+  - Reason: user, 2026-12-19: "Yes." to a branch per session;
+    "Agreed to `pull` ref and all four." to the name and headings.
+    The user's commits are their message,
+    and `git blame` shows who wrote each line.
+  - Rejected: one branch with a directory per session.
+- **D-8** `[accepted]` Moving the session's branch sends:
+  the user may commit drafts on another branch first.
+  The agent sends with `send`, one commit per send,
+  and one bundle per session, replaced on each send,
+  holding the branch less what the user's branches hold.
+  - Reason: user, 2026-12-18: "Commit means send is fine."
+    Sending by the branch, not each commit, was agreed after,
+    so that drafts can be committed.
+- **D-9** `[accepted]` `pull` moves a bundle out of the agent's reach,
+  into the user's repository's `repo-chat/incoming/`,
+  checks it, then copies it, Git reading only the copy;
+  it only fast-forwards the session's branch and its own ref.
+  It deletes a stale bundle, keeps a broken one in `repo-chat/refused/`,
+  and reports other entries in `bundles/`, at most 10 lines,
+  leaving dot-names, which `send` writes while it works, without a word.
+  - Reason: user, 2026-12-18: "Can the script move the bundle first
+    and then ensure it is a regular file?"
+    Then, 2026-12-19: "Agreed with recommended,
+    and with copying bundle instead of moving."
+    An agent holding the bundle open cannot change the copy.
+    The move is refused across filesystems:
+    `bundles/` and the user's repository share one.
+- **D-10** `[accepted]` The user's reply is what their session branch holds
+  after pull's ref, `refs/remotes/ai-agents/repo-chat/<session>`,
+  or after what the agent last read, where that builds on the ref.
+  Where the agent's undelivered messages do not build on the reply,
+  `read` drops them and their bundle, printing their text once.
+  - Reason: user, 2026-12-19: "Yes." to the protocol,
+    with undelivered messages dropped and shown.
+    On the ref: "Can we have `refs/remotes/ai-agents/repo-chat/<session>`
+    istead of `chat` in the middle?"
+    The user's commit messages do not reach the agent.
+  - Possible future: user, 2026-12-19:
+    "We may consider moving `meta` in other places to `ai-agents`
+    in the future, such as in the branch name and in `.meta` directory,
+    if this skill works out okay."
+- **D-11** `[accepted]` The user starts each reading,
+  by asking the agent to read the chat;
+  `read` never waits.
+  - Reason: user, 2026-12-19: "Agreed." to the workflow.
+    It works with any agent harness.
+  - Rejected: a host-side hook signalling the agent,
+    and agents polling the user's repository.
+  - Deferred: `send --wait`, run in the background,
+    sending then waiting for the reply.
+  - To decide after the first round trip:
+    a slash command running `read`, as a skill invoked by the user only.
+    User, 2026-12-20: "Okay for 5, as long as there is a fallback
+    that is not specific to Claude."
+    It may only be a shortcut beside asking the agent.
+- **D-12** `[accepted]` A document per question beside `chat.md`,
+  answered inline; the agent only appends, never editing text,
+  and removes a settled document, saying where it went.
+  Several questions may be asked at once.
+  - Reason: user, 2026-12-19: "Agreed."
+    The documents present are the open questions.
+- **D-13** `[accepted]` `read` prints a marked diff per file:
+  under `=== <name>`, each change after `@@`,
+  the nearest non-blank line above it indented,
+  lines removed marked `- ` and lines added `+ `.
+  - Reason: user, 2026-12-20: "Agreed with recommended for 1 to 4."
+    The user's Markdown can hold any line,
+    such as a list item, a quote or `@@`:
+    only a marker on every line keeps it from reading as the tool's.
+  - Rejected: the user's text unmarked,
+    which reads more naturally where the user only appended,
+    but leaves where their text ends, and any change, to guesswork.
+- **D-14** `[accepted]` In a container, agent commands refuse
+  a user's repository that is missing or not on a read-only mount.
+  - Reason: user, 2026-12-20, in the answer quoted in D-13.
+    A wrong mount shows at `new`, before any message is sent.
+  - Rejected: the check in `read` alone.
+- **D-15** `[accepted]` The skill's text:
+  `SKILL.md` finds the version, which holds the instructions;
+  agents write messages and documents in
+  `.meta/repo-chat/drafts/<session>/` before `send`.
+  - Reason: user, 2026-12-20: "Agreed." to the outline.
+- **D-16** `[accepted]` 0.1.0 stays editable in place
+  until the first round trip with the user is done.
+  - Reason: user, 2026-12-18, agreed that throwaway conversions
+    are allowed while the skill is tried;
+    agreed again with the outline, 2026-12-20.
