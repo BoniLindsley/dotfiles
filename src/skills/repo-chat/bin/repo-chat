@@ -3,6 +3,8 @@
 # responsibility: Run the repo-chat version that the project's chat uses.
 # |- The version is the user's repository's, which agents cannot write;
 #    `init` runs the latest installed, as it sets up or repairs.
+# |- In a clone of the user's repository, where the user runs `sync`,
+#    the repository is the clone's origin.
 
 __help() {
   cat <<HELP
@@ -10,19 +12,23 @@ Usage: ${script_name} [--help | --version]
        ${script_name} COMMAND [ARGUMENT...]
 
 Run COMMAND with the repo-chat version
-that the chat of the project in the current directory uses.
+that the chat of the project in the current directory uses,
+or, in a clone of a chat's repository, as for \`sync\`, that chat's.
 \`init\` runs the latest version installed.
 \`${script_name} COMMAND --help\` describes a command.
 
 The version is \`ai-agents.repo-chat.version\` in the Git config
-of the user's repository, ${repositories_dir}/NAME.repo-chat.git,
-found through the link .meta/repo-chat/user,
+of the user's repository, ${repositories_dir}/NAME.repo-chat.git.
+In a project's root, with .meta/repo-chat/,
+the repository is found through the link .meta/repo-chat/user,
+which must name it in exactly that form,
+and its \`ai-agents.repo-chat.project\` must be the current directory.
+Elsewhere, it is the origin of the Git checkout
+that the current directory is in,
 which must name it in exactly that form.
-The repository's \`ai-agents.repo-chat.project\`
-must be the current directory.
 
   -h, --help              Show this help
-      --version           Show the version that the project's chat uses
+      --version           Show the version that the chat uses
 HELP
 }
 
@@ -134,14 +140,66 @@ project_version() {
   repository_version "${target}" || return
 }
 
-# Run the version's tool with args: the latest for init, else the project's.
+# Warn that the directory is neither a project's root with a chat
+# nor in a clone of a chat's repository,
+# saying why in the other arguments, joined as warn joins its own.
+not_a_chat() {
+  declare directory="$1"
+  shift
+  warn "${directory} is neither a project's root, with .meta/repo-chat/," \
+    "nor in a clone of a chat's repository: $*;" \
+    "to set a project's chat up, run \`${script_name} init\` in its root," \
+    "on the host"
+}
+
+# Print the version of the chat whose repository of the user's
+# is the origin of the clone that the current directory is in.
+# Git is not run there, which may be in a project,
+# whose configuration agents can write:
+# the clone's top is found by its .git, and its config read as a file alone.
+clone_version() {
+  declare directory top url
+  directory="$(pwd -P)" || return
+  top="${directory}"
+  until [[ -e "${top}/.git" || -L "${top}/.git" ]]; do
+    if [[ -z "${top}" ]]; then
+      not_a_chat "${directory}" "it is in no Git checkout"
+      return 1
+    fi
+    top="${top%/*}"
+  done
+  if [[ -L "${top}/.git" || ! -d "${top}/.git" ]]; then
+    not_a_chat "${directory}" "${top}/.git is not a directory, as a clone's is"
+    return 1
+  fi
+  url="$(git config --file "${top}/.git/config" --get remote.origin.url)" ||
+    url=""
+  if ! is_repository_path "${url}"; then
+    not_a_chat "${directory}" "the origin of ${top} is '${url}'," \
+      "not of the form ${repositories_dir}/NAME.repo-chat.git," \
+      "which \`git remote set-url origin\` can set"
+    return 1
+  fi
+  if [[ ! -d "${url}" ]]; then
+    warn "${url}, the origin of ${top}, is missing:" \
+      "run \`${script_name} init\` in its project, on the host"
+    return 1
+  fi
+  repository_version "${url}" || return
+}
+
+# Run the version's tool with args: the latest for init,
+# else that of the chat of the project or of the clone.
 # Reads skill_dir and repositories_dir.
 run() {
   declare version tool
   if [[ "${args[0]}" == init ]]; then
     version="$(latest_version)" || return
-  else
+  # A project's root has .meta/repo-chat/, even when it is not set up right.
+  elif [[ -e .meta/repo-chat || -L .meta/repo-chat ]]; then
     version="$(project_version)" || return
+  else
+    version="$(clone_version)" || return
   fi
   tool="${skill_dir}/versions/${version}/bin/repo-chat"
   if [[ ! -x "${tool}" ]]; then

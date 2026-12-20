@@ -29,7 +29,8 @@ Where each part lives is in each version's `layout.md`.
   outside the project, which agents only read:
   `~/.local/share/ai-agents/repo-chat/repositories/<name>.repo-chat.git`,
   linked from `.meta/repo-chat/user` and mounted read-only;
-  the user replies in a clone of it, anywhere, and pushes.
+  the user replies in a clone of it, anywhere outside a project,
+  and pushes with `sync` (D-19).
   - Reason: what agents read as the user's
     must be what agents cannot write.
     User, 2026-12-18: "Mount `~/.local/share/ai-agents/repo-chat/<project>`
@@ -267,3 +268,44 @@ Where each part lives is in each version's `layout.md`.
   - Left until it proves too much:
     `read` prints a large directory of text in full;
     it could list big files by path only, for `copy`.
+- **D-19** `[accepted]` `repo-chat sync` is the user's one command.
+  In a clone of the user's repository, on a session's branch,
+  it commits what is staged as `user: reply`,
+  takes in the agent's bundles and fetches;
+  then, where the branch has anything new,
+  it rebases on it with `--autostash`, leaving conflicts to resolve,
+  and pushes nothing that run;
+  else it pushes, commits made by hand included.
+  Off `chat/`, it only takes in.
+  In the project's root, on the host, it does what `deliver` does.
+  - Reason: user, 2026-12-20, after the first round trip,
+    whose round took a shell in the project for `pull`
+    and another in the clone:
+    "Do only one direction at a time.
+    If remote has changes, pull and rebase if necessary.
+    If remote has no changes, check for staged changes,
+    and then commit and push.
+    The idea is to mimic pull, edit, push."
+    Then "Agreed with 1.1, 2.1 and 3.":
+    what is staged is committed first, always,
+    and edits not staged are set aside and put back,
+    conflicts left visible.
+    Only what is staged is committed, so stray files stay out.
+    Delivering before pushing keeps a reply
+    from dropping an agent's message already waiting.
+  - In the project: user, 2026-12-20, "Agreed with recommended.",
+    for one command name wherever the user is.
+  - The clone is found by its `.git` and its `origin`,
+    which must name the repository in the one form, as the link must (D-5),
+    and is refused within any project that a user's repository names:
+    otherwise an agent could remove `.meta/repo-chat/`
+    and point the project's `origin` at the user's repository,
+    so that `sync` there ran Git on the host with hooks agents wrote.
+  - Rejected: committing only where nothing is new, as first agreed:
+    autostash would put staged changes back unstaged,
+    and the next `sync` would send nothing.
+  - Rejected: refusing to take in over edits not staged.
+  - Rejected: `sync` in the project making a missing bundle:
+    Git run on the agent's repository on the host
+    would obey its configuration, such as `core.fsmonitor`.
+  - Rejected: `sync --no-push`, and `sync` committing for the user to push.

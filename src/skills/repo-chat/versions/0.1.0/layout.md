@@ -15,12 +15,14 @@ in up to 63 lower-case letters, digits and hyphens.
 A plain `git clone` of it beside the project
 makes `<name>.repo-chat`, apart from the project's directory.
 `repositories/` also holds `.lock`,
-which `init` and `deliver` hold while they work;
+which `init`, `deliver` and `sync` hold while they work;
 `repo-chat/` holds nothing else yet.
 Agents only read it: in a container it is mounted read-only,
 and agent commands there refuse it otherwise.
-The user replies in a clone of it, anywhere, and pushes to it;
-no tool knows where the clone is.
+The user replies in a clone of it, anywhere outside a project,
+and `sync` there pushes to it;
+no tool knows where the clone is,
+and `sync` finds the repository from the clone's `origin`.
 
 - `config`, besides Git's keys:
   - `ai-agents.repo-chat.version`: the version the chat follows,
@@ -60,7 +62,7 @@ Under `.meta/repo-chat/`:
 - `bundles/<session>.bundle`: one per session,
   replaced on each `send`:
   the session's branch, less what the user's branches hold.
-  `deliver` leaves other entries there, reporting them.
+  `deliver` and `sync` leave other entries there, reporting them.
 - `drafts/<session>/`: the message and documents an agent writes
   before `send`, which removes them once sent.
 
@@ -89,7 +91,8 @@ from `init`, which containers started after it mount read-only.
 
 1. `send`: a commit on the agent's `chat/<session>`,
    and the session's bundle replaced.
-2. `deliver`, on the host: each bundle moved into `incoming/`,
+2. `deliver`, or `sync` in the project's root, on the host:
+   each bundle moved into `incoming/`,
    refused across filesystems, checked to be a regular file
    with one link and within the size limit, copied,
    verified and indexed with Git's strict checks,
@@ -98,7 +101,24 @@ from `init`, which containers started after it mount read-only.
    So is one not building on deliver's ref, or diverging from the branch,
    either having moved since the agent sent it:
    its messages are not delivered.
-3. The user: `git pull` in their clone, a reply committed, `git push`.
+3. `sync`, in the user's clone, on the host:
+   the clone's top found by its `.git`, which must be a directory,
+   and refused within any project that a repository of the user's names,
+   without running Git there;
+   its `origin` read from `.git/config` alone,
+   which must name the repository in the one form.
+   Then, holding the lock:
+   refused where the project's link names another repository,
+   while a rebase, merge, cherry-pick or revert is half done,
+   or where conflicts are left;
+   on `chat/<session>`, what is staged committed as `user: reply`;
+   the bundles delivered as in 2;
+   the repository's branches fetched into `refs/remotes/origin/`;
+   where `origin/chat/<session>` holds commits that HEAD lacks,
+   `git rebase --autostash` onto it, pushing nothing;
+   else HEAD pushed to `chat/<session>` where ahead of it.
+   A branch that the repository lacks is not pushed.
+   Off `chat/`, only the delivery and the fetch.
 4. `read`: deliver's ref (P) and `chat/<session>` (U)
    read from the user's repository, then fetched into the agent's.
    The reply runs from P to U,

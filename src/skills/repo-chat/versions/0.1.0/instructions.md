@@ -6,7 +6,8 @@ The agent only appends to them, with `repo-chat send`,
 and reads the user's replies with `repo-chat read`.
 The user replies in a clone of their repository of the chat:
 at the end of `chat.md`, or inline in a document,
-then commits and pushes.
+then stages the reply and runs `repo-chat sync`,
+which commits and pushes it.
 Where each part lives is in [layout.md](layout.md),
 needed only to review or change the tool.
 
@@ -156,28 +157,42 @@ never change them, or a session's branch, with Git.
 
 ## The user's round
 
-The user, in their terminal:
+The user, in their terminal on the host:
 
 1. Makes a clone of their repository of the chat, once,
-   anywhere they like,
+   anywhere outside the project,
    with the `git clone` command that `repo-chat init` printed.
-2. Runs `repo-chat deliver` in the project, on the host,
-   to take the agent's messages into that repository.
-3. In the clone, runs `git pull`,
-   then `git switch chat/<session>` the first time in a session.
-4. Replies at the end of `chat.md`,
+2. In the clone, runs `repo-chat sync`,
+   which delivers the agent's messages into the repository
+   and takes them into the clone,
+   then `git switch chat/<session>` the first time in a session,
+   as `sync` says.
+3. Replies at the end of `chat.md`,
    under the empty `## User` heading that ends the agent's message,
-   and inline in the documents;
-   commits, and runs `git push`.
-   Drafts may be committed on another branch first:
-   only `chat/<session>` reaches the agent.
-   Where the push is refused because `deliver` took in a message first,
-   runs `git pull --rebase`, then `git push`.
+   and inline in the documents,
+   then stages the reply with `git add`.
+4. Runs `repo-chat sync` again,
+   which commits what is staged as `user: reply`
+   and pushes it, with any commits made by hand.
+   Where the agent sent something meanwhile,
+   it takes that in instead, rebasing the reply on it,
+   and the next `sync` pushes.
+   Where both changed the same lines,
+   as is likely at the end of `chat.md`,
+   it leaves Git's conflict markers to resolve, saying how.
 5. Asks the agent to read the chat,
    naming the session in a new conversation.
 
+On a branch not under `chat/`, such as `main`,
+`sync` only takes in:
+drafts may be committed on another branch first,
+as only `chat/<session>` reaches the agent.
+In the project's root, `sync` only delivers,
+as `repo-chat deliver` does.
+`sync` and `deliver` are the user's,
+and refuse to run in a container, as `init` does.
 The repository refuses pushes that rewrite or delete a branch,
-so that replies build on what `deliver` took in.
+so that replies build on what was delivered.
 
 ## When a command refuses
 

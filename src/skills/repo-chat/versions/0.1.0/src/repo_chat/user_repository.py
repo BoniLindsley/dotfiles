@@ -16,7 +16,7 @@ import shutil
 import stat
 import tempfile
 
-from typing import Dict, Iterator
+from typing import Dict, Iterator, List
 
 # Internal modules.
 from . import VERSION, common, files, git
@@ -80,6 +80,26 @@ def read_keys(repository: str) -> Dict[str, str]:
         if value is not None:
             keys[key] = value
     return keys
+
+
+def projects(repositories: str) -> List[str]:
+    """Return the projects that the user's repositories name,
+    each in the project key of a repository of the one form."""
+    try:
+        entries = sorted(os.listdir(repositories))
+    except FileNotFoundError:
+        return []
+    found = []  # type: List[str]
+    for entry in entries:
+        repository = os.path.join(repositories, entry)
+        if not name_in(repository, repositories):
+            continue
+        project = git.config_value(
+            os.path.join(repository, "config"), KEY_PREFIX + "project"
+        )
+        if project:
+            found.append(project)
+    return found
 
 
 def _check_mount(repository: str) -> None:

@@ -61,6 +61,18 @@ def make_parser() -> argparse.ArgumentParser:
         " fast-forwarding the sessions' branches,"
         " and say what is left to the user",
     )
+    add_command(
+        subparsers,
+        "sync",
+        commands.run_sync,
+        "for the user, on the host: in a clone of the user's repository,"
+        " on a session's branch, chat/SESSION, commit what is staged"
+        " as 'user: reply', take in the agent's bundles and fetch,"
+        " then rebase on what is new on the branch, setting aside"
+        " and restoring edits not staged, or else push it;"
+        " on another branch, only take in; in the project's root,"
+        " what deliver does",
+    )
     new = add_command(
         subparsers,
         "new",
