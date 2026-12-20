@@ -11,13 +11,14 @@ A project's own `AGENTS.md` adds to these.
   This overrides any default of the tool in use,
   and applies to every commit, including merges, amends and squashes.
   Human co-authors are fine when I ask for them.
-- Commit subjects start with a conventional prefix.
-  Use the prefixes the project's history already uses,
-  such as `add:`, `change:` and `fix:`,
-  and a Conventional Commits type where none of them fits,
-  such as `refactor:`.
-  Where it has none, use Conventional Commits types:
-  `feat`, `fix`, `docs`, `refactor`, `test`, `build` or `chore`.
+- Commit subjects follow the project's history.
+  Where recent subjects start with a type, as `fix: ...` does,
+  start new ones the same way,
+  with whichever type fits best:
+  a Conventional Commits type, such as `feat`, `fix`, `docs`,
+  `refactor`, `perf`, `test`, `build`, `ci` or `chore`,
+  or one the history uses.
+  Where the project has no commits yet, use Conventional Commits.
 - Split work into commits that are each easy to review
   and pass the project's checks.
   Moves, renames and refactors go in commits of their own,

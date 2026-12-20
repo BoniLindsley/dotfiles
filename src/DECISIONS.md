@@ -260,3 +260,34 @@ Records start on 2026-10-27; earlier reasons were not kept.
     The less effort direction is more likely to be missed
     since the work is done."
     Agreed ("Yes.") to the wording without it.
+- **D-16** `[accepted]` Commit types: whichever fits best,
+  Conventional Commits or the history's own.
+  - Change: the commit prefix rule, amended by D-2, is replaced.
+    It was:
+
+    ```markdown
+    - Commit subjects start with a conventional prefix.
+      Use the prefixes the project's history already uses,
+      such as `add:`, `change:` and `fix:`,
+      and a Conventional Commits type where none of them fits,
+      such as `refactor:`.
+      Where it has none, use Conventional Commits types:
+      `feat`, `fix`, `docs`, `refactor`, `test`, `build` or `chore`.
+    ```
+
+    Now subjects follow the history; where they start with a type,
+    new ones do too, with the type that fits best,
+    from Conventional Commits or the history;
+    with no commits yet, Conventional Commits.
+  - Reason: user, 2026-12-20: "the conventional commit part
+    has confused agents multiple times -- they tried to force use
+    prefixes from history even when conventional commit types
+    would be better. This is a bad idea when the history is short."
+    Proposed: "if commit messages uses the conventional commit format,
+    then do the same for new commits.
+    Conventional commit types and any types from history can be used."
+    Agreed ("Yes.") to the wording, which adds the empty history
+    and follows other styles of history rather than forcing types.
+  - Accepted cost: a history may mix two names for one meaning,
+    such as `add:` and `feat:`;
+    a project whose tools parse types names them in its own `AGENTS.md`.
