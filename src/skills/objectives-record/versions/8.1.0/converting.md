@@ -15,6 +15,9 @@ it reads only records that name its version.
 
 1. In `OBJECTIVES.md`, change the version line to
    `Follows the objectives-record skill, version 8.1.0.`
-2. Run `record check` and fix what it reports.
-3. Commit, for example `Convert the record to objectives-record 8.1.0.`,
-   and log the conversion.
+2. Run `record check` and fix what it reports:
+   it now reports missing fixed lines,
+   and a status that is not one of its entry type's.
+3. Log the conversion,
+   such as `record log "Converted to objectives-record 8.1.0."`,
+   and commit, for example `Convert the record to objectives-record 8.1.0.`

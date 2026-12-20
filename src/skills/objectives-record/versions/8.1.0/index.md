@@ -72,26 +72,67 @@ constraints `active`; assumptions `unverified` or `holds`.
 `record status DIR`, given the record's `objectives/` directory,
 prints its open work as JSON for scripts outside the project,
 such as a host mailing each project's status to a planner.
-It runs no git, follows no symlinks,
-and reads no file past a size limit;
-`record --help` gives its exit statuses.
+It runs no git.
+It copies the index, `entries/` and `log/` before reading them,
+following no symlinks and refusing any file that is not a regular one,
+and refuses a record past its limits:
+1 MiB a file, 16 MiB in all,
+10000 files and directories, 8 levels.
+`DIR` itself must not be a symlink,
+but the directories above it are not checked:
+a host passes a path that no agent can change,
+or one found as a record's by a check of its own.
 
-It reports objectives not finished,
-tasks `todo`, `in_progress` or `blocked`
-and decisions `proposed`, `awaiting_user` or `deferred`,
-each with its ID, type, status and summary.
-Tasks add their objective and `blocked_by`,
-the entry IDs in `depends:` not yet met:
-an entry meets one when it is finished, an accepted decision,
-an active constraint or an assumption that holds,
-and an ID with no entry never does.
-Deferred decisions add their `revisit:`.
+```json
+{
+  "entries": [
+    {"id": "OR-O001", "status": "active", "summary": "...",
+     "type": "objective"},
+    {"blocked_by": ["OR-D002"], "id": "OR-T003", "objective": "OR-O001",
+     "status": "todo", "summary": "...", "type": "task"},
+    {"id": "OR-D002", "revisit": "when the pan is hot",
+     "status": "deferred", "summary": "...", "type": "decision"}
+  ],
+  "format": 1,
+  "index": {"blockers": "none", "current_task": "OR-T003",
+            "next_action": "...", "waiting_on_the_user": null},
+  "problems": ["log/2026-12-02.md:3:not a log line  (log line format)"],
+  "problems_total": 1,
+  "version": "8.1.0"
+}
+```
 
-From the index it reads, as text to display,
-the bullets `Current task`, `Blockers` and `Waiting on the user`,
-with their indented continuation lines,
-and the text under `### Next action`:
-keep those labels and headings as the layout above has them.
-It adds what `record check` reports without git.
-It refuses a record whose fixed lines or version line it cannot read,
-or which names another version.
+- `format` changes only when a script reading the report must change.
+- `entries`, by type, then ID number:
+  objectives not finished,
+  tasks `todo`, `in_progress` or `blocked`
+  and decisions `proposed`, `awaiting_user` or `deferred`.
+  Tasks add their objective and `blocked_by`,
+  the entry IDs in `depends:` not yet met:
+  an entry meets one when it is finished, an accepted decision,
+  an active constraint or an assumption that holds,
+  and an ID with no entry never does;
+  other words in `depends:` are not reported.
+  Deferred decisions add their `revisit:`, `null` where they have none.
+- `index`, as text to display, never to parse:
+  the bullets `Current task`, `Blockers` and `Waiting on the user`,
+  with their indented continuation lines,
+  and the text under `### Next action`,
+  each `null` where the index has none:
+  keep those labels and headings as the layout above has them.
+- `problems`: what `record check` reports without git,
+  at most 100, with `problems_total` counting them all.
+- Each text is cut to 1000 characters, ending in `...` where cut.
+- Keys are sorted and the output is ASCII,
+  so that an unchanged record gives the same report.
+
+It exits with 0 having printed the report;
+2 for usage;
+3 where an entry's fixed lines or the index's version line are broken;
+4 where the index names another version;
+5 where `DIR` is not a record's `objectives/` directory,
+or a file in it is unreadable or past the limits;
+and 1 for the host's own errors, such as a full disk.
+Messages go to stderr,
+with characters that are not printable escaped,
+line breaks in names included.

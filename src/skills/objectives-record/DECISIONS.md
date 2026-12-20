@@ -955,8 +955,12 @@ Records start at 5.1.0; earlier reasons were not kept.
     and what `record check` reports without git.
     It runs no git and never looks for a record from the current directory.
     It refuses, each with its own exit status,
-    broken fixed lines or version line (3), another version (4)
-    and what it cannot read (5).
+    broken fixed lines or version line (3), another version (4),
+    and what is not a record, unreadable or past the limits (5);
+    the host's own errors exit with 1.
+    `check` now reports missing fixed lines
+    and a status of another entry type,
+    which `status` would otherwise leave out without a word.
     `blocked_by` holds the `depends:` IDs not met:
     finished entries, accepted decisions, active constraints
     and assumptions that hold meet one.
@@ -987,12 +991,16 @@ Records start at 5.1.0; earlier reasons were not kept.
     into a temporary directory,
     opening each name relative to its directory's descriptor
     without following symlinks,
-    and refuses any symlink, file that is not a regular one,
-    file over 1 MiB, more than 10000 files or 8 levels;
+    and refuses any symlink or file that is not a regular one,
+    by its mode before opening it and again after,
+    and a record over 1 MiB a file, 16 MiB in all,
+    10000 files and directories or 8 levels;
     the checks then run on the copy, unchanged.
+    Names in messages have control characters and line breaks escaped.
   - Reason: the host runs `status` on files that agents write;
     a symlink could put the host's own files into a mailed report,
-    and a FIFO or a huge file could stall it.
+    a FIFO, a device, a huge file or many directories could stall it,
+    and a name could forge lines of a message the host logs or mails.
     The copy lets the existing checks run as they are.
   - Rejected: reading so in every command,
     which run inside the project, where nothing is gained;

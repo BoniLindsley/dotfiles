@@ -36,7 +36,8 @@ Helper for an objectives record (objectives-record skill).
   record status DIR     open work of the record in DIR, its objectives/,
                         as JSON for scripts; runs no git, follows no
                         symlinks; exit 3 broken, 4 another version,
-                        5 unreadable
+                        5 not a record, unreadable or past the limits,
+                        1 the host's own errors
 
 Routine events, each logged in today's log, then checked:
 
