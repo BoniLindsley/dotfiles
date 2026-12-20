@@ -7,10 +7,16 @@ Why it is so is in the skill's [DECISIONS.md](../../DECISIONS.md).
 
 ## The user's repository
 
-`~/.local/share/ai-agents/repo-chat/<name>.git` on the host:
+`~/.local/share/ai-agents/repo-chat/repositories/<name>.repo-chat.git`
+on the host:
 a bare repository that `repo-chat init` makes,
 named by the project's directory unless the user names it,
 in up to 63 lower-case letters, digits and hyphens.
+A plain `git clone` of it beside the project
+makes `<name>.repo-chat`, apart from the project's directory.
+`repositories/` also holds `.lock`,
+which `init` and `pull` hold while they work;
+`repo-chat/` holds nothing else yet.
 Agents only read it: in a container it is mounted read-only,
 and agent commands there refuse it otherwise.
 The user replies in a clone of it, anywhere, and pushes to it;
@@ -40,7 +46,8 @@ no tool knows where the clone is.
 Under `.meta/repo-chat/`:
 
 - `user`: a symbolic link to the user's repository,
-  exactly `<home>/.local/share/ai-agents/repo-chat/<name>.git`.
+  exactly
+  `<home>/.local/share/ai-agents/repo-chat/repositories/<name>.repo-chat.git`.
   Agents can write it, so it is read, never followed,
   and used only in that form,
   the repository's `project` key confirming the pair.

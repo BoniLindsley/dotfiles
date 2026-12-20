@@ -218,7 +218,8 @@ class _Chat:
             yield "In a git repository, exclude /.meta/ in .git/info/exclude."
         if not self.repository_found:
             # The user's clone is theirs: no tool needs to know where.
-            yield (
-                "Reply in a clone of the repository, wherever you like:"
-                " git clone {}"
-            ).format(shlex.quote(common.clean(self.repository)))
+            yield "Reply in a clone of the repository, wherever you like:"
+            # On a line of its own, indented, to copy.
+            yield "    git clone {}".format(
+                shlex.quote(common.clean(self.repository))
+            )

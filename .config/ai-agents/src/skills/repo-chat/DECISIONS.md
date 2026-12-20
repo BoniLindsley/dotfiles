@@ -27,7 +27,7 @@ Where each part lives is in each version's `layout.md`.
     which mixes durable records with disposable chats.
 - **D-2** `[accepted]` The user's side is a bare repository
   outside the project, which agents only read:
-  `~/.local/share/ai-agents/repo-chat/<name>.git`,
+  `~/.local/share/ai-agents/repo-chat/repositories/<name>.repo-chat.git`,
   linked from `.meta/repo-chat/user` and mounted read-only;
   the user replies in a clone of it, anywhere, and pushes.
   - Reason: what agents read as the user's
@@ -39,6 +39,22 @@ Where each part lives is in each version's `layout.md`.
     "Switch."; and "Use `NAME.git`."
     A mounted clone holds the user's unsent drafts in its working tree,
     and, once pulled, the agent's commits beside the user's.
+    Then, 2026-12-20, asking for the pros and cons of nesting it
+    "so that other `repo-chat` data has a place in the future"
+    and of a name "so that a normal clone inside `~/base/src/`
+    in the same directory as the project would work by default":
+    "As recommended. Your form."
+    A plain clone of `ai-agents.git` beside the project `ai-agents`
+    clashes with it; `<name>.repo-chat` sorts beside it,
+    and a dot cannot be in a name, so the name is read back unambiguously.
+  - Rejected: `~/.local/share/ai-agents/repo-chat/<name>.git`,
+    leaving other data of repo-chat's no place apart from the repositories,
+    and a plain clone beside the project clashing with it.
+  - Rejected: `repositories/repo-chat_<name>.git`,
+    the user's form, which groups the chats' clones together
+    rather than each beside its project.
+  - Rejected: `<name>.git`, with `init` printing a clone command
+    that names the clone's directory: a plain clone still clashes.
   - Rejected: the user's clone inside the project,
     at `.meta/repo-chat/user`, as first proposed;
     the user moved it out, the hazard that led there not kept.
@@ -73,7 +89,7 @@ Where each part lives is in each version's `layout.md`.
     which would repeat the launcher's checks of the link.
 - **D-5** `[accepted]` The link to the user's repository is read,
   never followed, and used only in its one form,
-  `<home>/.local/share/ai-agents/repo-chat/<name>.git`,
+  `<home>/.local/share/ai-agents/repo-chat/repositories/<name>.repo-chat.git`,
   whose `project` key must name the project.
   - Reason: agents can write the link.
     User, 2026-12-18: "Resolve `.meta/repo-chat/user` without opening

@@ -79,14 +79,20 @@ class InitTest(base.ChatTest):
         self.assertEqual(
             os.readlink(self.chat("user")),
             os.environ["HOME"]
-            + "/.local/share/ai-agents/repo-chat/flipbot.git",
+            + "/.local/share/ai-agents/repo-chat/repositories"
+            + "/flipbot.repo-chat.git",
         )
         for path in (repository, self.chat("agent"), self.chat("bundles")):
             self.assert_private_directory(path)
         self.assertEqual(self.read_config(), base.CONFIG + self.mount_line())
         self.assertIn(repository, out)
         self.assertIn(".git/info/exclude", out)
-        self.assertTrue(out.endswith("git clone {}\n".format(repository)))
+        # On a line of its own, indented, to copy.
+        self.assertTrue(
+            out.endswith(
+                "wherever you like:\n    git clone {}\n".format(repository)
+            )
+        )
 
     def test_makes_a_missing_config(self) -> None:
         self.ok("init")
@@ -235,7 +241,9 @@ class InitTest(base.ChatTest):
         for target in (
             os.path.relpath(repository, self.chat()),
             repository + "/",
-            os.path.join(self.repositories, ".", "flipbot.git"),
+            os.path.join(self.repositories, ".", "flipbot.repo-chat.git"),
+            os.path.join(self.repositories, "flipbot.git"),
+            os.path.join(os.path.dirname(self.repositories), "flipbot.git"),
             os.path.join(self.repositories, "flipbot"),
             victim,
             self.repository_path("other"),
