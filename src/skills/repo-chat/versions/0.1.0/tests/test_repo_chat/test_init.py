@@ -87,7 +87,12 @@ class InitTest(base.ChatTest):
         self.assertEqual(self.read_config(), base.CONFIG + self.mount_line())
         self.assertIn(repository, out)
         self.assertIn(".git/info/exclude", out)
-        self.assertTrue(out.endswith("git clone {}\n".format(repository)))
+        # On a line of its own, indented, to copy.
+        self.assertTrue(
+            out.endswith(
+                "wherever you like:\n    git clone {}\n".format(repository)
+            )
+        )
 
     def test_makes_a_missing_config(self) -> None:
         self.ok("init")
