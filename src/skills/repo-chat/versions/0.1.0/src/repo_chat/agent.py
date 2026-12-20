@@ -54,43 +54,13 @@ _ELLIPSIS = "..."
 _Change = Callable[[Union[None, bytes]], Union[None, bytes]]
 
 
-class _Repository:
+class _Repository(git.Repository):
     """The agent's repository, held by one command at a time."""
-
-    def __init__(self, path: str) -> None:
-        self.path = path
-
-    def _arguments(self, arguments: List[str]) -> List[str]:
-        # Never searched for: from .meta/repo-chat/agent,
-        # a search would find the project's own repository.
-        return ["--git-dir=" + self.path] + arguments
-
-    def git(
-        self,
-        arguments: List[str],
-        data: Union[None, bytes] = None,
-        environment: Union[None, Dict[str, str]] = None,
-    ) -> str:
-        return git.run(self._arguments(arguments), data, environment)
-
-    def commit(self, ref: str) -> Union[None, str]:
-        """Return the commit that ref names, or None if there is none."""
-        found = git.run_or_none(
-            self._arguments(["rev-parse", "--verify", "-q", ref + "^{commit}"])
-        )
-        return None if found is None else found.strip()
-
-    def contains(self, commit: str, other: str) -> bool:
-        """Return whether commit is other or builds on it."""
-        found = git.run_or_none(
-            self._arguments(["merge-base", "--is-ancestor", other, commit])
-        )
-        return found is not None
 
     def fetch(self, user: str) -> None:
         """Bring the user's branches up to date
         from the user's repository."""
-        self.git(
+        self.run(
             [
                 "fetch",
                 "-q",
@@ -108,7 +78,7 @@ class _Repository:
         that changes names changed, and return it, moving no branch."""
         entries = []  # type: List[str]
         olds = {}  # type: Dict[str, Tuple[str, bytes]]
-        for entry in self.git(["ls-tree", "-z", parent]).split("\0")[:-1]:
+        for entry in self.run(["ls-tree", "-z", parent]).split("\0")[:-1]:
             details, _, name = entry.partition("\t")
             if name not in changes:
                 entries.append(entry)
@@ -119,22 +89,19 @@ class _Repository:
                     "{} in the session is not a regular file:"
                     " ask the user to make it one".format(common.clean(name))
                 )
-            olds[name] = (
-                mode,
-                git.output(self._arguments(["cat-file", "blob", blob])),
-            )
+            olds[name] = (mode, self.output(["cat-file", "blob", blob]))
         for name, change in sorted(changes.items()):
             mode, old = olds.get(name, (_FILE_MODES[0], None))
             new = change(old)
             if new is None:
                 continue
-            blob = self.git(["hash-object", "-w", "--stdin"], data=new).strip()
+            blob = self.run(["hash-object", "-w", "--stdin"], data=new).strip()
             entries.append("{} blob {}\t{}".format(mode, blob, name))
-        tree = self.git(
+        tree = self.run(
             ["mktree", "-z"],
             data=b"".join(os.fsencode(entry) + b"\0" for entry in entries),
         ).strip()
-        return self.git(
+        return self.run(
             [
                 "commit-tree",
                 "--no-gpg-sign",
@@ -155,7 +122,7 @@ class _Repository:
         temporary = ".{}.{}".format(name, uuid.uuid4().hex)
         with files.directory(project, _BUNDLES, create=True) as bundles:
             try:
-                self.git(
+                self.run(
                     [
                         "bundle",
                         "create",
@@ -197,10 +164,9 @@ def _repository(project: str, create: bool) -> Iterator[_Repository]:
                     " start one with `repo-chat new SLUG`"
                 )
             git.run(["init", "-q", "--bare", path])
+        repository = _Repository(path)
         try:
-            bare = git.run(
-                ["--git-dir=" + path, "rev-parse", "--is-bare-repository"]
-            )
+            bare = repository.run(["rev-parse", "--is-bare-repository"])
         except common.ChatError:
             bare = ""
         if bare.strip() != "true":
@@ -210,7 +176,7 @@ def _repository(project: str, create: bool) -> Iterator[_Repository]:
                     files.shown(_REPOSITORY)
                 )
             )
-        yield _Repository(path)
+        yield repository
 
 
 def _bundle_waiting(project: str, session: str) -> bool:
@@ -257,7 +223,7 @@ def new(project: str, slug: str) -> str:
                 )
             )
         # An empty old value: only if the branch is not there.
-        repository.git(["update-ref", "refs/heads/" + branch, start, ""])
+        repository.run(["update-ref", "refs/heads/" + branch, start, ""])
     return session
 
 
@@ -471,12 +437,12 @@ def send(
                 " then send again".format(session)
             )
         commit = repository.make_commit(tip, changes, _subject(message))
-        repository.git(["update-ref", branch, commit, tip])
+        repository.run(["update-ref", branch, commit, tip])
         try:
             repository.bundle(project, session)
         except BaseException:
             # Sent with its bundle or not at all, so that it can be sent again.
-            repository.git(["update-ref", branch, tip, commit])
+            repository.run(["update-ref", branch, tip, commit])
             raise
     _remove_sent(session, [path] + list(documents))
     return "Sent to {}, as commit {}.".format(session, commit[:12])

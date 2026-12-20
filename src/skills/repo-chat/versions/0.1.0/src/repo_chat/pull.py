@@ -93,7 +93,7 @@ class _Pull:
     between the agent's bundles and the user's repository."""
 
     def __init__(self, user: str, bundles: int, incoming: int) -> None:
-        self.user = user
+        self.user = git.Repository(user)
         self.bundles = bundles
         self.incoming = incoming
 
@@ -175,7 +175,7 @@ class _Pull:
                 " into the user's repository {}, on another filesystem:"
                 " keep the project and the repository"
                 " on one filesystem".format(
-                    files.shown(_BUNDLES), common.clean(self.user)
+                    files.shown(_BUNDLES), common.clean(self.user.path)
                 )
             ) from None
         return True
@@ -219,7 +219,9 @@ class _Pull:
         branch = _HEADS + common.BRANCH_PREFIX + session
         try:
             tip = self._check(
-                os.path.join(self.user, *(INCOMING + (copy,))), data, branch
+                os.path.join(self.user.path, *(INCOMING + (copy,))),
+                data,
+                branch,
             )
         except _Refusal as refusal:
             yield self._keep(session, copy, refusal)
@@ -237,18 +239,18 @@ class _Pull:
         None where a push moved the branch as this was at work."""
         branch = _HEADS + common.BRANCH_PREFIX + session
         ref = PULLED_REFS + session
-        old_branch, old_ref = self._commit(branch), self._commit(ref)
-        if old_ref is not None and self._contains(old_ref, tip):
+        old_branch, old_ref = self.user.commit(branch), self.user.commit(ref)
+        if old_ref is not None and self.user.contains(old_ref, tip):
             return "Removed the bundle of {}: it holds nothing new.".format(
                 session
             )
         moved = ""
-        if old_ref is not None and not self._contains(tip, old_ref):
+        if old_ref is not None and not self.user.contains(tip, old_ref):
             moved = ref[len(_REMOTES) :]
         elif (
             old_branch is not None
-            and not self._contains(tip, old_branch)
-            and not self._contains(old_branch, tip)
+            and not self.user.contains(tip, old_branch)
+            and not self.user.contains(old_branch, tip)
         ):
             moved = branch[len(_HEADS) :]
         if moved:
@@ -262,16 +264,11 @@ class _Pull:
         # Only fast-forwards: a branch that holds the agent's message,
         # as where pull's ref was deleted, stays where it is.
         updates = [(ref, tip, old_ref)]
-        if old_branch is None or not self._contains(old_branch, tip):
+        if old_branch is None or not self.user.contains(old_branch, tip):
             updates.insert(0, (branch, tip, old_branch))
         if not self._update(updates):
             return None
         return "Pulled {}, at commit {}.".format(session, tip[:12])
-
-    def _arguments(self, arguments: List[str]) -> List[str]:
-        # Named, never searched for: safe.bareRepository=explicit,
-        # which some users set, refuses a bare repository found so.
-        return ["--git-dir=" + self.user] + arguments
 
     def _check(self, path: str, data: bytes, branch: str) -> str:
         """Return the commit that the bundle at path, holding data,
@@ -280,12 +277,12 @@ class _Pull:
         whose objects pass git's checks."""
         # Whatever git's version, as git fetch checks a bundle's objects
         # only in recent ones, even with fetch.fsckObjects set.
-        result = git.attempt(self._arguments(["bundle", "verify", path]))
+        result = self.user.attempt(["bundle", "verify", path])
         if result.returncode != 0:
             raise _Refusal(
                 "git bundle verify refused it", _text(result.stderr)
             )
-        heads = git.run(self._arguments(["bundle", "list-heads", path]))
+        heads = self.user.run(["bundle", "list-heads", path])
         lines = heads.splitlines()
         refs = [line.partition(" ")[2] for line in lines]
         if refs != [branch]:
@@ -298,18 +295,15 @@ class _Pull:
         # The pack follows the header, which ends at its first empty line.
         end = data.find(b"\n\n")
         pack = data[end + 2 :] if end >= 0 else b""
-        result = git.attempt(
-            self._arguments(
-                ["index-pack", "--stdin", "--fix-thin", "--strict"]
-            ),
-            data=pack,
+        result = self.user.attempt(
+            ["index-pack", "--stdin", "--fix-thin", "--strict"], data=pack
         )
         if result.returncode != 0:
             raise _Refusal(
                 "git index-pack --strict refused its objects",
                 _text(result.stderr),
             )
-        kind = git.run(self._arguments(["cat-file", "-t", tip])).strip()
+        kind = self.user.run(["cat-file", "-t", tip]).strip()
         if kind != "commit":
             raise _Refusal(
                 "its branch is at a {}, not a commit".format(
@@ -329,40 +323,21 @@ class _Pull:
             for ref, new, old in updates
         )
         try:
-            git.output(
-                self._arguments(
-                    ["update-ref", "-m", "repo-chat pull", "--stdin"]
-                ),
+            self.user.output(
+                ["update-ref", "-m", "repo-chat pull", "--stdin"],
                 data=lines.encode("utf-8"),
             )
         except common.ChatError:
-            if all(self._commit(ref) == old for ref, _, old in updates):
+            if all(self.user.commit(ref) == old for ref, _, old in updates):
                 raise
             return False
         return True
-
-    def _commit(self, ref: str) -> Union[None, str]:
-        """Return the commit that ref names in the user's repository,
-        or None."""
-        found = git.run_or_none(
-            self._arguments(
-                ["rev-parse", "--verify", "-q", ref + "^{commit}"]
-            )
-        )
-        return None if found is None else found.strip()
-
-    def _contains(self, commit: str, other: str) -> bool:
-        """Return whether commit is other or builds on it."""
-        found = git.run_or_none(
-            self._arguments(["merge-base", "--is-ancestor", other, commit])
-        )
-        return found is not None
 
     def _keep(self, session: str, name: str, refusal: _Refusal) -> str:
         """Move name from incoming/ into refused/, as it is,
         and return the line reporting it."""
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(time.time()))
-        with files.directory(self.user, REFUSED, create=True) as refused:
+        with files.directory(self.user.path, REFUSED, create=True) as refused:
             assert refused is not None
             kept = "{}.{}{}".format(session, stamp, common.BUNDLE_SUFFIX)
             number = 1
@@ -375,7 +350,9 @@ class _Pull:
         return _with_details(
             "Refused the bundle of {}, kept as {}: {}.".format(
                 session,
-                common.clean(os.path.join(self.user, *(REFUSED + (kept,)))),
+                common.clean(
+                    os.path.join(self.user.path, *(REFUSED + (kept,)))
+                ),
                 refusal.reason,
             ),
             refusal.details,

@@ -155,11 +155,9 @@ def make(repository: str, project: str) -> None:
     temporary = tempfile.mkdtemp(prefix=".{}.".format(base), dir=parent)
     try:
         git.run(["init", "-q", "--bare", temporary])
-        # Named, never searched for: safe.bareRepository=explicit,
-        # which some users set, refuses a bare repository found so.
-        git_dir = ["--git-dir=" + temporary]
+        made = git.Repository(temporary)
         # Whatever init.defaultBranch the user has.
-        git.run(git_dir + ["symbolic-ref", "HEAD", "refs/heads/" + BRANCH])
+        made.run(["symbolic-ref", "HEAD", "refs/heads/" + BRANCH])
         config = os.path.join(temporary, "config")
         for key, value in (
             (KEY_PREFIX + "version", VERSION),
@@ -173,12 +171,10 @@ def make(repository: str, project: str) -> None:
             git.run(["config", "--file", config, key, value])
         # Without a working tree, and without the user's hooks,
         # which are for their own commits: commit-tree runs none.
-        tree = git.run(git_dir + ["mktree"], data=b"").strip()
+        tree = made.run(["mktree"], data=b"").strip()
         message = "Start the chat of {}".format(base[: -len(SUFFIX)])
-        commit = git.run(
-            git_dir + ["commit-tree", "-m", message, tree]
-        ).strip()
-        git.run(git_dir + ["update-ref", "refs/heads/" + BRANCH, commit, ""])
+        commit = made.run(["commit-tree", "-m", message, tree]).strip()
+        made.run(["update-ref", "refs/heads/" + BRANCH, commit, ""])
         os.rename(temporary, repository)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)
