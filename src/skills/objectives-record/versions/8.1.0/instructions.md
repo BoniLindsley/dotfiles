@@ -31,7 +31,7 @@ objectives/
   so `grep -H OR-T053 log/*.md` gives an entry's history;
   one about the whole record, such as a conversion, names none.
 - `record <command>` stands for
-  `python3 <skill directory>/versions/8.0.0/bin/record <command>`,
+  `python3 <skill directory>/versions/8.1.0/bin/record <command>`,
   run from the code checkout or inside the record.
   The record holds no copy of the skill.
 - In git, the record is `objectives/` on branch `meta/<trunk>/objectives`,
@@ -205,7 +205,8 @@ are in [index.md](index.md): read it before writing the index.
 Read these only when the work needs them:
 
 - [index.md](index.md): the layout of `OBJECTIVES.md`,
-  what each field holds, and what `record list` shows.
+  what each field holds, what `record list` shows,
+  and what `record status` reports to scripts outside the project.
 - [entries.md](entries.md): header keys, statuses and body headings
   of each entry type, IDs, what goes where, data files, invariants.
 - [git-setup.md](git-setup.md): where the record lives in git and why,

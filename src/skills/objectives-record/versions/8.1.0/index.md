@@ -66,3 +66,32 @@ objectives `proposed`, `active`, `paused` or `long-term`;
 tasks `todo`, `in_progress` or `blocked`, with their objective;
 decisions `proposed`, `awaiting_user`, `accepted` or `deferred`;
 constraints `active`; assumptions `unverified` or `holds`.
+
+## What `record status` reports
+
+`record status DIR`, given the record's `objectives/` directory,
+prints its open work as JSON for scripts outside the project,
+such as a host mailing each project's status to a planner.
+It runs no git, follows no symlinks,
+and reads no file past a size limit;
+`record --help` gives its exit statuses.
+
+It reports objectives not finished,
+tasks `todo`, `in_progress` or `blocked`
+and decisions `proposed`, `awaiting_user` or `deferred`,
+each with its ID, type, status and summary.
+Tasks add their objective and `blocked_by`,
+the entry IDs in `depends:` not yet met:
+an entry meets one when it is finished, an accepted decision,
+an active constraint or an assumption that holds,
+and an ID with no entry never does.
+Deferred decisions add their `revisit:`.
+
+From the index it reads, as text to display,
+the bullets `Current task`, `Blockers` and `Waiting on the user`,
+with their indented continuation lines,
+and the text under `### Next action`:
+keep those labels and headings as the layout above has them.
+It adds what `record check` reports without git.
+It refuses a record whose fixed lines or version line it cannot read,
+or which names another version.
