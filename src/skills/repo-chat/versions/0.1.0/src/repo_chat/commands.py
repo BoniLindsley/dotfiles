@@ -49,6 +49,16 @@ def run_read(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def run_copy(arguments: argparse.Namespace) -> int:
+    common.write_text(
+        agent.copy(
+            os.getcwd(), arguments.session, arguments.paths, arguments.target
+        )
+        + "\n"
+    )
+    return 0
+
+
 def run_send(arguments: argparse.Namespace) -> int:
     common.write_text(
         agent.send(

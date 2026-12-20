@@ -243,3 +243,23 @@ Where each part lives is in each version's `layout.md`.
     a second version costs a second reading, can differ from the chat,
     and is gone with the conversation.
   - Rejected: "in a line" alone, which agents read as a minimum.
+- **D-18** `[accepted]` `repo-chat copy SESSION PATH... DIR`
+  writes files and whole directories of the session
+  as the agent last read them, from the user's repository,
+  under DIR with their paths kept, overwriting nothing.
+  The agent's repository stays bare.
+  - Reason: user, 2026-12-20, in the first round trip,
+    asked how files other than text reach the agent:
+    "It does not have to be an image. Extra documents to be read
+    copied from somewhere else may be needed.
+    Can `.meta/repo-chat/agent` be a non-bare checkout?"
+    Then "Agreed with recommended." to `copy`.
+    It also ends rebuilding answered documents by hand
+    for an objectives record.
+  - Rejected: the agent's repository as a checkout:
+    one branch at a time across conversations,
+    files the agent could edit outside `send`,
+    and files no longer surely what the user pushed.
+  - Left until it proves too much:
+    `read` prints a large directory of text in full;
+    it could list big files by path only, for `copy`.

@@ -101,8 +101,9 @@ they ask the agent to read the chat,
 which runs `repo-chat read <session>`.
 It never waits, and the agent does not poll for replies.
 
-- Read the user's text only through `read`.
-  Never read it with Git or from files:
+- Read the user's text only through `read`,
+  and the files that `copy` writes, as under [Copying files](#copying-files).
+  Never read it with Git or from other files:
   `read` takes only what the user has pushed,
   and marks it read, so that `send` knows the agent has seen it.
 - `read` prints, after a line saying what it found,
@@ -129,6 +130,25 @@ It never waits, and the agent does not poll for replies.
   and are kept nowhere.
   Send again what still applies.
 - Where `read` refuses, say in the terminal what it printed.
+
+### Copying files
+
+`repo-chat copy <session> <path>... <dir>` writes files of the session,
+and whole directories, as the agent last read them,
+from the user's repository, under `<dir>` with their paths kept.
+Each `<path>` is as `read` names it after `=== `,
+from the top of the session.
+It makes `<dir>` if missing, and overwrites nothing:
+where a file is in the way, copy elsewhere.
+
+- A file that `read` shows by its heading only, such as an image or a PDF,
+  or that the user's text links to:
+  copy it into a new directory, such as one from `mktemp -d`,
+  and open it there.
+- A document to keep as answered,
+  such as a decision's question in an objectives record's `data/<ID>/`:
+  copy it there before the `send` that removes it,
+  rather than rebuilding it.
 
 The agent's repository and bundles are for `repo-chat` alone:
 never change them, or a session's branch, with Git.

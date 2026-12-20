@@ -129,6 +129,32 @@ def make_parser() -> argparse.ArgumentParser:
     read.add_argument(
         "session", metavar="SESSION", help="the session's name, as new prints"
     )
+    copy = add_command(
+        subparsers,
+        "copy",
+        commands.run_copy,
+        "write files of the session, and whole directories,"
+        " as the agent last read them, from the user's repository,"
+        " under DIR with their paths kept, overwriting nothing;"
+        " for files read shows by name only, and to keep a document"
+        " as answered",
+    )
+    copy.add_argument(
+        "session", metavar="SESSION", help="the session's name, as new prints"
+    )
+    copy.add_argument(
+        "paths",
+        metavar="PATH",
+        nargs="+",
+        help="a file or directory in the session, from its top,"
+        " as read names it after '==='",
+    )
+    copy.add_argument(
+        "target",
+        metavar="DIR",
+        help="where to write them, made if missing,"
+        " such as an objectives record's data/<ID>/",
+    )
     return parser
 
 

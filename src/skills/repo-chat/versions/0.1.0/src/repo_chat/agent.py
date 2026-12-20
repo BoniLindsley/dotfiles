@@ -9,11 +9,14 @@
 #    and removes those settled.
 # |- read takes the user's reply from the user's repository,
 #    after what pull last took in there, which marks the agent's text.
+# |- copy writes files as the agent last read them,
+#    from the user's repository, overwriting nothing.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
 
 # Standard libraries.
+import collections
 import contextlib
 import fcntl
 import os
@@ -22,7 +25,16 @@ import stat
 import time
 import uuid
 
-from typing import Callable, Dict, Iterator, List, Sequence, Tuple, Union
+from typing import (
+    Callable,
+    Dict,
+    Iterable,
+    Iterator,
+    List,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 # Internal modules.
 from . import changes, common, files, git, pull, user_repository
@@ -594,6 +606,115 @@ def _shown(repository: git.Repository, base: str, tip: str) -> List[str]:
     for _, shown in sorted(found, key=lambda pair: pair[0] != CHAT_FILE):
         lines += [""] + shown
     return lines
+
+
+def copy(
+    project: str, session: str, paths: Sequence[str], target: str
+) -> str:
+    """Write the files at paths in the session, and those below
+    directories there, as the agent last read them,
+    from the user's repository, under target with their paths kept;
+    overwrite nothing, and return what copy prints."""
+    _check_session(session)
+    wanted = [_session_path(path) for path in paths]
+    project = os.path.realpath(project)
+    user = git.Repository(user_repository.linked(project))
+    with _repository(project, create=False) as repository:
+        tip = repository.session_tip(session)
+        repository.fetch(user.path)
+        reply = repository.commit(USER_REFS + common.BRANCH_PREFIX + session)
+        last = None if reply is None else repository.merge_base(tip, reply)
+        if last is None or user.commit(last) != last:
+            raise common.ChatError(
+                "the user's repository lacks the session {}"
+                " as the agent last read it:"
+                " the user has not pulled it yet".format(session)
+            )
+        found = _files_at(user, last, wanted)
+    _check_target(target, found)
+    os.makedirs(target, exist_ok=True)
+    for path, blob in found.items():
+        parts = tuple(path.split("/"))
+        with files.directory(target, parts[:-1], create=True) as directory:
+            files.write_new_file(
+                directory, parts[-1], user.output(["cat-file", "blob", blob])
+            )
+    return "\n".join(
+        [
+            "Copied from {} as the agent last read it, at commit {},"
+            " into {}:".format(session, last[:12], common.clean(target))
+        ]
+        + [common.clean(path) for path in found]
+    )
+
+
+def _session_path(path: str) -> str:
+    """Return a path in the session, as git names it,
+    refusing one that could reach outside it."""
+    parts = [part for part in path.split("/") if part]
+    if path.startswith("/") or not parts or {".", ".."} & set(parts):
+        raise common.ChatError(
+            "{!r} is not a path in the session: name a file or directory"
+            " from the session's top, such as notes/a.md".format(
+                common.clean(path)
+            )
+        )
+    return "/".join(parts)
+
+
+def _files_at(
+    user: git.Repository, commit: str, wanted: Sequence[str]
+) -> Dict[str, str]:
+    """Return the blob of each file at commit that wanted names,
+    itself or a directory above it, by its path, in git's order."""
+    # In the order given, for Python 3.5.
+    found = collections.OrderedDict()  # type: Dict[str, str]
+    entries = user.run(["ls-tree", "-r", "-z", "--full-tree", commit])
+    listed = []  # type: List[Tuple[str, str, str]]
+    for entry in entries.split("\0")[:-1]:
+        details, _, path = entry.partition("\t")
+        mode, _, blob = details.split(" ")
+        listed.append((mode, blob, path))
+    for name in wanted:
+        matched = False
+        for mode, blob, path in listed:
+            if path != name and not path.startswith(name + "/"):
+                continue
+            matched = True
+            if mode not in _FILE_MODES:
+                raise common.ChatError(
+                    "{} in the session is not a regular file:"
+                    " copy what is below it, or ask the user"
+                    " to make it one".format(common.clean(path))
+                )
+            found[path] = blob
+        if not matched:
+            raise common.ChatError(
+                "{} is not in the session as the agent last read it:"
+                " name a file or directory that read showed".format(
+                    common.clean(name)
+                )
+            )
+    return found
+
+
+def _check_target(target: str, found: Iterable[str]) -> None:
+    """Refuse to write where a file is, or through a symlink."""
+    if not os.path.isdir(target):
+        return
+    for path in found:
+        parts = tuple(path.split("/"))
+        with files.directory(target, parts[:-1]) as directory:
+            if (
+                directory is not None
+                and files.file_type(directory, parts[-1]) is not None
+            ):
+                raise common.ChatError(
+                    "{} is already in {}: copy overwrites nothing;"
+                    " move it away or copy elsewhere".format(
+                        common.clean(path), common.clean(target)
+                    )
+                )
 
 
 def _remove_bundle(project: str, session: str) -> None:

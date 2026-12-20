@@ -108,3 +108,11 @@ from `init`, which containers started after it mount read-only.
    its commits that U lacks are printed as not delivered,
    and the session's bundle deleted.
    Refused: U not building on P, and U or P missing without the other.
+5. `copy`, at any time: the user's branches fetched into the agent's,
+   then R, the newest commit that the agent's branch and U both hold,
+   which must be in the user's repository: what the agent last read,
+   or its own message where the user has not replied.
+   The files are read from the user's repository at R,
+   regular files only, and written under DIR
+   through directory descriptors, as new files only,
+   files private to the user, as are the directories made.
