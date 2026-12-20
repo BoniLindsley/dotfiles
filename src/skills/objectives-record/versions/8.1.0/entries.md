@@ -320,8 +320,7 @@ After every substantial update.
 check the rest by reading.
 
 1. (c) Every entry starts with the fixed lines, its `id` is its file name,
-   and its `status` is one of its type's values (`check` accepts
-   any type's values).
+   and its `status` is one of its type's values.
 2. Every active objective has acceptance criteria, each with a check.
 3. Every task names one existing objective (c),
    and appears in that objective's `## Tasks`.

@@ -34,6 +34,27 @@ class TestCheck(base.RecordTest):
             ],
         )
 
+    def test_missing_fixed_lines_and_status_of_another_type(self) -> None:
+        self.write("entries/OR-T003.md", "---\nid: OR-T003\n")
+        self.write(
+            "entries/OR-T004.md",
+            "---\nid: OR-T004\nstatus: accepted\nsummary: Serve.\n"
+            "objective: OR-O001\n---\n",
+        )
+        self.write(
+            "entries/OR-D001.md",
+            "---\nid: OR-D001\nstatus: accepted\nsummary: Butter.\n---\n",
+        )
+        self.assertEqual(
+            self.check(),
+            [
+                "entries/OR-T003.md:3: (missing)",
+                "entries/OR-T003.md:4: (missing)",
+                "entries/OR-T003.md:5: (missing)",
+                "entries/OR-T004.md:3: status: accepted",
+            ],
+        )
+
     def test_log_id_without_entry(self) -> None:
         self.write(
             "log/2026-12-02.md",

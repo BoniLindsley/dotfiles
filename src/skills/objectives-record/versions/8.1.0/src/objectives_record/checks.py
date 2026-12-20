@@ -42,11 +42,16 @@ _DROPPED = re.compile(r"^- (commit_[k-z]{16}) dropped: ")
 
 
 def fixed_lines(entries: List[layout.Entry]) -> List[str]:
-    """Entries' fixed lines not in their form, as path:line: text."""
-    statuses = layout.OPEN | layout.FINISHED
+    """Entries' fixed lines missing or not in their form,
+    as path:line: text, with a status of the entry's type.
+    """
     found = []
     for entry in entries:
-        for number, line in enumerate(entry.lines[:5], 1):
+        statuses = layout.STATUSES.get(
+            entry.type, tuple(layout.OPEN | layout.FINISHED)
+        )
+        for number in range(1, 6 if entry.type == "T" else 5):
+            line = entry.line(number)
             if number == 1:
                 good = line == "---"
             elif number == 2:
@@ -59,12 +64,17 @@ def fixed_lines(entries: List[layout.Entry]) -> List[str]:
             elif number == 4:
                 good = re.match(r"^summary: .", line) is not None
             else:
-                good = entry.type != "T" or (
+                good = (
                     re.match(r"^objective: OR-O[0-9]{3,}$", line) is not None
                 )
             if not good:
                 found.append(
-                    "entries/%s.md:%d: %s" % (entry.name, number, line)
+                    "entries/%s.md:%d: %s"
+                    % (
+                        entry.name,
+                        number,
+                        line if number <= len(entry.lines) else "(missing)",
+                    )
                 )
     return found
 
