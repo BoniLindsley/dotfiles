@@ -211,10 +211,17 @@ Where each part lives is in each version's `layout.md`.
   `.meta/repo-chat/drafts/<session>/` before `send`.
   - Reason: user, 2026-12-20: "Agreed." to the outline.
 - **D-16** `[accepted]` 0.1.0 stays editable in place
-  until the first round trip with the user is done.
+  until the first chat meant to last;
+  from then on, changes go in releases.
   - Reason: user, 2026-12-18, agreed that throwaway conversions
     are allowed while the skill is tried;
     agreed again with the outline, 2026-12-20.
+    Extended the same day, after the first round trip,
+    whose session was a test:
+    "Agreed with recommended." to changing 0.1.0 in place
+    for what that round trip found.
+  - Rejected: a release for each of those changes,
+    converting a chat that nothing needs to keep.
 - **D-17** `[accepted]` After `send`, the agent says in the terminal
   only that a message waits,
   naming the session and the documents that ask something.
