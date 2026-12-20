@@ -17,6 +17,7 @@ from . import checks
 from . import commits
 from . import edits
 from . import layout
+from . import status
 
 # Commits unrecorded lists when no cited commit is on the trunk.
 UNANCHORED_LIMIT = 10
@@ -32,6 +33,10 @@ Helper for an objectives record (objectives-record skill).
   record commit ID      code commits a stable ID names
   record unrecorded     code commits newer than any the record cites;
                         with none on the trunk, why, and the newest 10
+  record status DIR     open work of the record in DIR, its objectives/,
+                        as JSON for scripts; runs no git, follows no
+                        symlinks; exit 3 broken, 4 another version,
+                        5 unreadable
 
 Routine events, each logged in today's log, then checked:
 
@@ -137,6 +142,10 @@ def _edited(record: str, paths: List[str]) -> int:
 
 
 def run(command: str, arguments: argparse.Namespace, cwd: str) -> int:
+    if command == "status":
+        # Given its record, so that it never looks for one, nor runs git.
+        sys.stdout.write(status.run(arguments.dir))
+        return 0
     # Resolve before using the record, from where HEAD is the code.
     target = ""
     if command == "cite":
@@ -212,6 +221,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
     subparsers.add_parser("cite").add_argument("commit")
     subparsers.add_parser("commit").add_argument("stable_id")
     subparsers.add_parser("unrecorded")
+    subparsers.add_parser("status").add_argument("dir")
     subparsers.add_parser("log").add_argument("text")
     set_parser = subparsers.add_parser("set")
     set_parser.add_argument("id")
