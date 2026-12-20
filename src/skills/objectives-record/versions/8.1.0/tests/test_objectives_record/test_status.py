@@ -119,6 +119,26 @@ class TestStatus(base.RecordTest):
         self.assertEqual(found[4]["revisit"], "when the pan is hot")
         self.assertNotIn("revisit", found[3])
 
+    def test_entries_by_number_and_header_only(self) -> None:
+        for entry_id in ("OR-T999", "OR-T1000"):
+            self.write(
+                "entries/%s.md" % entry_id,
+                "---\nid: %s\nstatus: todo\nsummary: Serve.\n"
+                "objective: OR-O001\n\ndepends: OR-T009\n" % entry_id,
+            )
+        self.write(
+            "entries/OR-D001.md",
+            "---\nid: OR-D001\nstatus: deferred\nsummary: Jam.\n---\n"
+            "revisit: never read\n",
+        )
+        found = self.report()["entries"]
+        self.assertEqual(
+            [row["id"] for row in found],
+            ["OR-O001", "OR-T002", "OR-T999", "OR-T1000", "OR-D001"],
+        )
+        self.assertEqual(found[2]["blocked_by"], [])
+        self.assertIsNone(found[4]["revisit"])
+
     def test_index_text(self) -> None:
         index = base.INDEX.replace(
             "- Blockers: none\n",
@@ -140,6 +160,23 @@ class TestStatus(base.RecordTest):
             len(found["next_action"]), objectives_record.status.TEXT_LIMIT
         )
         self.assertTrue(found["next_action"].endswith("x..."))
+
+    def test_index_text_continued_or_missing(self) -> None:
+        index = base.INDEX.replace(
+            "- Current task: OR-T002\n",
+            "- Current task: OR-T002,\n  then on.\n",
+        ).replace("### Next action\n\nFlip the pancake.\n\n", "")
+        self.write("OBJECTIVES.md", index)
+        found = self.report()["index"]
+        self.assertEqual(found["current_task"], "OR-T002,\nthen on.")
+        self.assertIsNone(found["next_action"])
+
+    def test_long_problem(self) -> None:
+        line = "x" * objectives_record.status.TEXT_LIMIT
+        self.write("log/2026-12-02.md", "# Log: 2026-12-02\n\n%s\n" % line)
+        problem = self.report()["problems"][0]
+        self.assertEqual(len(problem), objectives_record.status.TEXT_LIMIT)
+        self.assertTrue(problem.endswith("x..."))
 
     def test_problems_without_git(self) -> None:
         self.init_git()
@@ -181,6 +218,11 @@ class TestStatus(base.RecordTest):
         self.assertEqual(json.loads(completed.stdout)["format"], 1)
 
     def test_broken_fixed_lines(self) -> None:
+        self.write("entries/OR-T004.md", "---\nid: OR-T004\n")
+        status, _, stderr = self.status()
+        self.assertEqual(status, 3)
+        self.assertIn("entries/OR-T004.md:3: (missing)", stderr)
+        os.remove(os.path.join(self.record, "entries", "OR-T004.md"))
         self.write(
             "entries/OR-T003.md",
             "---\nid: OR-T003\nstatus: bogus\nsummary: Serve.\n"

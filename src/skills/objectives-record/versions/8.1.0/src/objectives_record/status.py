@@ -70,7 +70,7 @@ def _limited(text: str) -> str:
 def _header(entry: layout.Entry, key: str) -> Union[None, str]:
     """The value of a key in the entry's header, if it has one."""
     for line in entry.lines[1:]:
-        if line == "---":
+        if line == "---" or not line:
             break
         if line.startswith(key + ": "):
             return line[len(key) + 2 :]
@@ -87,7 +87,7 @@ def _meets(entry: Union[None, layout.Entry]) -> bool:
 
 def _entries(entries: List[layout.Entry]) -> List[Dict[str, Json]]:
     by_id = {entry.id: entry for entry in entries}
-    rows = []  # type: List[Tuple[int, str, Dict[str, Json]]]
+    rows = []  # type: List[Tuple[int, int, Dict[str, Json]]]
     for entry in entries:
         if entry.status not in REPORTED.get(entry.type, ()):
             continue
@@ -110,7 +110,8 @@ def _entries(entries: List[layout.Entry]) -> List[Dict[str, Json]]:
         if entry.status == "deferred":
             revisit = _header(entry, "revisit")
             row["revisit"] = None if revisit is None else _limited(revisit)
-        rows.append(("OTD".index(entry.type), entry.id, row))
+        # By number, as OR-T999 comes before OR-T1000.
+        rows.append(("OTD".index(entry.type), int(entry.id[4:]), row))
     return [row for _, _, row in sorted(rows, key=lambda row: row[:2])]
 
 
