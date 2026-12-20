@@ -1,4 +1,5 @@
 # Claude Code as a harness: what the launcher starts and sets up for it.
+# bin/claude is the start script, which links the skills too.
 command = bin/claude
 environment = ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
 environment = ANTHROPIC_BASE_URL ANTHROPIC_MODEL

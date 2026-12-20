@@ -1,5 +1,9 @@
 # Print the version of Claude Code that the Dockerfile would install,
 # from the same release channel (CHANNEL there, latest by default),
+# followed by -r and the start script's revision, REVISION there,
 # so that the launcher can skip building a version built already.
 set -eu
-curl -fsSL "https://downloads.claude.ai/claude-code-releases/${CHANNEL:-latest}"
+# Bump with each change to bin/claude, and REVISION in the Dockerfile with it.
+revision=1
+version="$(curl -fsSL "https://downloads.claude.ai/claude-code-releases/${CHANNEL:-latest}")"
+printf '%s-r%s\n' "${version}" "${revision}"
