@@ -56,10 +56,16 @@ run in the project's root directory, as the skill's `SKILL.md` says.
    It then removes the files sent.
    Where it refuses, the files stay: fix what it says and send again.
 3. Say in the terminal, in a line,
-   that a message waits in the session, naming it.
+   that a message waits in the session,
+   naming the session and the documents that ask something,
+   and nothing more.
+   The message, its answers and its questions are in the chat only:
+   a second version in the terminal costs the user a second reading,
+   can differ from the chat, which is what is kept,
+   and is gone with the conversation.
    The first time in a conversation,
    or when the user asks how,
-   tell them their round, as under [The user's round](#the-users-round).
+   also tell them their round, as under [The user's round](#the-users-round).
 
 What to write:
 

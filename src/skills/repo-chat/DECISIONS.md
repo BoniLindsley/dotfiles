@@ -215,3 +215,13 @@ Where each part lives is in each version's `layout.md`.
   - Reason: user, 2026-12-18, agreed that throwaway conversions
     are allowed while the skill is tried;
     agreed again with the outline, 2026-12-20.
+- **D-17** `[accepted]` After `send`, the agent says in the terminal
+  only that a message waits,
+  naming the session and the documents that ask something.
+  - Reason: user, 2026-12-20, in the first round trip:
+    "You repeat a lot of information between `chat.md` here
+    and the terminal. Can this cause a problem?"
+    Then "Agreed with recommended." to limiting the line:
+    a second version costs a second reading, can differ from the chat,
+    and is gone with the conversation.
+  - Rejected: "in a line" alone, which agents read as a minimum.
