@@ -58,9 +58,9 @@ _BUNDLES = common.CHAT + (common.BUNDLES,)
 # over any identity that the environment or git's configuration gives.
 _IDENTITY = {
     "GIT_AUTHOR_NAME": "Agent",
-    "GIT_AUTHOR_EMAIL": "agent@repo-chat.invalid",
+    "GIT_AUTHOR_EMAIL": common.AGENT_EMAIL,
     "GIT_COMMITTER_NAME": "Agent",
-    "GIT_COMMITTER_EMAIL": "agent@repo-chat.invalid",
+    "GIT_COMMITTER_EMAIL": common.AGENT_EMAIL,
 }
 # The modes of a regular file in a tree, as git ls-tree shows them.
 _FILE_MODES = ("100644", "100755")

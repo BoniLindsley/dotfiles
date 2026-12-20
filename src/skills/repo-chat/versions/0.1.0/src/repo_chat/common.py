@@ -24,6 +24,8 @@ SESSION_PATTERN = re.compile(
 # A session's branch, in both repositories, is this prefix and its name.
 BRANCH_PREFIX = "chat/"
 BUNDLE_SUFFIX = ".bundle"
+# The email of the agent's commits, which find the agent's messages.
+AGENT_EMAIL = "agent@repo-chat.invalid"
 # The most a bundle may hold: chat text is small,
 # but files beside chat.md may not be.
 BUNDLE_LIMIT = 16 * 1024 * 1024
