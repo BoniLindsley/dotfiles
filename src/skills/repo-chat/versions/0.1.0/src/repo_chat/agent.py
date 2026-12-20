@@ -11,6 +11,8 @@
 #    after what deliver last took in there, which marks the agent's text.
 # |- copy writes files as the agent last read them,
 #    from the user's repository, overwriting nothing.
+# |- wait looks at both repositories, without the lock, every few seconds,
+#    until the user has replied or the agent's branch moves.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -87,6 +89,14 @@ _NOT_DELIVERED = (
     " send again what still applies:"
 )
 _NO_CHANGE = "No change to the session's files."
+# How long wait sleeps between looks, in seconds.
+WAIT_INTERVAL = 5
+# What wait prints as it ends, by case, given the session's name.
+_REPLIED = "The user has replied in {0}: read it with `repo-chat read {0}`."
+_MOVED = (
+    "The agent's branch of {} moved while waiting, by a send or a read:"
+    " this wait ends, and a send starts another."
+)
 
 
 def _check_session(session: str) -> None:
@@ -550,6 +560,32 @@ def read(project: str, session: str) -> str:
             if dropped:
                 _remove_bundle(project, session)
     return "\n".join(lines)
+
+
+def wait(project: str, session: str) -> str:
+    """Wait, with no time limit, until the user's branch of the session
+    holds what the agent's lacks, or the agent's branch moves,
+    and return what wait prints."""
+    _check_session(session)
+    project = os.path.realpath(project)
+    user = git.Repository(user_repository.linked(project))
+    branch = _branch(session)
+    with _repository(project, create=False) as repository:
+        tip = repository.session_tip(session)
+    # Unlocked from here, so that send and read go on meanwhile:
+    # each looks at one ref, which git updates whole.
+    while True:
+        # First, so that a read meanwhile is not taken for a new reply.
+        if repository.commit(branch) != tip:
+            return _MOVED.format(session)
+        reply = user.commit(branch)
+        # A reply missing from the agent's repository is new to it.
+        if reply is not None and (
+            repository.commit(reply) is None
+            or not repository.contains(tip, reply)
+        ):
+            return _REPLIED.format(session)
+        time.sleep(WAIT_INTERVAL)
 
 
 def _unreadable(

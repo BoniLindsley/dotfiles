@@ -190,15 +190,28 @@ Where each part lives is in each version's `layout.md`.
     "We may consider moving `meta` in other places to `ai-agents`
     in the future, such as in the branch name and in `.meta` directory,
     if this skill works out okay."
-- **D-11** `[accepted]` The user starts each reading,
-  by asking the agent to read the chat;
-  `read` never waits.
-  - Reason: user, 2026-12-19: "Agreed." to the workflow.
-    It works with any agent harness.
-  - Rejected: a host-side hook signalling the agent,
-    and agents polling the user's repository.
-  - Deferred: `send --wait`, run in the background,
-    sending then waiting for the reply.
+- **D-11** `[accepted]` The agent learns of a reply
+  through `repo-chat wait SESSION`, run in the background after each send,
+  which polls the user's repository every 5 seconds, with no time limit,
+  and ends once the user has pushed what the agent has not read;
+  then the agent runs `read`, which never waits.
+  The user asking the agent to read the chat stays the fallback.
+  - Reason: user, 2026-12-20, "Agreed with recommended.",
+    asked once `sync` (D-19) made the user's round one command:
+    "That workflow also needs some automation host side
+    in that I also need a way to monitor for changes from you."
+    First, 2026-12-19, "Agreed." to the user starting each reading,
+    which works with any agent harness, and stays as the fallback.
+  - A wait also ends once the agent's branch moves,
+    by a later `send` or a `read`,
+    so that one wait at most runs per session,
+    and none reports a reply already read.
+    It polls without the agent's lock, so `send` and `read` go on.
+  - Rejected: the host's `sync` starting `claude -p` through `docker exec`,
+    a new conversation each round, outside the one open.
+  - Rejected: `send --wait`, sending then waiting:
+    the agent would end its turn before knowing that the send worked.
+  - Rejected: a host-side hook signalling the agent.
   - To decide after the first round trip:
     a slash command running `read`, as a skill invoked by the user only.
     User, 2026-12-20: "Okay for 5, as long as there is a fallback

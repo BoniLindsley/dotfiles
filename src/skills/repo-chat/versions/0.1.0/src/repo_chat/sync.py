@@ -37,6 +37,11 @@ _UNFINISHED = (
 )
 # The most paths named in a line.
 _PATHS_SHOWN = 10
+# What a push prints, given the branch and the commit.
+_SENT = (
+    "Sent {}, at commit {}: an agent waiting reads it;"
+    " else ask the agent to read it."
+)
 
 
 def sync(directory: str, part: str = "") -> Iterator[str]:
@@ -447,9 +452,7 @@ class _Clone(git.Worktree):
                 )
             return
         self.run(["push", "-q", REMOTE, "HEAD:" + _HEADS + branch])
-        yield "Sent {}, at commit {}: ask the agent to read it.".format(
-            shown, head[:12]
-        )
+        yield _SENT.format(shown, head[:12])
         if left:
             yield "Not staged, so not sent: {}.".format(left)
 

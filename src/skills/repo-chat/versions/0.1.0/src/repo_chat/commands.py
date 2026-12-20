@@ -55,6 +55,16 @@ def run_read(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def run_wait(arguments: argparse.Namespace) -> int:
+    try:
+        text = agent.wait(os.getcwd(), arguments.session)
+    except KeyboardInterrupt:
+        # Stopped as asked: nothing to report.
+        return 130
+    common.write_text(text + "\n")
+    return 0
+
+
 def run_copy(arguments: argparse.Namespace) -> int:
     common.write_text(
         agent.copy(

@@ -144,3 +144,11 @@ from `init`, which containers started after it mount read-only.
    regular files only, and written under DIR
    through directory descriptors, as new files only,
    files private to the user, as are the directories made.
+6. `wait`, after each `send`, in the background:
+   the agent's branch read once, holding the agent's repository,
+   then, without holding it, every 5 seconds:
+   it ends where the agent's branch has moved,
+   or where `chat/<session>` (U) in the user's repository
+   is a commit that the agent's repository lacks,
+   or one that the agent's branch does not hold.
+   It fetches nothing and moves nothing.

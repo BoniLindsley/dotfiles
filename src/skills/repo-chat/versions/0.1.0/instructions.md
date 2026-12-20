@@ -67,6 +67,8 @@ run in the project's root directory, as the skill's `SKILL.md` says.
    The first time in a conversation,
    or when the user asks how,
    also tell them their round, as under [The user's round](#the-users-round).
+4. Start `repo-chat wait <session>` in the background,
+   as under [Waiting](#waiting), and end the turn.
 
 What to write:
 
@@ -95,12 +97,32 @@ What to write:
 since the agent last read it:
 read it first, then send what still applies.
 
+## Waiting
+
+After each `send`, run `repo-chat wait <session>`
+with the agent's tool for commands in the background,
+never in the foreground:
+it has no time limit.
+It looks at the user's repository every 5 seconds,
+and ends, printing a line, once:
+
+- the user has pushed what the agent has not read,
+  `The user has replied in <session>`:
+  run `repo-chat read <session>`, as under [Reading](#reading);
+- the agent's branch of the session has moved,
+  by a later `send` or a `read`,
+  `The agent's branch of <session> moved while waiting`:
+  do nothing; a `send` starts its own wait.
+
+When told that it ended, read the line it printed.
+
 ## Reading
 
-The user starts each reading:
-they ask the agent to read the chat,
-which runs `repo-chat read <session>`.
-It never waits, and the agent does not poll for replies.
+The agent reads the chat when its wait ends with a reply,
+or when the user asks it to read the chat,
+as where no wait runs, such as in a new conversation.
+Either way, it runs `repo-chat read <session>`,
+which never waits.
 
 - Read the user's text only through `read`,
   and the files that `copy` writes, as under [Copying files](#copying-files).
@@ -184,8 +206,10 @@ The user, in their terminal on the host:
    Where both changed the same lines,
    as is likely at the end of `chat.md`,
    it leaves Git's conflict markers to resolve, saying how.
-5. Asks the agent to read the chat,
-   naming the session in a new conversation.
+5. Waits for the agent, whose `wait` sees the reply,
+   while its conversation is open.
+   Otherwise, such as in a new conversation,
+   asks the agent to read the chat, naming the session.
 
 On a branch not under `chat/`,
 or on `main` with no session to switch to,

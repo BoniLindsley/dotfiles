@@ -23,6 +23,10 @@ SESSION = base.SESSION
 BRANCH = base.BRANCH
 # A second session, as the agent may start.
 OTHER = "second-question-" + base.TODAY
+SENT = (
+    "Sent {}, at commit {}: an agent waiting reads it;"
+    " else ask the agent to read it.\n"
+)
 
 
 class SyncTest(base.SessionTest):
@@ -167,10 +171,8 @@ class SyncTest(base.SessionTest):
         # Back by the branch's whole name, sending what was left.
         self.assertEqual(
             self.sync_to(BRANCH),
-            "Switched to {0}.\n"
-            "Sent {0}, at commit {1}: ask the agent to read it.\n".format(
-                BRANCH, mine[:12]
-            ),
+            "Switched to {0}.\n".format(BRANCH)
+            + SENT.format(BRANCH, mine[:12]),
         )
         self.assertEqual(self.user_branch(), mine)
         # To a branch the clone has, taking in what is new there.
@@ -203,10 +205,8 @@ class SyncTest(base.SessionTest):
         head = self.head()
         self.assertEqual(
             out,
-            "Committed what was staged on {0}.\n"
-            "Sent {0}, at commit {1}: ask the agent to read it.\n".format(
-                BRANCH, head[:12]
-            ),
+            "Committed what was staged on {0}.\n".format(BRANCH)
+            + SENT.format(BRANCH, head[:12]),
         )
         self.assertEqual(self.clone_git("rev-parse", "HEAD^"), first)
 
@@ -274,10 +274,8 @@ class SyncTest(base.SessionTest):
         head = self.head()
         self.assertEqual(
             out,
-            "Committed what was staged on {0}.\n"
-            "Sent {0}, at commit {1}: ask the agent to read it.\n".format(
-                BRANCH, head[:12]
-            ),
+            "Committed what was staged on {0}.\n".format(BRANCH)
+            + SENT.format(BRANCH, head[:12]),
         )
         self.assertEqual(self.user_branch(), head)
         self.assertEqual(self.clone_git("rev-parse", "HEAD^"), first)
@@ -296,8 +294,8 @@ class SyncTest(base.SessionTest):
         head = self.head()
         self.assertEqual(
             out,
-            "Sent {}, at commit {}: ask the agent to read it.\n"
-            "Not staged, so not sent: notes.md.\n".format(BRANCH, head[:12]),
+            SENT.format(BRANCH, head[:12])
+            + "Not staged, so not sent: notes.md.\n",
         )
         self.assertEqual(self.user_branch(), head)
         self.assertEqual(
@@ -345,9 +343,7 @@ class SyncTest(base.SessionTest):
         head = self.head()
         self.assertEqual(
             self.sync(),
-            "Sent {}, at commit {}: ask the agent to read it.\n".format(
-                BRANCH, head[:12]
-            ),
+            SENT.format(BRANCH, head[:12]),
         )
         self.assertEqual(self.user_branch(), head)
 
@@ -412,9 +408,7 @@ class SyncTest(base.SessionTest):
         head = self.head()
         self.assertEqual(
             self.sync(),
-            "Sent {}, at commit {}: ask the agent to read it.\n".format(
-                BRANCH, head[:12]
-            ),
+            SENT.format(BRANCH, head[:12]),
         )
 
     def test_leaves_a_conflict_with_edits_not_staged(self) -> None:

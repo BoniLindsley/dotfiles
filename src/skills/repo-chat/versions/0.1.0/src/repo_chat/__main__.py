@@ -152,6 +152,18 @@ def make_parser() -> argparse.ArgumentParser:
     read.add_argument(
         "session", metavar="SESSION", help="the session's name, as new prints"
     )
+    wait = add_command(
+        subparsers,
+        "wait",
+        commands.run_wait,
+        "wait, with no time limit, until the user has pushed to the session"
+        " what the agent has not read, or the agent's branch of it moves,"
+        " by a send or a read; then say which, for the agent to read"
+        " the reply or not: run in the background after each send",
+    )
+    wait.add_argument(
+        "session", metavar="SESSION", help="the session's name, as new prints"
+    )
     copy = add_command(
         subparsers,
         "copy",
