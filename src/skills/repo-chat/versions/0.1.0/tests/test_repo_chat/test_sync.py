@@ -22,7 +22,7 @@ from . import base
 SESSION = base.SESSION
 BRANCH = base.BRANCH
 # A second session, as the agent may start.
-OTHER = base.TODAY + "-second-question"
+OTHER = "second-question-" + base.TODAY
 
 
 class SyncTest(base.SessionTest):
@@ -182,6 +182,18 @@ class SyncTest(base.SessionTest):
             "Took in what is new on chat/{0}.\n".format(OTHER, newer[:12]),
         )
         self.assertEqual(self.head(), newer)
+
+    def test_switches_to_a_session_named_in_full(self) -> None:
+        self.begin()
+        # A name that holds the first session's whole name.
+        again = "re-" + SESSION
+        self.assertEqual(self.ok("new", "re-first-question"), again + "\n")
+        self.send("Again.\n", session=again)
+        self.clone_git("switch", "-q", "main")
+        self.assertIn("Switched to {}.".format(BRANCH), self.sync_to(SESSION))
+        self.assertIn(
+            "Switched to chat/{}.".format(again), self.sync_to(again)
+        )
 
     def test_syncs_the_session_it_is_on_when_named(self) -> None:
         first = self.begin()
@@ -524,11 +536,11 @@ class SyncTest(base.SessionTest):
 
     def test_refuses_to_send_a_session_the_user_lacks(self) -> None:
         self.begin()
-        self.clone_git("switch", "-q", "-c", "chat/2026-12-19-by-hand")
+        self.clone_git("switch", "-q", "-c", "chat/by-hand-2026-12-19")
         self.write("chat.md", "\nYes.\n")
         self.clone_git("commit", "-q", "-am", "Mine")
         self.assertIn(
-            "the user's repository has no branch chat/2026-12-19-by-hand",
+            "the user's repository has no branch chat/by-hand-2026-12-19",
             self.refused(),
         )
         self.assertNotIn(

@@ -48,7 +48,7 @@ class ContainerTest(base.SessionTest):
         self.assertEqual(self.agent_git("rev-parse", BRANCH + "^"), self.start)
         self.assertEqual(
             self.ok("new", "second-question"),
-            base.TODAY + "-second-question\n",
+            "second-question-" + base.TODAY + "\n",
         )
         self.assertIn(
             "the agent's message is not delivered yet",

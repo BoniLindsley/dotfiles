@@ -128,7 +128,7 @@ Where each part lives is in each version's `layout.md`.
     Git is not run in the project:
     on the host it would obey configuration that agents can write.
 - **D-7** `[accepted]` A branch per session in both repositories,
-  `chat/<UTC date>-<slug>`, starting from the root on `main`,
+  `chat/<slug>-<UTC date>`, starting from the root on `main`,
   with `chat.md` at its top and documents beside it.
   In `chat.md`, the agent's messages start with `## Agent`
   and end with an empty `## User`, under which the user writes;
@@ -143,6 +143,11 @@ Where each part lives is in each version's `layout.md`.
     after finding the heading easy to forget in the first round trip.
     Where the user replies only in documents,
     it stays empty above the next `## Agent`.
+  - The slug first: user, 2026-12-20, agreeing to `sync PART` (D-20):
+    "Start the branch name with the slug instead of the datetime.
+    Git autocomplete would then work as well."
+    Names of the earlier form, the date first, are refused;
+    their one session, a test, ended with the change (D-16).
   - Rejected: one branch with a directory per session.
   - Rejected: the user writing the `## User` heading.
 - **D-8** `[accepted]` Moving the session's branch sends:

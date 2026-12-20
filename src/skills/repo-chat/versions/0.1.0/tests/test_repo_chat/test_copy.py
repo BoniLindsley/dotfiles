@@ -144,8 +144,8 @@ class CopyTest(base.SessionTest):
         self.assertFalse(os.path.lexists(self.target))
 
     def test_refuses_a_session_not_started(self) -> None:
-        err = self.bad("copy", "2026-12-19-other", "layout.md", self.target)
-        self.assertIn("no session 2026-12-19-other", err)
+        err = self.bad("copy", "other-2026-12-19", "layout.md", self.target)
+        self.assertIn("no session other-2026-12-19", err)
 
     def test_refuses_a_session_the_user_has_not_delivered(self) -> None:
         session = self.ok("new", "second").strip()

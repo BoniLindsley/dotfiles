@@ -238,13 +238,16 @@ class SendTest(base.SessionTest):
 
     def test_refuses_a_session_not_started(self) -> None:
         path = self.message("Hello.\n")
-        err = self.bad("send", base.TODAY + "-other", path)
+        err = self.bad("send", "other-" + base.TODAY, path)
         self.assertIn("start one with `repo-chat new SLUG`", err)
         self.assertTrue(os.path.exists(path))
 
     def test_refuses_a_name_not_of_a_session(self) -> None:
-        err = self.bad("send", "first-question", self.message("Hello.\n"))
-        self.assertIn("is not a session's name", err)
+        # The second, the date first, is the form names had before.
+        for name in ("first-question", base.TODAY + "-first-question"):
+            with self.subTest(name=name):
+                err = self.bad("send", name, self.message("Hello.\n"))
+                self.assertIn("is not a session's name", err)
 
     def test_refuses_before_any_session(self) -> None:
         shutil.rmtree(self.chat("agent"))

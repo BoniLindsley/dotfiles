@@ -71,8 +71,8 @@ from `init`, which containers started after it mount read-only.
 
 ## A session
 
-- Its name: the date it started in UTC, a hyphen and a slug,
-  `YYYY-MM-DD-<slug>`, the slug in up to 63 lower-case letters,
+- Its name: a slug, a hyphen and the date it started in UTC,
+  `<slug>-YYYY-MM-DD`, the slug in up to 63 lower-case letters,
   digits and hyphens, starting with a letter or digit.
 - Its files, at the top of its branch:
   `chat.md`, and documents beside it,

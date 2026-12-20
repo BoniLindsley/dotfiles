@@ -90,7 +90,7 @@ def make_parser() -> argparse.ArgumentParser:
         commands.run_new,
         "start a session, on a branch chat/SESSION of the agent's repository"
         " from the user's main, and print its name, SESSION:"
-        " today's date in UTC, a hyphen and SLUG",
+        " SLUG, a hyphen and today's date in UTC",
     )
     new.add_argument(
         "slug",

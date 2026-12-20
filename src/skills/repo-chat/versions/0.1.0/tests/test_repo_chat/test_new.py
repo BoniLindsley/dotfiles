@@ -13,7 +13,7 @@ import unittest.mock
 # Internal modules.
 from . import base
 
-SESSION = base.TODAY + "-first-question"
+SESSION = "first-question-" + base.TODAY
 
 
 class NewTest(base.ChatTest):
@@ -38,7 +38,7 @@ class NewTest(base.ChatTest):
         self.assertEqual(
             time.strftime("%Y-%m-%d", time.localtime(base.NOW)), "2026-12-20"
         )
-        self.assertEqual(self.ok("new", "late"), base.TODAY + "-late\n")
+        self.assertEqual(self.ok("new", "late"), "late-" + base.TODAY + "\n")
 
     def test_keeps_sessions_in_a_bare_repository_of_its_own(self) -> None:
         # Found by searching up from .meta/repo-chat/agent,

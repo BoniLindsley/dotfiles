@@ -251,10 +251,10 @@ def _bundle_waiting(project: str, session: str) -> bool:
 
 def new(project: str, slug: str) -> str:
     """Start a session on a branch from the user's main,
-    and return its name: the date in UTC, and the slug."""
+    and return its name: the slug, then the date in UTC."""
     # Through time.time, which tests set.
     date = time.strftime("%Y-%m-%d", time.gmtime(time.time()))
-    session = "{}-{}".format(date, slug)
+    session = "{}-{}".format(slug, date)
     if not common.SESSION_PATTERN.match(session):
         raise common.ChatError(
             "{!r} cannot name a session: give new a SLUG of up to 63"

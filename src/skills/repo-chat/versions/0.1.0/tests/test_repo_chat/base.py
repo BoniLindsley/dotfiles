@@ -34,7 +34,7 @@ KEY_PREFIX = "ai-agents.repo-chat."
 NOW = 1797723000.0
 TODAY = "2026-12-19"
 # The session that SessionTest starts.
-SESSION = TODAY + "-first-question"
+SESSION = "first-question-" + TODAY
 BRANCH = "chat/" + SESSION
 
 

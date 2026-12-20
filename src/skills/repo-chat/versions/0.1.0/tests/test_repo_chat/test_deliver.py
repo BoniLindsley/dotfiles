@@ -143,7 +143,7 @@ class DeliverTest(base.SessionTest):
     def test_delivers_every_session(self) -> None:
         first = self.send("First.\n")
         self.ok("new", "second-question")
-        other = base.TODAY + "-second-question"
+        other = "second-question-" + base.TODAY
         self.ok("send", other, self.message("Other.\n"))
         second = self.agent_git("rev-parse", "chat/" + other)
         self.assertEqual(
@@ -428,7 +428,7 @@ class DeliverTest(base.SessionTest):
         ):
             with open(os.path.join(bundles, name), "w") as file:
                 file.write("Not for deliver.\n")
-        os.mkdir(os.path.join(bundles, base.TODAY + "-dir"))
+        os.mkdir(os.path.join(bundles, "dir-" + base.TODAY))
         before = self.entries(bundles)
         out = self.ok("deliver")
         self.assertEqual(
@@ -437,7 +437,7 @@ class DeliverTest(base.SessionTest):
                 "Left .meta/repo-chat/bundles/{}: not a session's bundle,"
                 " SESSION.bundle; remove it.".format(name)
                 for name in (
-                    base.TODAY + "-dir",
+                    "dir-" + base.TODAY,
                     "first-question.bundle",
                     "notes.txt",
                     # As clean shows the escape character.

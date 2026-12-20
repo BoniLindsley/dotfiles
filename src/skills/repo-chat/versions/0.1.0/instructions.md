@@ -23,7 +23,7 @@ run in the project's root directory, as the skill's `SKILL.md` says.
   the slug saying what the session is about,
   such as `outline-docs`.
   It prints the session's name, `<session>` below,
-  the date in UTC and the slug, such as `2026-12-20-outline-docs`.
+  the slug and the date in UTC, such as `outline-docs-2026-12-20`.
   Say the name in the terminal, to keep it in the conversation.
 - Where the user gives a session's name, as to continue a session
   in a new conversation, use that session:

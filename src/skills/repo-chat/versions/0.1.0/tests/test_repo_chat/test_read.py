@@ -233,9 +233,12 @@ class ReadTest(base.SessionTest):
         self.assertIn("has no branch " + BRANCH, err)
 
     def test_refuses_a_session_not_started(self) -> None:
-        err = self.bad("read", base.TODAY + "-other")
+        err = self.bad("read", "other-" + base.TODAY)
         self.assertIn("start one with `repo-chat new SLUG`", err)
         err = self.bad("read", "first-question")
+        self.assertIn("is not a session's name", err)
+        # The form names had before, the date first.
+        err = self.bad("read", base.TODAY + "-first-question")
         self.assertIn("is not a session's name", err)
 
     def test_works_with_safe_bare_repository_explicit(self) -> None:
