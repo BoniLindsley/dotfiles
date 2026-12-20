@@ -350,3 +350,23 @@ Where each part lives is in each version's `layout.md`.
     and `sync` pushes by name.
   - Rejected: shorter branch names without the date,
     and leaving it to Git's completion.
+- **D-21** `[accepted]` `repo-chat sync --wait` tells the user
+  of the agent's messages:
+  where the sync took in nothing new,
+  it waits, with no time limit and locking nothing,
+  for the agent's next message in any session,
+  and takes it in as another `sync` would; Ctrl-C stops it.
+  So after staging a reply, `sync --wait` sends it,
+  then returns with the answer.
+  - Reason: user, 2026-12-20, "Agreed with recommended.",
+    after asking for "a way to monitor for changes from you".
+  - It looks every 5 seconds for a session's bundle waiting in the project,
+    or a session's branch in the repository
+    other than the clone last fetched,
+    as where the user delivered in the project's root meanwhile.
+  - Each run still goes one way:
+    the sync that sends takes nothing in, and the next one does.
+  - Rejected: `repo-chat watch` in the project's root,
+    delivering until stopped,
+    which tells the user nothing in the clone they reply in.
+  - Rejected: the agent's line in the terminal alone, as before.

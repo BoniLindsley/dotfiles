@@ -206,6 +206,11 @@ The user, in their terminal on the host:
    Where both changed the same lines,
    as is likely at the end of `chat.md`,
    it leaves Git's conflict markers to resolve, saying how.
+   With `repo-chat sync --wait`,
+   where the sync took in nothing new,
+   it then waits for the agent's next message, in any session,
+   and takes it in as another `sync` would;
+   Ctrl-C stops it.
 5. Waits for the agent, whose `wait` sees the reply,
    while its conversation is open.
    Otherwise, such as in a new conversation,

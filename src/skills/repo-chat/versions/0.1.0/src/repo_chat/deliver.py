@@ -73,6 +73,16 @@ def take_bundles(project: str, user: str) -> Iterator[str]:
         yield from _Delivery(user, bundles, incoming).run()
 
 
+def bundles_waiting(project: str) -> bool:
+    """Return whether a session's bundle waits in the project,
+    locking nothing and moving nothing."""
+    with files.directory(project, _BUNDLES) as bundles:
+        return bundles is not None and any(
+            _session_of(name, common.BUNDLE_SUFFIX)
+            for name in os.listdir(bundles)
+        )
+
+
 class _Refusal(Exception):
     """A bundle refused, for a reason and with what git said, if anything."""
 

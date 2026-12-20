@@ -5,6 +5,8 @@
 #    or else pushes them.
 # |- Given part of a session's name, or on main, it first switches
 #    to that session, or to the agent's newest, with nothing uncommitted.
+# |- With --wait, where a round took nothing in, it waits, locking nothing,
+#    for the agent's next message in any session, then takes it in.
 # |- In the project's root, it does what deliver does.
 # |- Git runs in the clone as the user's own git would, hooks and all,
 #    so sync refuses a clone in a chat's project, which agents can write.
@@ -14,6 +16,7 @@
 
 # Standard libraries.
 import os
+import time
 
 from typing import Dict, Iterable, Iterator, List
 
@@ -42,12 +45,19 @@ _SENT = (
     "Sent {}, at commit {}: an agent waiting reads it;"
     " else ask the agent to read it."
 )
+# How long sync --wait sleeps between looks, in seconds.
+WAIT_INTERVAL = 5
+WAITING = "Waiting for the agent's next message, in any session; Ctrl-C stops."
 
 
-def sync(directory: str, part: str = "") -> Iterator[str]:
+def sync(
+    directory: str, part: str = "", wait: bool = False
+) -> Iterator[str]:
     """Run sync in directory, yielding what to tell the user:
     in the project's root, a delivery; elsewhere, a round in a clone,
-    on the session that part of its name picks, if given."""
+    on the session that part of its name picks, if given;
+    then, if wait is set and the round took nothing in,
+    another once the agent has sent something, until one takes it in."""
     if common.in_container():
         raise common.ChatError(
             "sync runs on the host only,"
@@ -56,11 +66,14 @@ def sync(directory: str, part: str = "") -> Iterator[str]:
     with files.directory(directory, common.CHAT) as chat:
         in_project = chat is not None
     if in_project:
-        if part:
+        if part or wait:
             raise common.ChatError(
-                "in a project's root, sync delivers, taking no session's"
-                " name: run `repo-chat sync {}` in your clone"
-                " to switch to the session there".format(common.clean(part))
+                "in a project's root, sync delivers, {}:"
+                " run `repo-chat sync{}` in your clone instead".format(
+                    "taking no session's name" if part else "never waiting",
+                    (" " + common.clean(part) if part else "")
+                    + (" --wait" if wait else ""),
+                )
             )
         yield from deliver.deliver_bundles(directory)
         return
@@ -68,6 +81,17 @@ def sync(directory: str, part: str = "") -> Iterator[str]:
     clone = _find_clone(os.path.realpath(directory), repositories)
     with user_repository.lock(repositories):
         yield from clone.sync(part)
+    if not wait:
+        return
+    while not clone.took_in:
+        yield WAITING
+        # Locking nothing, so that deliver and the agent go on;
+        # sleeping first, so that news a round leaves never makes it spin.
+        time.sleep(WAIT_INTERVAL)
+        while not clone.news():
+            time.sleep(WAIT_INTERVAL)
+        with user_repository.lock(repositories):
+            yield from clone.sync("")
 
 
 def _within(path: str, directory: str) -> bool:
@@ -191,6 +215,8 @@ class _Clone(git.Worktree):
         super().__init__(top)
         self.repository = repository
         self.project = project
+        # Whether the last round took in anything new.
+        self.took_in = False
 
     def sync(self, part: str) -> Iterator[str]:
         """Take in the agent's bundles and fetch;
@@ -237,6 +263,7 @@ class _Clone(git.Worktree):
             ]
         )
         after = self._sessions()
+        self.took_in = after != before
         target = session
         if part:
             target = _matching(part, after)
@@ -320,6 +347,31 @@ class _Clone(git.Worktree):
             if ref.startswith(prefix):
                 found[ref[len(prefix) :]] = commit
         return found
+
+    def news(self) -> bool:
+        """Return whether the agent has sent anything that the clone
+        has not fetched: a bundle waiting, or a session's branch
+        in the user's repository that the clone last fetched otherwise;
+        locking nothing."""
+        if deliver.bundles_waiting(self.project):
+            return True
+        prefix = _HEADS + common.BRANCH_PREFIX
+        listed = git.Repository(self.repository).run(
+            [
+                "for-each-ref",
+                "--format=%(objectname) %(refname)",
+                prefix.rstrip("/"),
+            ]
+        )
+        fetched = self._sessions()
+        for line in listed.splitlines():
+            commit, _, ref = line.partition(" ")
+            if (
+                ref.startswith(prefix)
+                and fetched.get(ref[len(prefix) :]) != commit
+            ):
+                return True
+        return False
 
     def _newest(self, sessions: Dict[str, str]) -> str:
         """Return the session with the agent's newest message,
@@ -431,6 +483,7 @@ class _Clone(git.Worktree):
             )
         head = self.run(["rev-parse", "HEAD"]).strip()
         if not self.contains(head, tip):
+            self.took_in = True
             yield from self._take_in(branch, remote)
             return
         left = _listed(self._not_staged())

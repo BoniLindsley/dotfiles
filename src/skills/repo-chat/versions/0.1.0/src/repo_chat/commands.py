@@ -40,8 +40,12 @@ def run_deliver(arguments: argparse.Namespace) -> int:
 
 
 def run_sync(arguments: argparse.Namespace) -> int:
-    for line in sync.sync(os.getcwd(), arguments.part):
-        common.write_text(line + "\n")
+    try:
+        for line in sync.sync(os.getcwd(), arguments.part, arguments.wait):
+            common.write_text(line + "\n")
+    except KeyboardInterrupt:
+        # Stopped as asked, as while waiting: nothing to report.
+        return 130
     return 0
 
 

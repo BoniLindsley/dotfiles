@@ -127,6 +127,14 @@ from `init`, which containers started after it mount read-only.
    else HEAD pushed to `chat/<session>` where ahead of it.
    A branch that the repository lacks is not pushed.
    Off `chat/`, only the delivery and the fetch.
+   With `--wait`, where the fetch moved no `origin/chat/` branch
+   and no rebase took anything in:
+   every 5 seconds, without the lock,
+   a look for a session's bundle waiting in the project
+   or a `chat/<session>` in the repository
+   other than the clone last fetched;
+   then all of 3 again, with no PART,
+   until a run takes something in.
 4. `read`: deliver's ref (P) and `chat/<session>` (U)
    read from the user's repository, then fetched into the agent's.
    The reply runs from P to U,

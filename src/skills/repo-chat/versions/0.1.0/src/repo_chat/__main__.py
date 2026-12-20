@@ -74,7 +74,7 @@ def make_parser() -> argparse.ArgumentParser:
         " then rebase on what is new on the branch, setting aside"
         " and restoring edits not staged, or else push it;"
         " on another branch, only take in; in the project's root,"
-        " what deliver does",
+        " what deliver does; with --wait, wait after",
     )
     sync.add_argument(
         "part",
@@ -83,6 +83,14 @@ def make_parser() -> argparse.ArgumentParser:
         default="",
         help="part of a session's name, such as its slug:"
         " the session named so, else the one alone whose name holds it",
+    )
+    sync.add_argument(
+        "--wait",
+        action="store_true",
+        help="in a clone, where the sync took in nothing new,"
+        " wait, locking nothing and with no time limit,"
+        " for the agent's next message in any session,"
+        " then take it in as another sync would; Ctrl-C stops",
     )
     new = add_command(
         subparsers,

@@ -2,6 +2,7 @@
 # |- In the clone, each run commits what is staged on a session's branch,
 #    then takes in what is new, or else pushes;
 #    git never runs in a clone in a chat's project.
+# |- With --wait, where a run took nothing in, it waits for the agent.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -14,9 +15,11 @@ import shutil
 import subprocess
 import unittest.mock
 
-from typing import Iterator
+from typing import Callable, Iterator, List
 
 # Internal modules.
+import repo_chat.sync
+
 from . import base
 
 SESSION = base.SESSION
@@ -26,6 +29,9 @@ OTHER = "second-question-" + base.TODAY
 SENT = (
     "Sent {}, at commit {}: an agent waiting reads it;"
     " else ask the agent to read it.\n"
+)
+WAITING = (
+    "Waiting for the agent's next message, in any session; Ctrl-C stops.\n"
 )
 
 
@@ -55,6 +61,28 @@ class SyncTest(base.SessionTest):
             os.environ, {"GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
         ):
             yield
+
+    def sleeps(self, *steps: Callable[[], object]) -> None:
+        """Have each sleep do the next step, in place of sleeping,
+        failing if there is one sleep more."""
+        left = list(steps)  # type: List[Callable[[], object]]
+
+        def sleep(seconds: float) -> None:
+            self.assertEqual(seconds, repo_chat.sync.WAIT_INTERVAL)
+            if not left:
+                self.fail("sync slept once more than expected")
+            left.pop(0)()
+
+        patch = unittest.mock.patch("time.sleep", side_effect=sleep)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(lambda: self.assertEqual(left, []))
+
+    def sync_wait(self, *steps: Callable[[], object]) -> str:
+        """Sync in the clone with --wait, doing each step in turn
+        in place of a sleep, and return the output."""
+        self.sleeps(*steps)
+        return self.ok("sync", "--wait", project=self.clone)
 
     def refused(self, directory: str = "") -> str:
         """Sync in the clone, or in directory, expecting a refusal
@@ -262,7 +290,7 @@ class SyncTest(base.SessionTest):
         err = self.bad("sync", "first")
         self.assertIn(
             "in a project's root, sync delivers, taking no session's name:"
-            " run `repo-chat sync first` in your clone",
+            " run `repo-chat sync first` in your clone instead",
             err,
         )
 
@@ -617,6 +645,136 @@ class SyncTest(base.SessionTest):
         os.unlink(self.chat("user"))
         self.assertIn(
             "run `repo-chat init` in {}".format(self.project), self.refused()
+        )
+
+    def test_waits_after_sending_and_takes_the_answer_in(self) -> None:
+        self.begin()
+        self.write("chat.md", "\nYes.\n")
+        self.clone_git("add", "chat.md")
+        answers = []  # type: List[str]
+
+        def read_and_answer() -> None:
+            self.ok("read", SESSION)
+            answers.append(self.send("Thanks.\n"))
+
+        out = self.sync_wait(read_and_answer)
+        self.assertEqual(
+            out,
+            "Committed what was staged on {0}.\n".format(BRANCH)
+            # The reply, which the answer builds on.
+            + SENT.format(BRANCH, self.clone_git("rev-parse", "HEAD^")[:12])
+            + WAITING
+            + "Delivered {}, at commit {}.\n"
+            "Took in what is new on {}.\n".format(
+                SESSION, answers[0][:12], BRANCH
+            ),
+        )
+        self.assertEqual(self.head(), answers[0])
+
+    def test_does_not_wait_where_it_took_something_in(self) -> None:
+        self.begin()
+        second = self.send("Second.\n")
+        self.assertEqual(
+            self.sync_wait(),
+            "Delivered {}, at commit {}.\n"
+            "Took in what is new on {}.\n".format(
+                SESSION, second[:12], BRANCH
+            ),
+        )
+
+    def test_waits_on_main_for_a_first_message(self) -> None:
+        tips = []  # type: List[str]
+        out = self.sync_wait(lambda: tips.append(self.send("First.\n")))
+        self.assertEqual(
+            out,
+            "On main, not a session's branch: nothing committed or sent.\n"
+            + WAITING
+            + "Delivered {}, at commit {}.\n"
+            "Switched to {}.\n".format(SESSION, tips[0][:12], BRANCH),
+        )
+        self.assertEqual(self.head(), tips[0])
+
+    def test_waits_for_news_in_any_session(self) -> None:
+        self.begin()
+        self.ok("new", "second-question")
+        others = []  # type: List[str]
+        out = self.sync_wait(
+            lambda: others.append(self.send("Other.\n", session=OTHER))
+        )
+        self.assertEqual(
+            out,
+            "Nothing to send on {}, and nothing new on it.\n".format(BRANCH)
+            + WAITING
+            + "Delivered {1}, at commit {2}.\n"
+            "New on chat/{1}: `repo-chat sync {1}`.\n"
+            "Nothing to send on {0}, and nothing new on it.\n".format(
+                BRANCH, OTHER, others[0][:12]
+            ),
+        )
+
+    def test_waits_for_what_is_delivered_in_the_project(self) -> None:
+        self.begin()
+        seconds = []  # type: List[str]
+
+        def send_and_deliver() -> None:
+            seconds.append(self.send("Second.\n"))
+            # Taking the lock, which the wait does not hold.
+            self.deliver()
+
+        out = self.sync_wait(send_and_deliver)
+        self.assertEqual(
+            out,
+            "Nothing to send on {0}, and nothing new on it.\n".format(BRANCH)
+            + WAITING
+            + "Took in what is new on {}.\n".format(BRANCH),
+        )
+        self.assertEqual(self.head(), seconds[0])
+
+    def test_waits_past_what_is_not_a_sessions_bundle(self) -> None:
+        self.begin()
+        seconds = []  # type: List[str]
+
+        def stray() -> None:
+            with open(self.chat("bundles", "notes.txt"), "w") as file:
+                file.write("Not a bundle.\n")
+
+        out = self.sync_wait(
+            stray, lambda: seconds.append(self.send("Second.\n"))
+        )
+        self.assertEqual(
+            out,
+            "Nothing to send on {0}, and nothing new on it.\n".format(BRANCH)
+            + WAITING
+            + "Delivered {}, at commit {}.\n".format(SESSION, seconds[0][:12])
+            + "Left .meta/repo-chat/bundles/notes.txt: not a session's"
+            " bundle, SESSION.bundle; remove it.\n"
+            "Took in what is new on {}.\n".format(BRANCH),
+        )
+
+    def test_stops_quietly_when_interrupted(self) -> None:
+        self.begin()
+
+        def interrupt() -> None:
+            raise KeyboardInterrupt
+
+        self.sleeps(interrupt)
+        self.assertEqual(
+            self.command("sync", "--wait", project=self.clone),
+            (
+                130,
+                "Nothing to send on {}, and nothing new on it.\n".format(
+                    BRANCH
+                )
+                + WAITING,
+                "",
+            ),
+        )
+
+    def test_never_waits_in_the_project_root(self) -> None:
+        self.assertIn(
+            "in a project's root, sync delivers, never waiting:"
+            " run `repo-chat sync --wait` in your clone instead",
+            self.bad("sync", "--wait"),
         )
 
     def test_runs_on_the_host_only(self) -> None:
