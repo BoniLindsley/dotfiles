@@ -1,4 +1,4 @@
-# Tests of preparing the state directory, with Claude Code's state in it.
+# Tests of preparing the state directory.
 # test/run sources test/lib.bash first,
 # which sets launcher and temporary_directory,
 # and whose capture sets output, errors and status.
@@ -7,18 +7,17 @@
 # shellcheck source=../../bin/dockered-claude
 source -- "${launcher}" || return
 
-# Set the state paths in temporary_directory, none of them created.
+# Set the state directory in temporary_directory, not created.
 reset_state() {
   set_launcher_paths
   state_dir="${temporary_directory}/state"
-  claude_state="${state_dir}/tools/claude-code/.claude"
 }
 
-test_preparing_the_state_makes_it_private_to_the_user() {
+test_preparing_the_state_makes_only_it_private_to_the_user() {
   reset_state
   capture prepare_state_directory
   assert_status 0
-  [[ -d "${claude_state}/skills" ]] || fail "expected the state directories"
-  assert_equal 700 "$(stat -c %a -- "${claude_state}")"
-  assert_equal 700 "$(stat -c %a -- "${state_dir}/tools")"
+  [[ -d "${state_dir}" ]] || fail "expected the state directory"
+  assert_equal 700 "$(stat -c %a -- "${state_dir}")"
+  assert_equal '' "$(ls -A -- "${state_dir}")"
 }

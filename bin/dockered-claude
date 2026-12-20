@@ -712,7 +712,6 @@ resolve_paths() {
   # The run image makes the home, with only the persisted paths mounted in it.
   home="/home/${username}"
   state_dir="${DOCKERED_CLAUDE_HOME:-${XDG_STATE_HOME:-${HOME:?}/.local/state}/dockered-claude}"
-  claude_state="${state_dir}/tools/claude-code/.claude"
   # Persisted paths are stored at their paths in the container,
   # those in the home at persists/home/<user>,
   # leaving room for other absolute paths.
@@ -2050,12 +2049,10 @@ list_profiles() {
   done
 }
 
-# Create the state directory, with Claude Code's state in claude_state,
-# readable only by the user.
+# Create the state directory, readable only by the user.
 prepare_state_directory() {
-  mkdir -p -- "${claude_state}/skills" || return
-  chmod 700 -- "${state_dir}" "${state_dir}/tools" "${claude_state%/*}" \
-    "${claude_state}" || return
+  mkdir -p -- "${state_dir}" || return
+  chmod 700 -- "${state_dir}" || return
 }
 
 # Write the container's passwd and group files under DIRECTORY/etc,
@@ -3253,7 +3250,7 @@ build_images() {
 # mounts and ports say; rebuild the images; list or build profiles or tools;
 # or clean the targets in args.
 run() {
-  declare image workdir state_dir claude_state
+  declare image workdir state_dir
   declare uid_host gid_host username groupname
   declare home agents_dir ai_agents_dir git_config_dir
   declare harness harness_pin harness_command=''

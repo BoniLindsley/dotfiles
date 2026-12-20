@@ -239,7 +239,6 @@ reset_run_container() {
   declare -gA mount_modes=()
   project_config="${workdir}/${project_config_path}"
   state_dir="${temporary_directory}/state"
-  claude_state="${state_dir}/tools/claude-code/.claude"
   home="${HOME}"
   agents_dir="${HOME}/.agents"
   ai_agents_dir="${HOME}/.config/ai-agents"
@@ -413,7 +412,7 @@ test_persisted_paths_are_mounted_from_the_state_over_a_cache_tmpfs() {
   assert_contains "${output}" "--tmpfs
 ${home}/.cache:rw,exec,nosuid,nodev,uid=1000,gid=1001,mode=0700"
   assert_contains "${output}" "--mount
-type=bind,src=${claude_state},dst=${home}/.claude
+type=bind,src=${state_dir}/tools/claude-code/.claude,dst=${home}/.claude
 --mount
 type=bind,src=${state_dir}/tools/uv/.cache/uv,dst=${home}/.cache/uv
 --mount
