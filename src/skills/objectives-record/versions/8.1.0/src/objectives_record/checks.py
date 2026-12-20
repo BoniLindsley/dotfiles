@@ -241,13 +241,18 @@ def _dropped(record: str) -> Dict[str, Tuple[str, int]]:
     return found
 
 
-def _cited_commits(record: str) -> List[str]:
-    found = [
+def _commit_words(record: str) -> List[str]:
+    return [
         "%s:%d:%s  (not a stable ID: commit_ and 16 letters k to z)"
         % (path, number, word)
         for path, number, word in layout.search(record, _COMMIT_WORD)
         if not layout.COMMIT_ID.fullmatch(word)
     ]
+
+
+def _cited_commits(record: str) -> List[str]:
+    """Problems with cited commits, from the git repository."""
+    found = []  # type: List[str]
     cited = layout.search(record, layout.COMMIT_ID)
     if not cited and not commits.has_notes(record):
         return found
@@ -274,6 +279,13 @@ def _cited_commits(record: str) -> List[str]:
 
 
 def problems(record: str, version: str = layout.VERSION) -> List[str]:
+    return problems_without_git(record, version) + _cited_commits(record)
+
+
+def problems_without_git(
+    record: str, version: str = layout.VERSION
+) -> List[str]:
+    """What `problems` reports from the record's files alone."""
     entries = layout.read_entries(record)
     index = layout.read_lines(os.path.join(record, "OBJECTIVES.md"))
     return (
@@ -286,5 +298,5 @@ def problems(record: str, version: str = layout.VERSION) -> List[str]:
         + _version(index, version)
         + _index_size(index)
         + _finished_handoff_items(index, entries)
-        + _cited_commits(record)
+        + _commit_words(record)
     )
