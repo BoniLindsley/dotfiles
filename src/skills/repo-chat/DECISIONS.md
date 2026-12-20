@@ -283,6 +283,14 @@ Where each part lives is in each version's `layout.md`.
     one branch at a time across conversations,
     files the agent could edit outside `send`,
     and files no longer surely what the user pushed.
+  - Overwriting nothing stays, as every copy goes into a new directory,
+    so nothing is in its way, and a wrong directory keeps its files.
+    User, 2026-12-20: "Current behaviour is fine then.
+    Makes sense if every `copy` uses a new temporary directory."
+    Rejected: `copy` overwriting regular files;
+    `send --move DOC DIR`, copying a settled document
+    in the send that removes it, which D-23 left nothing to do;
+    and a copy per commit.
   - Left until it proves too much:
     `read` prints a large directory of text in full;
     it could list big files by path only, for `copy`.
