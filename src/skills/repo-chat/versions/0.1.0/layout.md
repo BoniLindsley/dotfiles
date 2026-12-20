@@ -32,13 +32,13 @@ and `sync` finds the repository from the clone's `origin`.
   - `receive.denyNonFastForwards` and `receive.denyDeletes`, `true`,
     so that pushes only add to what is there;
     the user may change them after.
-- `main`: one empty commit, the root that sessions start from.
-- `chat/<session>`: a session's branch,
+- `main`: one empty commit, the root that threads start from.
+- `chat/<thread>`: a thread's branch,
   which `deliver` fast-forwards to the agent's messages
   and the user's pushes move on with replies.
-- `refs/remotes/ai-agents/repo-chat/<session>`:
+- `refs/remotes/ai-agents/repo-chat/<thread>`:
   the agent's latest commit that `deliver` took in.
-  The user's reply is what `chat/<session>` holds after it.
+  The user's reply is what `chat/<thread>` holds after it.
 - `repo-chat/incoming/`: where `deliver` moves each bundle
   out of the agent's reach, and its copy, which alone Git reads.
 - `repo-chat/refused/`: the bundles `deliver` refused, kept for the user.
@@ -55,21 +55,21 @@ Under `.meta/repo-chat/`:
   the repository's `project` key confirming the pair.
 - `agent/`: the agent's repository, bare,
   made by `repo-chat new` in the directory that `init` makes:
-  - `chat/<session>`: a session's branch, with the agent's messages,
+  - `chat/<thread>`: a thread's branch, with the agent's messages,
     moved on to the user's reply by `read`;
   - `refs/remotes/user/`: the user's branches, as last fetched,
     which bundles leave out.
-- `bundles/<session>.bundle`: one per session,
+- `bundles/<thread>.bundle`: one per thread,
   replaced on each `send`:
-  the session's branch, less what the user's branches hold.
+  the thread's branch, less what the user's branches hold.
   `deliver` and `sync` leave other entries there, reporting them.
-- `drafts/<session>/`: the message and documents an agent writes
+- `drafts/<thread>/`: the message and documents an agent writes
   before `send`, which removes them once sent.
 
 `.meta/dockered-claude/config` gets a line `mount = <repository>`
 from `init`, which containers started after it mount read-only.
 
-## A session
+## A thread
 
 - Its name: a slug, a hyphen and the date it started in UTC,
   `<slug>-YYYY-MM-DD`, the slug in up to 63 lower-case letters,
@@ -89,14 +89,14 @@ from `init`, which containers started after it mount read-only.
 
 ## The round
 
-1. `send`: a commit on the agent's `chat/<session>`,
-   and the session's bundle replaced.
+1. `send`: a commit on the agent's `chat/<thread>`,
+   and the thread's bundle replaced.
 2. `deliver`, or `sync` in the project's root, on the host:
    each bundle moved into `incoming/`,
    refused across filesystems, checked to be a regular file
    with one link and within the size limit, copied,
    verified and indexed with Git's strict checks,
-   then `chat/<session>` and deliver's ref fast-forwarded to it.
+   then `chat/<thread>` and deliver's ref fast-forwarded to it.
    A bundle holding nothing new is removed.
    So is one not building on deliver's ref, or diverging from the branch,
    either having moved since the agent sent it:
@@ -113,36 +113,36 @@ from `init`, which containers started after it mount read-only.
    or where conflicts are left;
    the bundles delivered as in 2;
    the repository's branches fetched into `refs/remotes/origin/`;
-   given PART, a switch to the session named so,
+   given PART, a switch to the thread named so,
    else the one alone whose name holds it;
-   on `main` without, to the session
+   on `main` without, to the thread
    whose newest commit by the agent is the newest;
    refused with changes not committed, staged or not,
-   and the branch made from `origin/chat/<session>` where missing,
+   and the branch made from `origin/chat/<thread>` where missing,
    not tracking it;
-   without a switch, on `chat/<session>`,
+   without a switch, on `chat/<thread>`,
    what is staged committed as `user: reply`;
-   where `origin/chat/<session>` holds commits that HEAD lacks,
+   where `origin/chat/<thread>` holds commits that HEAD lacks,
    `git rebase --autostash` onto it, pushing nothing;
-   else HEAD pushed to `chat/<session>` where ahead of it.
+   else HEAD pushed to `chat/<thread>` where ahead of it.
    A branch that the repository lacks is not pushed.
    Off `chat/`, only the delivery and the fetch.
    With `--wait`, where the fetch moved no `origin/chat/` branch
    and no rebase took anything in:
    every 5 seconds, without the lock,
-   a look for a session's bundle waiting in the project
-   or a `chat/<session>` in the repository
+   a look for a thread's bundle waiting in the project
+   or a `chat/<thread>` in the repository
    other than the clone last fetched;
    then all of 3 again, with no PART,
    until a run takes something in.
-4. `read`: deliver's ref (P) and `chat/<session>` (U)
+4. `read`: deliver's ref (P) and `chat/<thread>` (U)
    read from the user's repository, then fetched into the agent's.
    The reply runs from P to U,
    or from R, the newest commit the agent's branch and U both hold,
    where R builds on P and U on R.
    The agent's branch moves to U;
    its commits that U lacks are printed as not delivered,
-   and the session's bundle deleted.
+   and the thread's bundle deleted.
    Refused: U not building on P, and U or P missing without the other.
 5. `copy`, at any time: the user's branches fetched into the agent's,
    then R, the newest commit that the agent's branch and U both hold,
@@ -156,7 +156,7 @@ from `init`, which containers started after it mount read-only.
    the agent's branch read once, holding the agent's repository,
    then, without holding it, every 5 seconds:
    it ends where the agent's branch has moved,
-   or where `chat/<session>` (U) in the user's repository
+   or where `chat/<thread>` (U) in the user's repository
    is a commit that the agent's repository lacks,
    or one that the agent's branch does not hold.
    It fetches nothing and moves nothing.

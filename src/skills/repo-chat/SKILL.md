@@ -2,11 +2,11 @@
 name: repo-chat
 description: >
   Chat with the user through Git branches,
-  a session per branch with a chat file and documents beside it,
+  a thread per branch with a chat file and documents beside it,
   in place of the terminal.
   Use when the user asks to chat through repo-chat or the repository,
   asks the agent to read the chat,
-  gives the name of a repo-chat session,
+  gives the name of a repo-chat thread,
   or asks to set repo-chat up for a project.
 metadata:
   version: 0.1.0
@@ -21,7 +21,7 @@ so that installing a newer release changes no chat.
 
 `repo-chat` below stands for `<this skill's directory>/bin/repo-chat`,
 run in the project's root directory:
-the top of the checkout the session works in,
+the top of the checkout the agent works in,
 not a subdirectory or an objectives record's worktree.
 `repo-chat --help` describes the launcher,
 and `repo-chat COMMAND --help` a command.
