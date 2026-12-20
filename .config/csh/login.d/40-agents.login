@@ -6,5 +6,6 @@ if ( "${?HOME}" ) then
   else
     set path = ( "${HOME}/.config/ai-agents/src/skills/planner/bin" )
   endif
+  set path = ( "${HOME}/.config/ai-agents/src/skills/repo-chat/bin" ${path:q} )
   set path = ( "${HOME}/.config/ai-agents/bin" ${path:q} )
 endif
