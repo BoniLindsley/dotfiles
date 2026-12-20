@@ -57,23 +57,17 @@ def initialise(project: str, name: str) -> Iterator[str]:
 
 def _check_top(project: str) -> None:
     """Refuse a directory that is not the top of a git worktree,
-    naming the top where it is inside one.
-    Found by .git alone: git run in the project on the host
-    would obey configuration that agents can write."""
-    shown = common.clean(project)
-    if os.path.lexists(os.path.join(project, ".git")):
+    naming the top where it is inside one."""
+    top = common.worktree_top(project)
+    if top == project:
         return
-    directory = project
-    while directory != os.path.dirname(directory):
-        directory = os.path.dirname(directory)
-        if os.path.lexists(os.path.join(directory, ".git")):
-            raise common.ChatError(
-                "{} is inside the git worktree {}, not at its top:"
-                " run init in the project's root,"
-                " the top of its checkout".format(
-                    shown, common.clean(directory)
-                )
-            )
+    shown = common.clean(project)
+    if top is not None:
+        raise common.ChatError(
+            "{} is inside the git worktree {}, not at its top:"
+            " run init in the project's root,"
+            " the top of its checkout".format(shown, common.clean(top))
+        )
     raise common.ChatError(
         "{} is not in a git worktree: run init in the project's root,"
         " the top of its checkout".format(shown)

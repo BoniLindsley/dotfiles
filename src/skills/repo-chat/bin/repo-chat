@@ -69,13 +69,39 @@ latest_version() {
   printf '%s\n' "${versions[@]}" | sort -V | tail -n 1
 }
 
+# Return whether a path is of the one form
+# that names a repository of the user's.
+# Reads repositories_dir.
+is_repository_path() {
+  declare path="$1"
+  declare base="${path##*/}"
+  [[ "${path%/*}" == "${repositories_dir}" ]] &&
+    [[ "${base}" == *.repo-chat.git ]] &&
+    [[ "${base%.repo-chat.git}" =~ ${name_pattern} ]]
+}
+
+# Print the version in the config of a repository of the user's.
+repository_version() {
+  declare repository="$1"
+  declare config="${repository}/config" version
+  # --file reads that file alone, without includes or the repository's hooks.
+  version="$(
+    git config --file "${config}" --get ai-agents.repo-chat.version
+  )" || version=""
+  if [[ ! "${version}" =~ ${version_pattern} ]]; then
+    warn "'${version}' in ${config} is not a version"
+    return 1
+  fi
+  printf '%s\n' "${version}"
+}
+
 # Print the version of the current directory's chat.
 # The link is read, never followed: agents can write it.
 # Its target is used only in the one form
 # that names a repository of the user's,
 # whose config agents cannot write, and that config names the project.
 project_version() {
-  declare project link target base config repository_project version
+  declare project link target config repository_project
   project="$(pwd -P)" || return
   link="${project}/.meta/repo-chat/user"
   if [[ ! -L "${link}" ]]; then
@@ -83,10 +109,7 @@ project_version() {
     return 1
   fi
   target="$(readlink -- "${link}")" || return
-  base="${target##*/}"
-  if [[ "${target%/*}" != "${repositories_dir}" ]] ||
-    [[ "${base}" != *.repo-chat.git ]] ||
-    [[ ! "${base%.repo-chat.git}" =~ ${name_pattern} ]]; then
+  if ! is_repository_path "${target}"; then
     warn "${link} is not of the form ${repositories_dir}/NAME.repo-chat.git:" \
       "it is '${target}';" \
       "run \`${script_name} init\` on the host"
@@ -108,14 +131,7 @@ project_version() {
       "run \`${script_name} init\` on the host"
     return 1
   fi
-  version="$(
-    git config --file "${config}" --get ai-agents.repo-chat.version
-  )" || version=""
-  if [[ ! "${version}" =~ ${version_pattern} ]]; then
-    warn "'${version}' in ${config} is not a version"
-    return 1
-  fi
-  printf '%s\n' "${version}"
+  repository_version "${target}" || return
 }
 
 # Run the version's tool with args: the latest for init, else the project's.

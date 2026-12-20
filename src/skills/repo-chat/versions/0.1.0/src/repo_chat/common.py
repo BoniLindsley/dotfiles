@@ -10,7 +10,7 @@ import re
 import sys
 import unicodedata
 
-from typing import Any
+from typing import Any, Union
 
 # The form of the name of a user's repository, as of mailroom's mailboxes.
 # bin/repo-chat, the launcher, checks the same.
@@ -65,6 +65,20 @@ class ChatError(Exception):
 
 def in_container() -> bool:
     return any(os.path.exists(marker) for marker in _CONTAINER_MARKERS)
+
+
+def worktree_top(directory: str) -> Union[None, str]:
+    """Return the top of the git worktree that directory is in,
+    itself or the nearest directory above it with a .git;
+    None if there is none.
+    Found by .git alone: git run in a project on the host
+    would obey configuration that agents can write."""
+    while not os.path.lexists(os.path.join(directory, ".git")):
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return None
+        directory = parent
+    return directory
 
 
 def clean(text: str, keep: str = "") -> str:
