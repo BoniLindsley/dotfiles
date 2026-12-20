@@ -400,8 +400,8 @@ Where each part lives is in each version's `layout.md`.
 - **D-23** `[accepted]` The chat is a way to talk, not a store:
   an answer read in it is recorded where the project keeps such things,
   such as an objectives record, as one given in the terminal,
-  in brief and in the user's words,
-  naming nothing in the chat and copying nothing from it.
+  in brief, quoting the user's own words where they matter,
+  but naming nothing in the chat and keeping no copy of its files.
   A document per question holds
   even where other instructions ask one question at a time.
   - Reason: user, 2026-12-20, after answered documents
@@ -423,6 +423,15 @@ Where each part lives is in each version's `layout.md`.
     alongside its own log history", and
     "This is similar to documentation, issue tracker and code
     potentially desyncing from each other."
+  - Quoting stays: user, 2026-12-20, on a first wording,
+    "copying nothing from it":
+    "The "copying nothing" wording may be too strong.
+    I remember objectives-record previous saying something similar
+    on recording my decisions.
+    In an attempt to not instruct agetns to copy my whole prompt
+    as evidence, agents were instructed to not copy.
+    This was then interpreted as banning quoting relevant parts as well,
+    and agents end up paraphrasing just to get around the instruction."
   - Rejected: a copy of each answered document in the record,
     made with `copy`, as at first.
   - Rejected: the record naming the session, document and commit

@@ -110,9 +110,9 @@ What to write:
   such as a decision recorded or a file changed.
 - Record what the user answers as an answer given in the terminal,
   wherever the project keeps such things, such as an objectives record:
-  in brief, in the user's words,
-  naming no session, document or commit of the chat,
-  and copying nothing from it.
+  in brief, quoting the user's own words where they matter,
+  but naming no session, document or commit of the chat,
+  and keeping no copy of its files.
   The chat is a way to talk;
   nothing kept elsewhere depends on it.
 
