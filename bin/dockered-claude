@@ -128,9 +128,9 @@ Skills:
   ~/.config/ai-agents is mounted read-only. When ~/.agents leads to its
   src, the container's ~/.agents is a link to .config/ai-agents/src;
   otherwise ~/.agents is mounted read-only. Claude Code does not read
-  ~/.agents/skills, so each skill there is symlinked into the directory
-  that a harness file names (see Tools), for claude-code ~/.claude/skills,
-  which stays writable for skills synced from claude.ai.
+  ~/.agents/skills, so claude-code's bin/claude, a start script, symlinks
+  each skill there into ~/.claude/skills before it starts Claude Code;
+  ~/.claude/skills stays writable for skills synced from claude.ai.
 
 Configuration:
   The configuration directories that harness files name (see Tools), for
@@ -355,15 +355,13 @@ Tools:
                           the same path in the container's home, whose
                           entries are symlinked into ~/TARGET
                           (e.g. .config/claude .claude/)
-    skills = PATH         A home directory each skill in ~/.agents/skills
-                          is symlinked into (e.g. .claude/skills/)
 
   Each key but command may be given more than once. The links are made in
   the tool's state, so each directory they go into must be in or at one
-  that its home file persists. Links whose file or skill is gone are
-  removed, and what else is there is kept, with a warning for each link
-  that would replace it. The variables and links of each mounted tool
-  with a harness file are set up, but only the harness gives the command.
+  that its home file persists. Links whose file is gone are removed, and
+  what else is there is kept, with a warning for each link that would
+  replace it. The variables and links of each mounted tool with a harness
+  file are set up, but only the harness gives the command.
 
 Examples:
   ${script_name}
@@ -839,8 +837,7 @@ validate_tool_name() {
 # the host variables named by environment lines that are set and not empty
 # to harness_variables,
 # config lines to harness_config_tools, harness_config_sources
-# and harness_config_targets,
-# and skills lines to harness_skills_tools and harness_skills_targets.
+# and harness_config_targets.
 # Only the selected harness gives the command,
 # but another harness mounted as a tool still gets its variables and links.
 read_harness_files() {
@@ -868,8 +865,7 @@ read_harness_files() {
 # Read FILE, the harness file of TOOL, as read_harness_files says.
 # command is a normalized path relative to the tool's directory;
 # environment, a list of variable names;
-# config, a host directory and the directory its entries are linked into,
-# and skills, the directory the skills in ~/.agents/skills are linked into,
+# and config, a host directory and the directory its entries are linked into,
 # both home paths, as persisted home paths are given.
 read_harness_file() {
   declare tool="$1" file="$2"
@@ -927,14 +923,6 @@ read_harness_file() {
       fi
       harness_config_targets+=("${home_path}")
       harness_config_tools+=("${tool}")
-      ;;
-    skills)
-      if ! validate_home_path "${value}"; then
-        warn "${file}:${number}: invalid skills directory"
-        return 1
-      fi
-      harness_skills_targets+=("${home_path}")
-      harness_skills_tools+=("${tool}")
       ;;
     *)
       warn "${file}:${number}: unknown key '${key}'"
@@ -2068,18 +2056,11 @@ write_user_identity() {
   chmod 644 -- "${directory}/etc/passwd" "${directory}/etc/group" || return
 }
 
-# Make the links that the harness files ask for,
-# in the state directories of their tools:
-# those to the skills in ~/.agents/skills, then those to the config entries.
+# Make the links to the config entries that the harness files ask for,
+# in the state directories of their tools.
 link_harness_files() {
   declare -i index
   declare state_path
-  for index in "${!harness_skills_targets[@]}"; do
-    find_tool_state_path "${harness_skills_tools[index]}" \
-      "${harness_skills_targets[index]}" || return
-    link_agent_skills "${harness_skills_tools[index]}" \
-      "${harness_skills_targets[index]}" "${state_path}" || return
-  done
   for index in "${!harness_config_targets[@]}"; do
     find_tool_state_path "${harness_config_tools[index]}" \
       "${harness_config_targets[index]}" || return
@@ -2097,46 +2078,6 @@ climb_to_home() {
     climb+='../'
   done
   printf '%s' "${climb}"
-}
-
-# Symlink each skill in ~/.agents/skills
-# into STATE_PATH, the host directory of the home directory TARGET,
-# such as ~/.claude/skills,
-# using relative path ../../.agents/skills/<name> for that one,
-# for the harness TOOL.
-link_agent_skills() {
-  declare tool="$1" target="$2" skills_target="$3"
-  declare skills_source="${agents_dir}/skills"
-  declare link_prefix entry name link
-  link_prefix="$(climb_to_home "${target}").agents/skills/" || return
-
-  mkdir -p -- "${skills_target}" || return
-  # Drop links from earlier runs whose skill has since been removed.
-  for link in "${skills_target}"/*; do
-    [[ -L "${link}" ]] || continue
-    entry="$(readlink -- "${link}")" || return
-    [[ "${entry}" == "${link_prefix}"* ]] || continue
-    name="${link##*/}"
-    if [[ ! -f "${skills_source}/${name}/SKILL.md" ]]; then
-      rm -f -- "${link}" || return
-    fi
-  done
-
-  [[ -d "${skills_source}" ]] || return 0
-
-  for entry in "${skills_source}"/*/; do
-    [[ -f "${entry}SKILL.md" ]] || continue
-    entry="${entry%/}"
-    name="${entry##*/}"
-    link="${skills_target}/${name}"
-
-    # Claude Code reserves "synced" (any case) for skills from claude.ai.
-    if [[ "${tool}" == claude-code && "${name,,}" == synced ]]; then
-      warn "skipping skill '${name}': the name is reserved by Claude Code"
-      continue
-    fi
-    link_entry "skill '${name}'" "${link}" "${link_prefix}${name}" || return
-  done
 }
 
 # Symlink each entry in the host directory ~/SOURCE,
@@ -3256,7 +3197,6 @@ run() {
   declare harness harness_pin harness_command=''
   declare -a harness_variables=() harness_config_tools=()
   declare -a harness_config_sources=() harness_config_targets=()
-  declare -a harness_skills_tools=() harness_skills_targets=()
   declare agents_linked=''
   declare user_config persists_home
   declare profile_image_id profile_generation

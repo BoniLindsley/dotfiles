@@ -1,10 +1,9 @@
 # Claude Code as a harness: what the launcher starts and sets up for it.
-# bin/claude is the start script, which links the skills too.
+# bin/claude is a start script, which links the skills in ~/.agents/skills
+# into ~/.claude/skills, since Claude Code does not read ~/.agents/skills.
 command = bin/claude
 environment = ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
 environment = ANTHROPIC_BASE_URL ANTHROPIC_MODEL
 # Settings managed on the host, such as settings.json,
 # linked into ~/.claude, which stays writable state.
 config = .config/claude .claude/
-# Claude Code does not read ~/.agents/skills.
-skills = .claude/skills/
