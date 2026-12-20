@@ -4,14 +4,21 @@
 # as Anthropic's install.sh does,
 # but without running install.sh or `claude install`.
 # The musl build is chosen on a musl-based profile.
-# The version goes in version, so the launcher names the volume by it.
-# latest-version prints the version this would install, from the same channel.
+# bin/claude is a start script, which links the user's skills
+# and runs Claude Code, installed at libexec/claude.
+# The version goes in version, so the launcher names the volume by it,
+# followed by -r and REVISION, the start script's revision,
+# so that a new start script is built for a Claude Code built already.
+# latest-version prints the version this would install, from the same channel,
+# with the same revision.
 # The last stage holds only the tool's prefix,
 # which the launcher copies into the tool's volume.
 ARG BASE_IMAGE=dockered-claude-default:latest
 FROM ${BASE_IMAGE} AS build
 
 ARG CHANNEL=latest
+# Bump with each change to bin/claude, and revision in latest-version with it.
+ARG REVISION=1
 
 USER root
 WORKDIR /opt/tools/claude-code
@@ -40,11 +47,13 @@ RUN : \
     fi \
  && curl -fsSL -o "${tmp}/claude" "${base}/${version}/${platform}/claude" \
  && echo "${checksum}  ${tmp}/claude" | sha256sum -c - \
- && install -D -m 755 "${tmp}/claude" bin/claude \
- && printf '%s\n' "${version}" >version \
- && HOME="${tmp}" DISABLE_AUTOUPDATER=1 bin/claude --version \
+ && install -D -m 755 "${tmp}/claude" libexec/claude \
+ && printf '%s-r%s\n' "${version}" "${REVISION}" >version \
+ && HOME="${tmp}" DISABLE_AUTOUPDATER=1 libexec/claude --version \
  && rm -rf "${tmp}" \
  && :
+COPY bin/claude /tmp/claude-start
+RUN install -D -m 755 /tmp/claude-start bin/claude && rm -f /tmp/claude-start
 
 FROM scratch
 COPY --from=build /opt/tools/claude-code /opt/tools/claude-code

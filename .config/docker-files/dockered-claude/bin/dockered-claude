@@ -16,7 +16,6 @@ Usage: ${script_name} [run] [--profile NAME] [--harness NAME[:GENERATION]]
        ${script_name} tool list [--profile NAME]
        ${script_name} tool build [--profile NAME] NAME...
        ${script_name} clean [--dry-run] TARGET...
-       ${script_name} migrate
        ${script_name} --help
 
 Run Claude Code, or another harness, in an isolated Docker container.
@@ -45,13 +44,6 @@ Commands:
   tool build NAME...      Build or update each tool NAME from
                           tools/NAME/Dockerfile for that profile, as a new
                           generation of its volume
-  migrate                 Move the state that earlier versions kept in
-                          STATE/home/USER: Claude Code's .claude and
-                          .claude.json to STATE/tools/claude-code/.claude,
-                          and the rest of that home to
-                          STATE/persists/home/USER; a run refuses to start
-                          until it is moved. Refused while a container of
-                          the launcher runs, and never overwriting
   clean TARGET...         Offer for removal, one item at a time, what the
                           launcher left unused; TARGET is one of:
                           containers  stopped containers left behind,
@@ -118,7 +110,7 @@ Environment:
   DOCKERED_CLAUDE_HARNESS Harness to use, as --harness takes it, when
                           neither --harness nor the project configuration
                           gives one (default: claude-code)
-  DOCKERED_CLAUDE_HOME    Host state directory, STATE above (default:
+  DOCKERED_CLAUDE_HOME    Host state directory, STATE below (default:
                           \$XDG_STATE_HOME/dockered-claude or
                           \$HOME/.local/state/dockered-claude), holding the
                           persisted home paths (see Home); Claude Code's
@@ -136,9 +128,9 @@ Skills:
   ~/.config/ai-agents is mounted read-only. When ~/.agents leads to its
   src, the container's ~/.agents is a link to .config/ai-agents/src;
   otherwise ~/.agents is mounted read-only. Claude Code does not read
-  ~/.agents/skills, so each skill there is symlinked into the directory
-  that a harness file names (see Tools), for claude-code ~/.claude/skills,
-  which stays writable for skills synced from claude.ai.
+  ~/.agents/skills, so claude-code's bin/claude, a start script, symlinks
+  each skill there into ~/.claude/skills before it starts Claude Code;
+  ~/.claude/skills stays writable for skills synced from claude.ai.
 
 Configuration:
   The configuration directories that harness files name (see Tools), for
@@ -184,16 +176,6 @@ User configuration:
                           a missing one is skipped with a warning.
   persists = PATH         A home path to persist, shared by all projects
                           and profiles (see Home); a leading ~/ is removed.
-
-Managed settings:
-  A profile's managed-settings.json, and the user's
-  ~/.config/dockered-claude/managed-settings.json, are mounted read-only
-  where Claude Code reads managed settings, which outrank every settings
-  file a session can edit, such as .claude/settings.local.json. Rules
-  from both apply; where both set a single value, the user's wins. A file
-  that is not a JSON object stops Claude Code from starting. They are
-  mounted with another harness too, for Claude Code run as a tool, but
-  that harness ignores them, so a run with it warns when there are any.
 
 Project configuration:
   ${project_config_path} holds options for a project as "KEY = VALUE"
@@ -373,15 +355,13 @@ Tools:
                           the same path in the container's home, whose
                           entries are symlinked into ~/TARGET
                           (e.g. .config/claude .claude/)
-    skills = PATH         A home directory each skill in ~/.agents/skills
-                          is symlinked into (e.g. .claude/skills/)
 
   Each key but command may be given more than once. The links are made in
   the tool's state, so each directory they go into must be in or at one
-  that its home file persists. Links whose file or skill is gone are
-  removed, and what else is there is kept, with a warning for each link
-  that would replace it. The variables and links of each mounted tool
-  with a harness file are set up, but only the harness gives the command.
+  that its home file persists. Links whose file is gone are removed, and
+  what else is there is kept, with a warning for each link that would
+  replace it. The variables and links of each mounted tool with a harness
+  file are set up, but only the harness gives the command.
 
 Examples:
   ${script_name}
@@ -435,11 +415,6 @@ parse_arguments() {
     kwargs[command]=clean
     shift
     parse_clean_arguments "$@" || return
-    ;;
-  migrate)
-    kwargs[command]=migrate
-    shift
-    parse_migrate_arguments "$@" || return
     ;;
   -*)
     kwargs[command]=run
@@ -538,7 +513,7 @@ parse_run_arguments() {
       kwargs[ports_given]=1
       ;;
     --no-save) kwargs[no_save]=1 ;;
-    # Options of earlier versions, which Claude Code would otherwise get.
+    # Options of earlier versions, which the harness would otherwise get.
     -b | --build)
       warn "${argument} was replaced by the command: ${script_name} build"
       return 1
@@ -565,19 +540,6 @@ parse_run_arguments() {
 }
 
 # Set kwargs[no_cache] for --no-cache, the only option of build.
-parse_migrate_arguments() {
-  declare argument
-  for argument in "$@"; do
-    case "${argument}" in
-    -h | --help) kwargs[help]=1 ;;
-    *)
-      warn "migrate: unexpected argument '${argument}'"
-      return 1
-      ;;
-    esac
-  done
-}
-
 parse_build_arguments() {
   declare argument
   for argument in "$@"; do
@@ -748,8 +710,6 @@ resolve_paths() {
   # The run image makes the home, with only the persisted paths mounted in it.
   home="/home/${username}"
   state_dir="${DOCKERED_CLAUDE_HOME:-${XDG_STATE_HOME:-${HOME:?}/.local/state}/dockered-claude}"
-  state_home="${state_dir}/home/${username}"
-  claude_state="${state_dir}/tools/claude-code/.claude"
   # Persisted paths are stored at their paths in the container,
   # those in the home at persists/home/<user>,
   # leaving room for other absolute paths.
@@ -760,8 +720,6 @@ resolve_paths() {
   # Resolved, to compare with the resolved paths of writable mounts.
   user_config="$(realpath -m -- "${HOME:?}/.config/dockered-claude/config")" ||
     return
-  managed_settings_file="$(realpath -m -- \
-    "${HOME:?}/.config/dockered-claude/managed-settings.json")" || return
 }
 
 # Choose the profile from --profile,
@@ -879,8 +837,7 @@ validate_tool_name() {
 # the host variables named by environment lines that are set and not empty
 # to harness_variables,
 # config lines to harness_config_tools, harness_config_sources
-# and harness_config_targets,
-# and skills lines to harness_skills_tools and harness_skills_targets.
+# and harness_config_targets.
 # Only the selected harness gives the command,
 # but another harness mounted as a tool still gets its variables and links.
 read_harness_files() {
@@ -908,8 +865,7 @@ read_harness_files() {
 # Read FILE, the harness file of TOOL, as read_harness_files says.
 # command is a normalized path relative to the tool's directory;
 # environment, a list of variable names;
-# config, a host directory and the directory its entries are linked into,
-# and skills, the directory the skills in ~/.agents/skills are linked into,
+# and config, a host directory and the directory its entries are linked into,
 # both home paths, as persisted home paths are given.
 read_harness_file() {
   declare tool="$1" file="$2"
@@ -967,14 +923,6 @@ read_harness_file() {
       fi
       harness_config_targets+=("${home_path}")
       harness_config_tools+=("${tool}")
-      ;;
-    skills)
-      if ! validate_home_path "${value}"; then
-        warn "${file}:${number}: invalid skills directory"
-        return 1
-      fi
-      harness_skills_targets+=("${home_path}")
-      harness_skills_tools+=("${tool}")
       ;;
     *)
       warn "${file}:${number}: unknown key '${key}'"
@@ -2089,112 +2037,10 @@ list_profiles() {
   done
 }
 
-# Create the state directory, with Claude Code's state in claude_state,
-# readable only by the user.
+# Create the state directory, readable only by the user.
 prepare_state_directory() {
-  mkdir -p -- "${claude_state}/skills" || return
-  chmod 700 -- "${state_dir}" "${state_dir}/tools" "${claude_state%/*}" \
-    "${claude_state}" || return
-}
-
-# Succeed when PATH is a directory with nothing in it.
-empty_directory() {
-  declare path="$1" entry
-  [[ -d "${path}" && ! -L "${path}" ]] || return 1
-  entry="$(find "${path}" -mindepth 1 -maxdepth 1 -print -quit)" || return 1
-  [[ -z "${entry}" ]]
-}
-
-# Print, one per line, the paths in state_home where earlier versions
-# kept Claude Code's state that are still there:
-# .claude, unless it is an empty directory,
-# which a run of an earlier version of this one makes as a mount point,
-# and .claude.json.
-find_unmigrated_state() {
-  declare path
-  for path in "${state_home}/.claude" "${state_home}/.claude.json"; do
-    [[ -e "${path}" || -L "${path}" ]] || continue
-    ! empty_directory "${path}" || continue
-    printf '%s\n' "${path}"
-  done
-}
-
-# Fail when Claude Code's state is still where earlier versions kept it
-# and not yet in claude_state,
-# rather than start with empty state beside it,
-# or when the home of earlier versions, state_home, is still there,
-# rather than leave it apart from persists_home.
-check_migrated_state() {
-  declare paths=''
-  if [[ ! -e "${claude_state}" ]]; then
-    paths="$(find_unmigrated_state)" || return
-  fi
-  if [[ -n "${paths}" ]]; then
-    warn "Claude Code's state from an earlier version is in" \
-      "${paths//$'\n'/ and }; move it with: ${script_name} migrate"
-    return 1
-  fi
-  if [[ -e "${state_home}" || -L "${state_home}" ]]; then
-    warn "the home of an earlier version is in ${state_home};" \
-      "move it with: ${script_name} migrate"
-    return 1
-  fi
-}
-
-# Move Claude Code's state from where earlier versions kept it
-# to claude_state: the .claude directory, then .claude.json into it,
-# where CLAUDE_CONFIG_DIR makes Claude Code look for it;
-# then the rest of the home of earlier versions, state_home,
-# to persists_home, without the empty .claude that runs of them made,
-# where persists lines of the user configuration take paths from.
-# Refuse while a container of the launcher runs or is paused,
-# since it may write to the state being moved,
-# and refuse to move onto anything that exists.
-# Each move is a rename within the state directory.
-migrate_state() {
-  declare paths running path destination
-  paths="$(find_unmigrated_state)" || return
-  if [[ -z "${paths}" && ! -e "${state_home}" && ! -L "${state_home}" ]]; then
-    warn "nothing to migrate"
-    return 0
-  fi
-  running="$(docker ps --format '{{.Names}}' \
-    --filter label=dockered-claude.profile \
-    --filter status=running --filter status=paused)" || return
-  if [[ -n "${running}" ]]; then
-    warn "cannot migrate while containers of the launcher run:" \
-      "${running//$'\n'/, }; end them first"
-    return 1
-  fi
-
-  while read -r path; do
-    if [[ "${path}" == */.claude ]]; then
-      destination="${claude_state}"
-    else
-      destination="${claude_state}/.claude.json"
-    fi
-    if [[ -e "${destination}" || -L "${destination}" ]]; then
-      warn "cannot move ${path}: ${destination} exists"
-      return 1
-    fi
-    mkdir -p -- "${destination%/*}" || return
-    mv -- "${path}" "${destination}" || return
-    warn "moved ${path} to ${destination}"
-  done < <([[ -z "${paths}" ]] || printf '%s\n' "${paths}")
-
-  [[ -e "${state_home}" || -L "${state_home}" ]] || return 0
-  if [[ -e "${persists_home}" || -L "${persists_home}" ]]; then
-    warn "cannot move ${state_home}: ${persists_home} exists"
-    return 1
-  fi
-  if empty_directory "${state_home}/.claude"; then
-    rmdir -- "${state_home}/.claude" || return
-  fi
-  mkdir -p -- "${persists_home%/*}" || return
-  mv -- "${state_home}" "${persists_home}" || return
-  warn "moved ${state_home} to ${persists_home}"
-  # Other users' homes may be left in it.
-  rmdir -- "${state_home%/*}" 2>/dev/null || :
+  mkdir -p -- "${state_dir}" || return
+  chmod 700 -- "${state_dir}" || return
 }
 
 # Write the container's passwd and group files under DIRECTORY/etc,
@@ -2210,18 +2056,11 @@ write_user_identity() {
   chmod 644 -- "${directory}/etc/passwd" "${directory}/etc/group" || return
 }
 
-# Make the links that the harness files ask for,
-# in the state directories of their tools:
-# those to the skills in ~/.agents/skills, then those to the config entries.
+# Make the links to the config entries that the harness files ask for,
+# in the state directories of their tools.
 link_harness_files() {
   declare -i index
   declare state_path
-  for index in "${!harness_skills_targets[@]}"; do
-    find_tool_state_path "${harness_skills_tools[index]}" \
-      "${harness_skills_targets[index]}" || return
-    link_agent_skills "${harness_skills_tools[index]}" \
-      "${harness_skills_targets[index]}" "${state_path}" || return
-  done
   for index in "${!harness_config_targets[@]}"; do
     find_tool_state_path "${harness_config_tools[index]}" \
       "${harness_config_targets[index]}" || return
@@ -2231,7 +2070,7 @@ link_harness_files() {
 }
 
 # Print the relative path from the home directory PATH, in the container,
-# up to the home, such as ../../ for .claude/skills.
+# up to the home, such as ../../ for .config/app.
 climb_to_home() {
   declare path="$1" climb='../'
   while [[ "${path}" == */* ]]; do
@@ -2241,51 +2080,11 @@ climb_to_home() {
   printf '%s' "${climb}"
 }
 
-# Symlink each skill in ~/.agents/skills
-# into STATE_PATH, the host directory of the home directory TARGET,
-# such as ~/.claude/skills,
-# using relative path ../../.agents/skills/<name> for that one,
-# for the harness TOOL.
-link_agent_skills() {
-  declare tool="$1" target="$2" skills_target="$3"
-  declare skills_source="${agents_dir}/skills"
-  declare link_prefix entry name link
-  link_prefix="$(climb_to_home "${target}").agents/skills/" || return
-
-  mkdir -p -- "${skills_target}" || return
-  # Drop links from earlier runs whose skill has since been removed.
-  for link in "${skills_target}"/*; do
-    [[ -L "${link}" ]] || continue
-    entry="$(readlink -- "${link}")" || return
-    [[ "${entry}" == "${link_prefix}"* ]] || continue
-    name="${link##*/}"
-    if [[ ! -f "${skills_source}/${name}/SKILL.md" ]]; then
-      rm -f -- "${link}" || return
-    fi
-  done
-
-  [[ -d "${skills_source}" ]] || return 0
-
-  for entry in "${skills_source}"/*/; do
-    [[ -f "${entry}SKILL.md" ]] || continue
-    entry="${entry%/}"
-    name="${entry##*/}"
-    link="${skills_target}/${name}"
-
-    # Claude Code reserves "synced" (any case) for skills from claude.ai.
-    if [[ "${tool}" == claude-code && "${name,,}" == synced ]]; then
-      warn "skipping skill '${name}': the name is reserved by Claude Code"
-      continue
-    fi
-    link_entry "skill '${name}'" "${link}" "${link_prefix}${name}" || return
-  done
-}
-
 # Symlink each entry in the host directory ~/SOURCE,
 # which run_container mounts at the same path in the container's home,
 # into STATE_PATH, the host directory of the home directory TARGET,
-# such as ~/.claude for ~/.config/claude,
-# using relative path ../.config/claude/<name> for that one.
+# such as ~/.app for ~/.config/app,
+# using relative path ../.config/app/<name> for that one.
 link_config_files() {
   declare source="$1" target="$2" config_target="$3"
   declare config_source="${HOME:?}/${source}"
@@ -2655,39 +2454,6 @@ read_env_file() {
   done <"${env_file}"
 }
 
-# Mount the profile's managed-settings.json, if it has one,
-# where Claude Code reads managed settings,
-# and the user's, if any, as a drop-in in managed-settings.d,
-# which Claude Code merges after it:
-# lists such as permissions.deny combine,
-# and the user's single values replace the profile's.
-# Managed settings outrank the project's settings files,
-# which the container can write,
-# so they are mounted read-only, as files,
-# leaving the rest of the image's /etc/claude-code in place.
-# They are mounted with another harness too,
-# for Claude Code run as a tool,
-# but that harness is warned to ignore them.
-add_managed_settings_arguments() {
-  declare profile_file="${project_directory}/profiles/${profile}/managed-settings.json"
-  declare destination=/etc/claude-code
-  if [[ "${harness}" != claude-code &&
-    (-f "${profile_file}" || -f "${managed_settings_file}") ]]; then
-    warn "managed settings apply to Claude Code only;" \
-      "the harness ${harness} runs without them"
-  fi
-  if [[ -f "${profile_file}" ]]; then
-    docker_args+=(
-      --mount "type=bind,src=${profile_file},dst=${destination}/managed-settings.json,readonly"
-    )
-  fi
-  if [[ -f "${managed_settings_file}" ]]; then
-    docker_args+=(
-      --mount "type=bind,src=${managed_settings_file},dst=${destination}/managed-settings.d/50-dockered-claude-user.json,readonly"
-    )
-  fi
-}
-
 # Pass the host variables in profile_variables,
 # and add profile_path_entries to path_entries, after the tools.
 add_profile_arguments() {
@@ -3012,7 +2778,6 @@ run_container() {
   add_base_arguments || return
   add_tool_arguments || return
   add_profile_arguments || return
-  add_managed_settings_arguments || return
   add_path_argument || return
   docker_args+=(
     --env "HOME=${home}"
@@ -3051,16 +2816,12 @@ run_container() {
   # whether through the working directory or a writable mount:
   # this project's, and that of a project a writable mount is the root of.
   # Configurations deeper inside a writable mount are not looked for.
-  # Nor must the user configuration and the managed settings files,
-  # such as the profile's when the launcher's own repository is the
-  # working directory.
+  # Nor must the user configuration.
   declare protected_path
   declare -A protected=()
   for protected_path in "${project_config%/*}" \
     "${writable_paths[@]/%//${project_config_path%/*}}" \
-    "${user_config%/*}" \
-    "${project_directory}/profiles/${profile}/managed-settings.json" \
-    "${managed_settings_file}"; do
+    "${user_config%/*}"; do
     [[ -e "${protected_path}" ]] || continue
     [[ -z "${protected[${protected_path}]+defined}" ]] || continue
     for path in "${writable_paths[@]}"; do
@@ -3426,19 +3187,18 @@ build_images() {
 }
 
 # Do the command in kwargs[command]:
-# run Claude Code with args, as the options in kwargs, tools, packages,
+# run the harness with args, as the options in kwargs, tools, packages,
 # mounts and ports say; rebuild the images; list or build profiles or tools;
-# clean the targets in args; or migrate Claude Code's state.
+# or clean the targets in args.
 run() {
-  declare image workdir state_dir state_home claude_state
+  declare image workdir state_dir
   declare uid_host gid_host username groupname
   declare home agents_dir ai_agents_dir git_config_dir
   declare harness harness_pin harness_command=''
   declare -a harness_variables=() harness_config_tools=()
   declare -a harness_config_sources=() harness_config_targets=()
-  declare -a harness_skills_tools=() harness_skills_targets=()
   declare agents_linked=''
-  declare managed_settings_file user_config persists_home
+  declare user_config persists_home
   declare profile_image_id profile_generation
   declare project_config project_root profile container_image
   declare -a project_mounts=() mount_paths=() persisted_paths=()
@@ -3499,13 +3259,8 @@ run() {
     clean_unused
     return
     ;;
-  migrate)
-    migrate_state
-    return
-    ;;
   esac
 
-  check_migrated_state || return
   prepare_state_directory || return
   find_project_config || return
   project_root="${project_config%/"${project_config_path}"}"

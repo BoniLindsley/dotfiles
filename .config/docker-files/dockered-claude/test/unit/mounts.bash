@@ -219,7 +219,7 @@ test_checking_refuses_a_parent_of_a_system_directory() {
   assert_contains "${errors}" 'it would hide /opt/tools'
 }
 
-test_checking_refuses_claude_state() {
+test_checking_refuses_a_path_under_a_persisted_path() {
   reset_mounts
   capture check_mount_path /home/someone/.claude/projects
   assert_status 1

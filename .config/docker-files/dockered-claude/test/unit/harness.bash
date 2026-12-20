@@ -17,7 +17,6 @@ reset_harness() {
   declare -ga mounted_tools=(claude-code) harness_variables=()
   declare -ga harness_config_tools=() harness_config_sources=()
   declare -ga harness_config_targets=()
-  declare -ga harness_skills_tools=() harness_skills_targets=()
   declare -ga persisted_paths=()
   declare -gA persisted_kinds=() persisted_bases=()
   project_directory="${temporary_directory}/launcher"
@@ -53,8 +52,6 @@ test_claude_codes_harness_file_gives_what_the_launcher_had() {
   assert_array harness_config_tools claude-code
   assert_array harness_config_sources .config/claude
   assert_array harness_config_targets .claude
-  assert_array harness_skills_tools claude-code
-  assert_array harness_skills_targets .claude/skills
 }
 
 test_a_harness_without_a_harness_file_is_refused() {
@@ -81,14 +78,14 @@ test_only_the_harness_gives_the_command_but_all_their_variables_pass() {
   OTHER_KEY=other
   CLAUDE_KEY=claude
   write_harness other 'command = bin/other' 'environment = OTHER_KEY' \
-    'skills = .other/skills/'
+    'config = .config/other .other/'
   write_harness claude-code 'command = bin/claude' 'environment = CLAUDE_KEY'
   capture read_harness_files
   assert_status 0
   assert_equal /opt/tools/claude-code/bin/claude "${harness_command}"
   assert_array harness_variables OTHER_KEY CLAUDE_KEY
-  assert_array harness_skills_tools other
-  assert_array harness_skills_targets .other/skills
+  assert_array harness_config_tools other
+  assert_array harness_config_targets .other
 }
 
 test_tools_without_a_harness_file_are_skipped() {
@@ -106,7 +103,7 @@ test_invalid_harness_lines_are_refused() {
   for line in 'command = /bin/claude' 'command = bin/' 'command = ../claude' \
     'environment = PATH' 'environment = 1KEY' 'config = .config/claude' \
     'config = .config/claude .claude/ extra' 'config = /etc .claude/' \
-    'skills = ../skills' 'other = value' 'no setting'; do
+    'skills = .claude/skills/' 'other = value' 'no setting'; do
     write_harness claude-code "${line}"
     capture read_harness_files
     [[ "${status}" == 1 && "${errors}" == *"/harness:1: "* ]] ||
@@ -127,8 +124,6 @@ link_claude() {
   harness_config_tools=(claude-code)
   harness_config_sources=(.config/claude)
   harness_config_targets=(.claude)
-  harness_skills_tools=(claude-code)
-  harness_skills_targets=(.claude/skills)
 }
 
 test_links_are_made_relative_to_the_home_in_the_tools_state() {
@@ -136,20 +131,13 @@ test_links_are_made_relative_to_the_home_in_the_tools_state() {
   persist_claude
   link_claude
   declare state="${state_dir}/tools/claude-code/.claude"
-  mkdir -p -- "${HOME}/.config/claude" "${agents_dir}/skills"/{review,Synced,draft}
+  mkdir -p -- "${HOME}/.config/claude"
   : >"${HOME}/.config/claude/settings.json"
-  : >"${agents_dir}/skills/review/SKILL.md"
-  : >"${agents_dir}/skills/Synced/SKILL.md"
   capture link_harness_files
   assert_status 0
-  assert_equal \
-    "${script_name}: skipping skill 'Synced': the name is reserved by Claude Code" \
-    "${errors}"
-  assert_equal ../../.agents/skills/review "$(readlink -- "${state}/skills/review")"
+  assert_equal '' "${errors}"
   assert_equal ../.config/claude/settings.json \
     "$(readlink -- "${state}/settings.json")"
-  [[ ! -e "${state}/skills/Synced" && ! -e "${state}/skills/draft" ]] ||
-    fail "expected only skills with SKILL.md linked, but Synced"
 }
 
 test_links_whose_source_is_gone_are_removed_and_others_kept() {
@@ -157,10 +145,8 @@ test_links_whose_source_is_gone_are_removed_and_others_kept() {
   persist_claude
   link_claude
   declare state="${state_dir}/tools/claude-code/.claude"
-  mkdir -p -- "${state}/skills"
-  ln -s -- ../../.agents/skills/gone "${state}/skills/gone"
-  ln -s -- /elsewhere "${state}/skills/mine"
   ln -s -- ../.config/claude/gone.json "${state}/gone.json"
+  ln -s -- /elsewhere "${state}/mine.json"
   : >"${state}/settings.json"
   mkdir -p -- "${HOME}/.config/claude"
   : >"${HOME}/.config/claude/settings.json"
@@ -169,24 +155,9 @@ test_links_whose_source_is_gone_are_removed_and_others_kept() {
   assert_equal \
     "${script_name}: skipping config 'settings.json': ${state}/settings.json already exists" \
     "${errors}"
-  [[ ! -L "${state}/skills/gone" && ! -L "${state}/gone.json" ]] ||
-    fail "expected the links to what is gone removed"
-  assert_equal /elsewhere "$(readlink -- "${state}/skills/mine")"
-}
-
-test_another_harness_may_have_a_skill_named_synced() {
-  reset_harness
-  harness_skills_tools=(other)
-  harness_skills_targets=(.other/skills)
-  persisted_paths=(.other)
-  persisted_kinds=([".other"]=directory)
-  persisted_bases=([".other"]="${state_dir}/tools/other")
-  mkdir -p -- "${agents_dir}/skills/synced"
-  : >"${agents_dir}/skills/synced/SKILL.md"
-  capture link_harness_files
-  assert_status 0
-  assert_equal ../../.agents/skills/synced \
-    "$(readlink -- "${state_dir}/tools/other/.other/skills/synced")"
+  [[ ! -L "${state}/gone.json" ]] ||
+    fail "expected the link to what is gone removed"
+  assert_equal /elsewhere "$(readlink -- "${state}/mine.json")"
 }
 
 test_links_outside_the_tools_persisted_directories_are_refused() {
@@ -200,8 +171,9 @@ test_links_outside_the_tools_persisted_directories_are_refused() {
   )
   declare target
   for target in .cache/uv .claude.json .claudette .config; do
-    harness_skills_tools=(claude-code)
-    harness_skills_targets=("${target}")
+    harness_config_tools=(claude-code)
+    harness_config_sources=(.config/claude)
+    harness_config_targets=("${target}")
     capture link_harness_files
     assert_status 1
     assert_equal "${script_name}: ${project_directory}/tools/claude-code/harness: cannot link into ${home}/${target}: it is not inside a directory the tool persists" \

@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Start Claude Code, after linking the user's skills into ~/.claude/skills,
+# since Claude Code does not read ~/.agents/skills.
+# The claude-code tool installs this as bin/claude,
+# with Claude Code itself at libexec/claude,
+# so that claude runs it whether the launcher or the user starts it.
+# Every argument goes to Claude Code,
+# so this takes no options of its own, not even --help.
+# Each change to it needs a new revision of the tool:
+# REVISION in the Dockerfile and revision in latest-version.
+
+warn() {
+  printf '%s: %s\n' "${script_name}" "$*" >&2
+}
+
+# Link each skill in ~/.agents/skills, a directory holding SKILL.md,
+# into ~/.claude/skills, as ../../.agents/skills/<name>,
+# and remove such links whose skill is gone,
+# keeping anything else there.
+# Fail, after trying every skill, if one could not be linked.
+# Reads HOME.
+link_agent_skills() {
+  declare skills_source="${HOME}/.agents/skills"
+  declare skills_target="${HOME}/.claude/skills"
+  declare link_prefix=../../.agents/skills/
+  declare entry name link
+  declare -i failed=0
+
+  mkdir -p -- "${skills_target}" || return
+  for link in "${skills_target}"/*; do
+    [[ -L "${link}" ]] || continue
+    # Another start may have removed it meanwhile.
+    entry="$(readlink -- "${link}" 2>/dev/null)" || continue
+    [[ "${entry}" == "${link_prefix}"* ]] || continue
+    name="${link##*/}"
+    if [[ ! -f "${skills_source}/${name}/SKILL.md" ]]; then
+      rm -f -- "${link}" || failed=1
+    fi
+  done
+
+  [[ -d "${skills_source}" ]] || return "${failed}"
+
+  for entry in "${skills_source}"/*/; do
+    [[ -f "${entry}SKILL.md" ]] || continue
+    entry="${entry%/}"
+    name="${entry##*/}"
+    # Claude Code keeps the skills it syncs from claude.ai
+    # in a directory named synced (any case),
+    # which a link of that name would replace or write through.
+    if [[ "${name,,}" == synced ]]; then
+      warn "skipping skill '${name}': the name is reserved by Claude Code"
+      continue
+    fi
+    link_skill "${skills_target}/${name}" "${link_prefix}${name}" || failed=1
+  done
+  return "${failed}"
+}
+
+# Make LINK a symbolic link to TARGET, unless it is one already,
+# skipping it with a warning when something else is there.
+# Another start may make the same link meanwhile, which is no error.
+link_skill() {
+  declare link="$1" target="$2" what="skill '${1##*/}'" existing error
+  if [[ ! -e "${link}" && ! -L "${link}" ]]; then
+    # -n: a link made meanwhile to a directory is not one to link into.
+    error="$(ln -s -n -- "${target}" "${link}" 2>&1)" && return 0
+    if [[ ! -e "${link}" && ! -L "${link}" ]]; then
+      warn "cannot link ${what}: ${error}"
+      return 1
+    fi
+  fi
+  if [[ -L "${link}" ]]; then
+    existing="$(readlink -- "${link}")" || return
+    [[ "${existing}" != "${target}" ]] || return 0
+    warn "skipping ${what}: ${link} already links to ${existing}"
+  else
+    warn "skipping ${what}: ${link} already exists"
+  fi
+}
+
+# Link the skills, then replace this shell with Claude Code, given args.
+# Skills that cannot be linked do not keep Claude Code from starting.
+# Reads args and claude_binary from main.
+run() {
+  if ! link_agent_skills; then
+    warn "not every skill is linked; starting Claude Code anyway"
+  fi
+  exec "${claude_binary}" "${args[@]}"
+}
+
+main() {
+  declare script_path
+  script_path="$(realpath -- "${BASH_SOURCE[0]}")" || return
+  declare script_name="${script_path##*/}"
+  declare claude_binary="${script_path%/*/*}/libexec/claude"
+
+  # All of them are Claude Code's.
+  declare -a args=("$@")
+
+  run || return
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -euo pipefail
+  main "$@"
+fi
