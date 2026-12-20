@@ -6,7 +6,8 @@
 
 __help() {
   cat <<HELP
-Usage: ${script_name} [--help] COMMAND [ARGUMENT...]
+Usage: ${script_name} [--help | --version]
+       ${script_name} COMMAND [ARGUMENT...]
 
 Run COMMAND with the repo-chat version
 that the chat of the project in the current directory uses.
@@ -21,6 +22,7 @@ The repository's \`ai-agents.repo-chat.project\`
 must be the current directory.
 
   -h, --help              Show this help
+      --version           Show the version that the project's chat uses
 HELP
 }
 
@@ -35,6 +37,8 @@ parse_arguments() {
   fi
   case "$1" in
   -h | --help) kwargs[help]=1 ;;
+  # The version's tool prints it, once the launcher has found the version.
+  --version) args+=("$1") ;;
   -?*)
     warn "unknown option '$1'"
     return 1
@@ -86,6 +90,12 @@ project_version() {
     warn "${link} is not of the form ${repositories_dir}/NAME.git:" \
       "it is '${target}';" \
       "run \`${script_name} init\` on the host"
+    return 1
+  fi
+  # A container started before init added the mount line lacks it.
+  if [[ ! -d "${target}" ]]; then
+    warn "${target} is missing: run \`${script_name} init\` on the host," \
+      "then, in a container, start the container again to mount it"
     return 1
   fi
   config="${target}/config"

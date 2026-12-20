@@ -1,6 +1,7 @@
 # responsibility: The user's repositories of chats on the host:
 # where they are, which link names one, what keys they hold.
-# |- Agents cannot write there: a container mounts a repository read-only.
+# |- Agents cannot write there: a container mounts a repository read-only,
+#    which agent commands there check.
 # |- Each is bare: the user replies in a clone of it and pushes,
 #    so that the clone's drafts never show to agents.
 
@@ -78,9 +79,33 @@ def read_keys(repository: str) -> Dict[str, str]:
     return keys
 
 
+def _check_mount(repository: str) -> None:
+    """In a container, refuse a repository that is missing,
+    or that agents there could write, as it is not mounted read-only."""
+    shown = common.clean(repository)
+    try:
+        flags = os.statvfs(repository).f_flag
+    except FileNotFoundError:
+        raise common.ChatError(
+            "{} is not in this container: ask the user to run"
+            " `repo-chat init` in the project, on the host,"
+            " which adds its mount where missing,"
+            " then to start the container again".format(shown)
+        ) from None
+    if not flags & os.ST_RDONLY:
+        raise common.ChatError(
+            "{} is writable in this container,"
+            " so agents could have written what is read there"
+            " as the user's: ask the user to mount it read-only,"
+            " as the mount line that `repo-chat init` adds does,"
+            " then to start the container again".format(shown)
+        )
+
+
 def linked(project: str, fix: str = ASK_FOR_INIT) -> str:
     """Return the user's repository that the project's user link names,
     refusing a link of another form,
+    in a container a repository not mounted there read-only,
     and a repository of another project or of another version than this one;
     fix says what to do about a link or repository so refused.
     The link is read, never followed, as agents can write it."""
@@ -104,6 +129,8 @@ def linked(project: str, fix: str = ASK_FOR_INIT) -> str:
             )
         )
     repository = path(repositories, name)
+    if common.in_container():
+        _check_mount(repository)
     keys = read_keys(repository)
     if keys.get("project") != project:
         raise common.ChatError(
@@ -155,11 +182,9 @@ def make(repository: str, project: str) -> None:
     temporary = tempfile.mkdtemp(prefix=".{}.".format(base), dir=parent)
     try:
         git.run(["init", "-q", "--bare", temporary])
-        # Named, never searched for: safe.bareRepository=explicit,
-        # which some users set, refuses a bare repository found so.
-        git_dir = ["--git-dir=" + temporary]
+        made = git.Repository(temporary)
         # Whatever init.defaultBranch the user has.
-        git.run(git_dir + ["symbolic-ref", "HEAD", "refs/heads/" + BRANCH])
+        made.run(["symbolic-ref", "HEAD", "refs/heads/" + BRANCH])
         config = os.path.join(temporary, "config")
         for key, value in (
             (KEY_PREFIX + "version", VERSION),
@@ -173,12 +198,10 @@ def make(repository: str, project: str) -> None:
             git.run(["config", "--file", config, key, value])
         # Without a working tree, and without the user's hooks,
         # which are for their own commits: commit-tree runs none.
-        tree = git.run(git_dir + ["mktree"], data=b"").strip()
+        tree = made.run(["mktree"], data=b"").strip()
         message = "Start the chat of {}".format(base[: -len(SUFFIX)])
-        commit = git.run(
-            git_dir + ["commit-tree", "-m", message, tree]
-        ).strip()
-        git.run(git_dir + ["update-ref", "refs/heads/" + BRANCH, commit, ""])
+        commit = made.run(["commit-tree", "-m", message, tree]).strip()
+        made.run(["update-ref", "refs/heads/" + BRANCH, commit, ""])
         os.rename(temporary, repository)
     except BaseException:
         shutil.rmtree(temporary, ignore_errors=True)

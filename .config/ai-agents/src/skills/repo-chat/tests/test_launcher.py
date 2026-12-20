@@ -105,6 +105,13 @@ class LauncherTest(unittest.TestCase):
         self.link(self.make_repository())
         self.assert_runs(["pull", "--x"], ["0.2.0", "pull", "--x"])
 
+    def test_version_is_the_repository_version_tool(self) -> None:
+        self.link(self.make_repository())
+        self.assert_runs(["--version"], ["0.2.0", "--version"])
+
+    def test_version_refuses_a_project_not_set_up(self) -> None:
+        self.assert_refuses(["--version"], "repo-chat init")
+
     def test_help_is_the_launcher_own(self) -> None:
         result = self.run_launcher("--help")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -134,6 +141,12 @@ class LauncherTest(unittest.TestCase):
                 os.unlink(
                     os.path.join(self.project, ".meta", "repo-chat", "user")
                 )
+
+    def test_refuses_a_repository_that_is_missing(self) -> None:
+        # As in a container started before init added the mount line.
+        self.link(os.path.join(self.repositories, "flipbot.git"))
+        self.assert_refuses(["pull"], "is missing: run `repo-chat init`")
+        self.assert_refuses(["pull"], "start the container again")
 
     def test_refuses_a_repository_of_another_project(self) -> None:
         self.link(
