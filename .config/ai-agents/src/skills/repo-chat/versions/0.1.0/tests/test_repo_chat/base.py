@@ -1,6 +1,6 @@
 # responsibility: A project and a home for each test,
 # with repo-chat run in-process.
-# |- SessionTest adds a chat that init has set up, with a session started,
+# |- ThreadTest adds a chat that init has set up, with a thread started,
 #    and the user's clone of their repository, where they reply.
 
 # Need Python 3.5 support.
@@ -33,9 +33,9 @@ KEY_PREFIX = "ai-agents.repo-chat."
 # 23:30 UTC on 2026-12-19, which is already the next day east of London.
 NOW = 1797723000.0
 TODAY = "2026-12-19"
-# The session that SessionTest starts.
-SESSION = TODAY + "-first-question"
-BRANCH = "chat/" + SESSION
+# The thread that ThreadTest starts.
+THREAD = "first-question-" + TODAY
+BRANCH = "chat/" + THREAD
 
 
 class ChatTest(unittest.TestCase):
@@ -74,8 +74,9 @@ class ChatTest(unittest.TestCase):
         return os.path.join(self.root, *parts)
 
     def make_project(self, name: str) -> str:
+        """Make a project: the top of a git worktree, as init needs."""
         project = self.path(name)
-        os.mkdir(project)
+        subprocess.check_call(["git", "init", "-q", project])
         return project
 
     def meta(self, *parts: str, project: str = "") -> str:
@@ -208,8 +209,8 @@ class ChatTest(unittest.TestCase):
         return err
 
 
-class SessionTest(ChatTest):
-    """A chat that init has set up, with a session started,
+class ThreadTest(ChatTest):
+    """A chat that init has set up, with a thread started,
     and the user's clone of their repository."""
 
     def setUp(self) -> None:
@@ -246,7 +247,7 @@ class SessionTest(ChatTest):
         return self.agent_git("rev-parse", BRANCH)
 
     def text(self, name: str) -> str:
-        """Return the text of a file of the session, on the agent's branch."""
+        """Return the text of a file of the thread, on the agent's branch."""
         return subprocess.check_output(
             [
                 "git",
@@ -262,10 +263,10 @@ class SessionTest(ChatTest):
         return self.text("chat.md")
 
     def bundle(self) -> str:
-        return self.chat("bundles", SESSION + ".bundle")
+        return self.chat("bundles", THREAD + ".bundle")
 
     def push_reply(self, write: Callable[[str], None]) -> str:
-        """Reply as the user does: in their clone, on the session's branch
+        """Reply as the user does: in their clone, on the thread's branch
         as their repository has it, with the changes that write makes
         to the files of the clone at the path it is given;
         commit them, push them, and return the reply's commit."""
@@ -293,7 +294,7 @@ class SessionTest(ChatTest):
         return self.push_reply(write)
 
     def edit(self, name: str, change: Callable[[str], str]) -> str:
-        """Push the user's change to a file of the session,
+        """Push the user's change to a file of the thread,
         returning the commit."""
 
         def write(clone: str) -> None:

@@ -20,7 +20,7 @@ and refuses a repository of another version.
 Only when the user asks:
 follow the `converting.md` of the version to upgrade to,
 which says what to change in the user's repository,
-the project's `.meta/repo-chat/` and its sessions,
+the project's `.meta/repo-chat/` and its threads,
 and which steps the user runs on the host,
 as agents cannot write the user's repository.
 Its last step sets the repository's version.
@@ -49,8 +49,8 @@ Update `SKILL.md`'s description and version to the new release's.
 Never edit an existing version's directory, except at the user's request,
 and remove one only at the user's request:
 chats on other machines may still follow it.
-0.1.0 is the exception until the first round trip with the user is done:
-the user agreed it stays editable in place until then.
+0.1.0 is the exception until the first chat meant to last:
+the user agreed it stays editable in place until then (D-16).
 Keep `ai-agents.repo-chat.version`
 and the launcher's rule for finding it as they are,
 so that every release's chat runs through the same launcher.

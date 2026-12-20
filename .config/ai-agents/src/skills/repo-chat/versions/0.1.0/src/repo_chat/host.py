@@ -35,9 +35,15 @@ def initialise(project: str, name: str) -> Iterator[str]:
         _check_name(name)
     repositories = user_repository.repositories_directory()
     project = os.path.realpath(project)
+    _check_top(project)
     os.makedirs(repositories, 0o700, exist_ok=True)
     with user_repository.lock(repositories):
         chat = _Chat(project, repositories, name)
+        # First, so that a run in the wrong directory shows at once,
+        # such as in a home directory that is itself a checkout.
+        yield "Setting up repo-chat for {} in {}.".format(
+            chat.name, common.clean(project)
+        )
         changed = False
         for line in chat.repair():
             changed = True
@@ -47,6 +53,25 @@ def initialise(project: str, name: str) -> Iterator[str]:
                 common.clean(chat.repository)
             )
         yield from chat.notes()
+
+
+def _check_top(project: str) -> None:
+    """Refuse a directory that is not the top of a git worktree,
+    naming the top where it is inside one."""
+    top = common.worktree_top(project)
+    if top == project:
+        return
+    shown = common.clean(project)
+    if top is not None:
+        raise common.ChatError(
+            "{} is inside the git worktree {}, not at its top:"
+            " run init in the project's root,"
+            " the top of its checkout".format(shown, common.clean(top))
+        )
+    raise common.ChatError(
+        "{} is not in a git worktree: run init in the project's root,"
+        " the top of its checkout".format(shown)
+    )
 
 
 def _check_name(name: str) -> None:
@@ -78,6 +103,7 @@ class _Chat:
         if not name:
             name = self._name_in_use() or os.path.basename(project)
             _check_name(name)
+        self.name = name
         self.repository = user_repository.path(repositories, name)
         self.repository_found = self._check_repository()
         self.config = self._read_config()
@@ -215,7 +241,7 @@ class _Chat:
                 " unless this project's agents need that repository."
             ).format(number, files.shown(_CONFIG), common.clean(line))
         if not self.chat_found:
-            yield "In a git repository, exclude /.meta/ in .git/info/exclude."
+            yield "Exclude /.meta/ in the repository's .git/info/exclude."
         if not self.repository_found:
             # The user's clone is theirs: no tool needs to know where.
             yield "Reply in a clone of the repository, wherever you like:"

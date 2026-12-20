@@ -10,20 +10,23 @@ import re
 import sys
 import unicodedata
 
-from typing import Any
+from typing import Any, Union
 
 # The form of the name of a user's repository, as of mailroom's mailboxes.
 # bin/repo-chat, the launcher, checks the same.
 NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\Z")
 
-# The form of a session's name: the date it started in UTC, and a slug.
-# It names the session's branch, chat/NAME, and its bundle, NAME.bundle.
-SESSION_PATTERN = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]{0,62}\Z"
+# The form of a thread's name: a slug, then the date it started in UTC,
+# so that git completes a branch's name from the slug.
+# It names the thread's branch, chat/NAME, and its bundle, NAME.bundle.
+THREAD_PATTERN = re.compile(
+    r"[a-z0-9][a-z0-9-]{0,62}-[0-9]{4}-[0-9]{2}-[0-9]{2}\Z"
 )
-# A session's branch, in both repositories, is this prefix and its name.
+# A thread's branch, in both repositories, is this prefix and its name.
 BRANCH_PREFIX = "chat/"
 BUNDLE_SUFFIX = ".bundle"
+# The email of the agent's commits, which find the agent's messages.
+AGENT_EMAIL = "agent@repo-chat.invalid"
 # The most a bundle may hold: chat text is small,
 # but files beside chat.md may not be.
 BUNDLE_LIMIT = 16 * 1024 * 1024
@@ -65,6 +68,20 @@ class ChatError(Exception):
 
 def in_container() -> bool:
     return any(os.path.exists(marker) for marker in _CONTAINER_MARKERS)
+
+
+def worktree_top(directory: str) -> Union[None, str]:
+    """Return the top of the git worktree that directory is in,
+    itself or the nearest directory above it with a .git;
+    None if there is none.
+    Found by .git alone: git run in a project on the host
+    would obey configuration that agents can write."""
+    while not os.path.lexists(os.path.join(directory, ".git")):
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return None
+        directory = parent
+    return directory
 
 
 def clean(text: str, keep: str = "") -> str:

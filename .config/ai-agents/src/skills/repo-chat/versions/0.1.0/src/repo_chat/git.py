@@ -1,6 +1,7 @@
 # responsibility: Run git on the repository or file that its arguments name,
 # whatever repository the environment names.
-# |- A Repository names its repository by path, never searched for.
+# |- A Repository names its repository by path, never searched for;
+#    a Worktree by its top, where git looks for it first.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
@@ -181,3 +182,29 @@ class Repository:
         or None if they hold none in common."""
         found = run_or_none(self._arguments(["merge-base", commit, other]))
         return None if found is None else found.strip()
+
+
+class Worktree(Repository):
+    """A repository that git runs on with its working tree,
+    named by the path of the tree's top, which holds its .git."""
+
+    def _arguments(self, arguments: List[str]) -> List[str]:
+        # Run from the top, where git finds the .git there before any other.
+        return ["-C", self.path] + arguments
+
+    def branch(self) -> Union[None, str]:
+        """Return the ref of the branch checked out,
+        or None where HEAD is detached."""
+        found = run_or_none(self._arguments(["symbolic-ref", "-q", "HEAD"]))
+        return None if found is None else found.strip()
+
+    def paths(self, arguments: List[str]) -> List[str]:
+        """Return the paths that git lists, run with arguments
+        that make it end each with a null character."""
+        return self.run(arguments).split("\0")[:-1]
+
+    def staged(self) -> bool:
+        """Return whether anything is staged to commit."""
+        # --quiet makes it exit with status 1 where anything is.
+        found = run_or_none(self._arguments(["diff", "--cached", "--quiet"]))
+        return found is None

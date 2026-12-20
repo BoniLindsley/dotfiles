@@ -45,6 +45,12 @@ class InitTest(base.ChatTest):
             config,
         )
 
+    def first_line(self, name: str = "flipbot", project: str = "") -> str:
+        """The line naming the project and its directory, first."""
+        return "Setting up repo-chat for {} in {}.\n".format(
+            name, project or self.project
+        )
+
     def clone(self) -> str:
         """Clone the user's repository, as the user does to reply."""
         clone = self.path("clone")
@@ -85,6 +91,8 @@ class InitTest(base.ChatTest):
         for path in (repository, self.chat("agent"), self.chat("bundles")):
             self.assert_private_directory(path)
         self.assertEqual(self.read_config(), base.CONFIG + self.mount_line())
+        # The project and its directory first, to catch a wrong directory.
+        self.assertTrue(out.startswith(self.first_line()), out)
         self.assertIn(repository, out)
         self.assertIn(".git/info/exclude", out)
         # On a line of its own, indented, to copy.
@@ -131,6 +139,39 @@ class InitTest(base.ChatTest):
             self.keys(self.repository_path("big"))["project"], project
         )
 
+    def test_refuses_a_directory_not_in_a_git_worktree(self) -> None:
+        directory = self.path("loose")
+        os.mkdir(directory)
+        err = self.bad("init", project=directory)
+        self.assertIn(directory + " is not in a git worktree", err)
+        self.assertIn("the top of its checkout", err)
+        self.assertFalse(os.path.lexists(self.path("home")))
+        self.assertFalse(os.path.lexists(self.meta(project=directory)))
+
+    def test_refuses_a_directory_below_the_top_of_its_worktree(self) -> None:
+        directory = os.path.join(self.project, "docs", "notes")
+        os.makedirs(directory)
+        err = self.bad("init", project=directory)
+        self.assertIn(
+            "{} is inside the git worktree {}, not at its top".format(
+                directory, self.project
+            ),
+            err,
+        )
+        self.assertFalse(os.path.lexists(self.path("home")))
+        self.assertFalse(os.path.lexists(self.meta(project=directory)))
+        self.assertFalse(os.path.lexists(self.meta()))
+
+    def test_takes_a_worktree_whose_git_is_a_file(self) -> None:
+        project = self.path("flipbot-branch")
+        self.git(self.project, "commit", "-q", "--allow-empty", "-m", "Root")
+        self.git(self.project, "worktree", "add", "-q", project)
+        self.assertTrue(os.path.isfile(os.path.join(project, ".git")))
+        out = self.ok("init", project=project)
+        self.assertTrue(
+            out.startswith(self.first_line("flipbot-branch", project)), out
+        )
+
     def test_refuses_a_home_of_another_form(self) -> None:
         home = os.environ["HOME"]
         for value in ("", "home", home + "/", os.path.join(home, ".")):
@@ -148,7 +189,15 @@ class InitTest(base.ChatTest):
         self.git(clone, "push", "-q", "origin", "main")
         before = self.state()
         out = self.ok("init")
-        self.assertIn("Nothing to repair", out)
+        self.assertTrue(
+            out.startswith(
+                self.first_line()
+                + "Nothing to repair: the chat's repository is {}.\n".format(
+                    self.repository_path()
+                )
+            ),
+            out,
+        )
         self.assertNotIn(".git/info/exclude", out)
         self.assertNotIn("git clone", out)
         self.assertEqual(self.state(), before)
@@ -388,7 +437,10 @@ class InitTest(base.ChatTest):
             file.write(FAILING_GIT.format(git=shutil.which("git")))
         os.chmod(git, 0o755)
         os.environ["PATH"] = directory + os.pathsep + os.environ["PATH"]
-        self.assertIn("planned failure", self.bad("init"))
+        code, out, err = self.command("init")
+        # After the first line, which comes before any change.
+        self.assertEqual((code, out), (2, self.first_line()))
+        self.assertIn("planned failure", err)
         self.assertEqual(
             os.listdir(self.repositories), [repo_chat.user_repository.LOCK]
         )

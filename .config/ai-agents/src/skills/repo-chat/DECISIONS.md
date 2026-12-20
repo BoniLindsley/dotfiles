@@ -23,13 +23,14 @@ Where each part lives is in each version's `layout.md`.
     which stays for later.
   - Rejected: a branch of the project's own repository,
     checked out under `.meta/`,
-    and sessions on the objectives record's branch,
+    and threads on the objectives record's branch,
     which mixes durable records with disposable chats.
 - **D-2** `[accepted]` The user's side is a bare repository
   outside the project, which agents only read:
   `~/.local/share/ai-agents/repo-chat/repositories/<name>.repo-chat.git`,
   linked from `.meta/repo-chat/user` and mounted read-only;
-  the user replies in a clone of it, anywhere, and pushes.
+  the user replies in a clone of it, anywhere outside a project,
+  and pushes with `sync` (D-19).
   - Reason: what agents read as the user's
     must be what agents cannot write.
     User, 2026-12-18: "Mount `~/.local/share/ai-agents/repo-chat/<project>`
@@ -105,6 +106,10 @@ Where each part lives is in each version's `layout.md`.
   replaces a link of the wrong form,
   reports what it leaves, and refuses a repository
   without its keys, of another project or of another version.
+  It runs only at the top of a git worktree,
+  found by its `.git` without running git there,
+  naming the top where run below one;
+  its first line names the project and its directory.
   - Reason: agents cannot write the container's config,
     and must not write the user's repository,
     so the user runs `init` on the host.
@@ -113,32 +118,50 @@ Where each part lives is in each version's `layout.md`.
     So something other than a link at `user` is reported and left,
     and a moved project is set up again under a new name.
   - The `receive.deny*` settings make pushes only add to what is there,
-    so that replies build on what `pull` took in;
+    so that replies build on what `deliver` took in;
     the user may change them after.
-- **D-7** `[accepted]` A branch per session in both repositories,
-  `chat/<UTC date>-<slug>`, starting from the root on `main`,
+  - The guard and the first line: user, 2026-12-20,
+    "Agreed with recommended.", after a first `init` ran in `~`,
+    setting up a chat for the home directory.
+    The guard misses a home directory that is itself a checkout;
+    the first line shows it at once.
+    Git is not run in the project:
+    on the host it would obey configuration that agents can write.
+- **D-7** `[accepted]` A branch per thread in both repositories,
+  `chat/<slug>-<UTC date>`, starting from the root on `main`,
   with `chat.md` at its top and documents beside it.
   In `chat.md`, the agent's messages start with `## Agent`
-  and the user's with `## User`; nothing parses them.
+  and end with an empty `## User`, under which the user writes;
+  nothing parses them.
   The agent commits as `Agent <agent@repo-chat.invalid>`,
   subject `agent: ` and the message's first line.
-  - Reason: user, 2026-12-19: "Yes." to a branch per session;
+  - Reason: user, 2026-12-19: "Yes." to a branch per thread;
     "Agreed to `pull` ref and all four." to the name and headings.
     The user's commits are their message,
     and `git blame` shows who wrote each line.
-  - Rejected: one branch with a directory per session.
-- **D-8** `[accepted]` Moving the session's branch sends:
+  - The empty `## User`: user, 2026-12-20, "Agreed with recommended.",
+    after finding the heading easy to forget in the first round trip.
+    Where the user replies only in documents,
+    it stays empty above the next `## Agent`.
+  - The slug first: user, 2026-12-20, agreeing to `sync PART` (D-20):
+    "Start the branch name with the slug instead of the datetime.
+    Git autocomplete would then work as well."
+    Names of the earlier form, the date first, are refused;
+    their one thread, a test, ended with the change (D-16).
+  - Rejected: one branch with a directory per thread.
+  - Rejected: the user writing the `## User` heading.
+- **D-8** `[accepted]` Moving the thread's branch sends:
   the user may commit drafts on another branch first.
   The agent sends with `send`, one commit per send,
-  and one bundle per session, replaced on each send,
+  and one bundle per thread, replaced on each send,
   holding the branch less what the user's branches hold.
   - Reason: user, 2026-12-18: "Commit means send is fine."
     Sending by the branch, not each commit, was agreed after,
     so that drafts can be committed.
-- **D-9** `[accepted]` `pull` moves a bundle out of the agent's reach,
+- **D-9** `[accepted]` `deliver` moves a bundle out of the agent's reach,
   into the user's repository's `repo-chat/incoming/`,
   checks it, then copies it, Git reading only the copy;
-  it only fast-forwards the session's branch and its own ref.
+  it only fast-forwards the thread's branch and its own ref.
   It deletes a stale bundle, keeps a broken one in `repo-chat/refused/`,
   and reports other entries in `bundles/`, at most 10 lines,
   leaving dot-names, which `send` writes while it works, without a word.
@@ -149,8 +172,12 @@ Where each part lives is in each version's `layout.md`.
     An agent holding the bundle open cannot change the copy.
     The move is refused across filesystems:
     `bundles/` and the user's repository share one.
-- **D-10** `[accepted]` The user's reply is what their session branch holds
-  after pull's ref, `refs/remotes/ai-agents/repo-chat/<session>`,
+  - Named `deliver`, at first `pull`:
+    in the first round trip, 2026-12-20, the user found `pull` misleading,
+    since from the project's side it pushes;
+    agreed with the plan for a `sync` command; 0.1.0 changed in place.
+- **D-10** `[accepted]` The user's reply is what their thread branch holds
+  after deliver's ref, `refs/remotes/ai-agents/repo-chat/<thread>`,
   or after what the agent last read, where that builds on the ref.
   Where the agent's undelivered messages do not build on the reply,
   `read` drops them and their bundle, printing their text once.
@@ -163,15 +190,28 @@ Where each part lives is in each version's `layout.md`.
     "We may consider moving `meta` in other places to `ai-agents`
     in the future, such as in the branch name and in `.meta` directory,
     if this skill works out okay."
-- **D-11** `[accepted]` The user starts each reading,
-  by asking the agent to read the chat;
-  `read` never waits.
-  - Reason: user, 2026-12-19: "Agreed." to the workflow.
-    It works with any agent harness.
-  - Rejected: a host-side hook signalling the agent,
-    and agents polling the user's repository.
-  - Deferred: `send --wait`, run in the background,
-    sending then waiting for the reply.
+- **D-11** `[accepted]` The agent learns of a reply
+  through `repo-chat wait THREAD`, run in the background after each send,
+  which polls the user's repository every 5 seconds, with no time limit,
+  and ends once the user has pushed what the agent has not read;
+  then the agent runs `read`, which never waits.
+  The user asking the agent to read the chat stays the fallback.
+  - Reason: user, 2026-12-20, "Agreed with recommended.",
+    asked once `sync` (D-19) made the user's round one command:
+    "That workflow also needs some automation host side
+    in that I also need a way to monitor for changes from you."
+    First, 2026-12-19, "Agreed." to the user starting each reading,
+    which works with any agent harness, and stays as the fallback.
+  - A wait also ends once the agent's branch moves,
+    by a later `send` or a `read`,
+    so that one wait at most runs per thread,
+    and none reports a reply already read.
+    It polls without the agent's lock, so `send` and `read` go on.
+  - Rejected: the host's `sync` starting `claude -p` through `docker exec`,
+    a new conversation each round, outside the one open.
+  - Rejected: `send --wait`, sending then waiting:
+    the agent would end its turn before knowing that the send worked.
+  - Rejected: a host-side hook signalling the agent.
   - To decide after the first round trip:
     a slash command running `read`, as a skill invoked by the user only.
     User, 2026-12-20: "Okay for 5, as long as there is a fallback
@@ -202,10 +242,227 @@ Where each part lives is in each version's `layout.md`.
 - **D-15** `[accepted]` The skill's text:
   `SKILL.md` finds the version, which holds the instructions;
   agents write messages and documents in
-  `.meta/repo-chat/drafts/<session>/` before `send`.
+  `.meta/repo-chat/drafts/<thread>/` before `send`.
   - Reason: user, 2026-12-20: "Agreed." to the outline.
 - **D-16** `[accepted]` 0.1.0 stays editable in place
-  until the first round trip with the user is done.
+  until the first chat meant to last;
+  from then on, changes go in releases.
   - Reason: user, 2026-12-18, agreed that throwaway conversions
     are allowed while the skill is tried;
     agreed again with the outline, 2026-12-20.
+    Extended the same day, after the first round trip,
+    whose thread was a test:
+    "Agreed with recommended." to changing 0.1.0 in place
+    for what that round trip found.
+  - Rejected: a release for each of those changes,
+    converting a chat that nothing needs to keep.
+- **D-17** `[accepted]` After `send`, the agent says in the terminal
+  only that a message waits,
+  naming the thread and the documents that ask something.
+  - Reason: user, 2026-12-20, in the first round trip:
+    "You repeat a lot of information between `chat.md` here
+    and the terminal. Can this cause a problem?"
+    Then "Agreed with recommended." to limiting the line:
+    a second version costs a second reading, can differ from the chat,
+    and is gone with the conversation.
+  - Rejected: "in a line" alone, which agents read as a minimum.
+- **D-18** `[accepted]` `repo-chat copy THREAD PATH... DIR`
+  writes files and whole directories of the thread
+  as the agent last read them, from the user's repository,
+  under DIR with their paths kept, overwriting nothing.
+  The agent's repository stays bare.
+  - Reason: user, 2026-12-20, in the first round trip,
+    asked how files other than text reach the agent:
+    "It does not have to be an image. Extra documents to be read
+    copied from somewhere else may be needed.
+    Can `.meta/repo-chat/agent` be a non-bare checkout?"
+    Then "Agreed with recommended." to `copy`.
+    It also served at first to keep answered documents
+    in an objectives record, which D-23 ended.
+  - Rejected: the agent's repository as a checkout:
+    one branch at a time across conversations,
+    files the agent could edit outside `send`,
+    and files no longer surely what the user pushed.
+  - Overwriting nothing stays, as every copy goes into a new directory,
+    so nothing is in its way, and a wrong directory keeps its files.
+    User, 2026-12-20: "Current behaviour is fine then.
+    Makes sense if every `copy` uses a new temporary directory."
+    Rejected: `copy` overwriting regular files;
+    `send --move DOC DIR`, copying a settled document
+    in the send that removes it, which D-23 left nothing to do;
+    and a copy per commit.
+  - Left until it proves too much:
+    `read` prints a large directory of text in full;
+    it could list big files by path only, for `copy`.
+- **D-19** `[accepted]` `repo-chat sync` is the user's one command.
+  In a clone of the user's repository, on a thread's branch,
+  it commits what is staged as `user: reply`,
+  takes in the agent's bundles and fetches;
+  then, where the branch has anything new,
+  it rebases on it with `--autostash`, leaving conflicts to resolve,
+  and pushes nothing that run;
+  else it pushes, commits made by hand included.
+  Off `chat/`, it only takes in.
+  In the project's root, on the host, it does what `deliver` does.
+  - Reason: user, 2026-12-20, after the first round trip,
+    whose round took a shell in the project for `pull`
+    and another in the clone:
+    "Do only one direction at a time.
+    If remote has changes, pull and rebase if necessary.
+    If remote has no changes, check for staged changes,
+    and then commit and push.
+    The idea is to mimic pull, edit, push."
+    Then "Agreed with 1.1, 2.1 and 3.":
+    what is staged is committed first, always,
+    and edits not staged are set aside and put back,
+    conflicts left visible.
+    Only what is staged is committed, so stray files stay out.
+    Delivering before pushing keeps a reply
+    from dropping an agent's message already waiting.
+  - In the project: user, 2026-12-20, "Agreed with recommended.",
+    for one command name wherever the user is.
+  - The clone is found by its `.git` and its `origin`,
+    which must name the repository in the one form, as the link must (D-5),
+    and is refused within any project that a user's repository names:
+    otherwise an agent could remove `.meta/repo-chat/`
+    and point the project's `origin` at the user's repository,
+    so that `sync` there ran Git on the host with hooks agents wrote.
+  - Rejected: committing only where nothing is new, as first agreed:
+    autostash would put staged changes back unstaged,
+    and the next `sync` would send nothing.
+  - Rejected: refusing to take in over edits not staged.
+  - Rejected: `sync` in the project making a missing bundle:
+    Git run on the agent's repository on the host
+    would obey its configuration, such as `core.fsmonitor`.
+  - Rejected: `sync --no-push`, and `sync` committing for the user to push.
+  - What is staged is committed after the delivery and the fetch,
+    which leave the clone's files alone,
+    so that a switch (D-20) can refuse first.
+- **D-20** `[accepted]` `repo-chat sync PART` switches threads in the clone:
+  to the thread named PART, else the one alone whose name holds it;
+  on `main` with no PART, to the thread with the agent's newest message;
+  on a thread's branch with no PART, it stays.
+  It refuses to switch with changes not committed, staged or not;
+  untracked files go with it, unless Git refuses.
+  It then syncs the thread it switched to,
+  and says where the thread left has commits not sent.
+  - Reason: user, 2026-12-20, on switching in the clone:
+    "switching to the session in the chat clone
+    needed autocompleting for a long name."
+    Then "Agreed with recommendation.",
+    switching being part of the one command the user runs (D-19).
+  - The agent's newest message, by the dates of its commits,
+    not the branch's newest commit, which may be the user's own reply.
+  - The branch made is not set to track its remote branch:
+    Git refuses that where the clone fetches only some branches,
+    and `sync` pushes by name.
+  - Rejected: shorter branch names without the date,
+    and leaving it to Git's completion.
+- **D-21** `[accepted]` `repo-chat sync --wait` tells the user
+  of the agent's messages:
+  where the sync took in nothing new,
+  it waits, with no time limit and locking nothing,
+  for the agent's next message in any thread,
+  and takes it in as another `sync` would; Ctrl-C stops it.
+  So after staging a reply, `sync --wait` sends it,
+  then returns with the answer.
+  - Reason: user, 2026-12-20, "Agreed with recommended.",
+    after asking for "a way to monitor for changes from you".
+  - It looks every 5 seconds for a thread's bundle waiting in the project,
+    or a thread's branch in the repository
+    other than the clone last fetched,
+    as where the user delivered in the project's root meanwhile.
+  - Each run still goes one way:
+    the sync that sends takes nothing in, and the next one does.
+  - Rejected: `repo-chat watch` in the project's root,
+    delivering until stopped,
+    which tells the user nothing in the clone they reply in.
+  - Rejected: the agent's line in the terminal alone, as before.
+- **D-22** `[accepted]` A thread is carried on by conversations,
+  not tied to one:
+  a new conversation continues the thread the user names,
+  else the one named in the project's notes for the next conversation,
+  such as an objectives record's handoff, else asks;
+  a new thread starts only when the user asks for one,
+  carrying nothing over.
+  - Reason: user, 2026-12-20, after a thread started
+    by summing up the one before:
+    "There seems to be persistent need for a new session
+    to read the last reply of the previous session.
+    [...] Agents seems to be able to continue the conversations okay,
+    from the repo-chat log,
+    but this contradicts the initial expectation
+    of one branch per session."
+    Then "Agreed with recommended."
+    `read` gives a new conversation the reply it has not read,
+    and the project's notes say where work stands,
+    so nothing needs carrying over, even into a new thread.
+  - Rejected: one thread per conversation, as first written,
+    which broke the chat at each new conversation.
+  - Rejected: a new thread quoting the last exchange of another,
+    as `new SLUG --from THREAD`: the text in two places.
+  - Rejected: a single thread per project,
+    toward which the user leaned first:
+    two conversations at once could not share it,
+    as one's `read` would mark a reply read for the other,
+    and each one's `send` would end the other's wait.
+- **D-23** `[accepted]` The chat is a way to talk, not a store:
+  an answer read in it is recorded where the project keeps such things,
+  such as an objectives record, as one given in the terminal,
+  in brief, quoting the user's own words where they matter,
+  but naming nothing in the chat and keeping no copy of its files.
+  A document per question holds
+  even where other instructions ask one question at a time.
+  - Reason: user, 2026-12-20, after answered documents
+    had been copied into an objectives record:
+    "Project code is standalone by itself.
+    Objectives record is a place to store decisions and plans
+    of the project with a one way dependence on the project code.
+    The repo chat is another layer on top
+    to discuss the decisions and plans.
+    That is, the objectives records should themselves be independent
+    from repo chat.
+    Without repo chat and previously only working with terminal prompts,
+    agents summarise my answers with no direct pointer to the prompts.
+    Can be good to keep doing the same,
+    and repo chat focus on providing an alternative communication method."
+    Before that, on the copies: "the extra step in archiving
+    repo-chat information into objectives-record
+    creating a large corpus of chat log,
+    alongside its own log history", and
+    "This is similar to documentation, issue tracker and code
+    potentially desyncing from each other."
+  - Quoting stays: user, 2026-12-20, on a first wording,
+    "copying nothing from it":
+    "The "copying nothing" wording may be too strong.
+    I remember objectives-record previous saying something similar
+    on recording my decisions.
+    In an attempt to not instruct agetns to copy my whole prompt
+    as evidence, agents were instructed to not copy.
+    This was then interpreted as banning quoting relevant parts as well,
+    and agents end up paraphrasing just to get around the instruction."
+  - Rejected: a copy of each answered document in the record,
+    made with `copy`, as at first.
+  - Rejected: the record naming the thread, document and commit
+    in place of a copy.
+  - Rejected: the user answering in the record itself, without committing,
+    inline in its entries or in a file per question:
+    the record's files are the user's there by convention only,
+    and with no send, the agent needs the user's word to read an answer,
+    a second place when chatting.
+- **D-24** `[accepted]` A chat's branch is a thread, not a session:
+  "session" also meant the agent's own session,
+  now a conversation, which a thread outlasts.
+  The word changed throughout 0.1.0, in place (D-16):
+  commands, messages, code and docs, each use judged;
+  where it meant the agent's session,
+  it became "conversation", or "the agent" where that reads better.
+  Quotes of the user keep the word, and no name on disk held it.
+  - Reason: user, 2026-12-20:
+    "Consider dropping the "session" terminology
+    for describing what may now be the repo-chat thread.
+    Originially, one thread per agent session coincide.
+    But this no longer makes sense to keep."
+    Then, on the rename to "thread":
+    "since session means two different things,
+    I am not sure the replacement can be entirely mechanical."

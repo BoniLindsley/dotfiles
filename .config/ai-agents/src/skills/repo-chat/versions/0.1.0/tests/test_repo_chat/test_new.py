@@ -1,4 +1,4 @@
-# responsibility: `new` starts a session on a branch of the agent's repository,
+# responsibility: `new` starts a thread on a branch of the agent's repository,
 # |- refusing a name in use, and a user link or repository not of the chat's.
 
 # Need Python 3.5 support.
@@ -13,7 +13,7 @@ import unittest.mock
 # Internal modules.
 from . import base
 
-SESSION = base.TODAY + "-first-question"
+THREAD = "first-question-" + base.TODAY
 
 
 class NewTest(base.ChatTest):
@@ -22,14 +22,14 @@ class NewTest(base.ChatTest):
         self.ok("init")
         self.fix_clock()
 
-    def test_starts_a_session_from_the_user_main(self) -> None:
-        self.assertEqual(self.ok("new", "first-question"), SESSION + "\n")
+    def test_starts_a_thread_from_the_user_main(self) -> None:
+        self.assertEqual(self.ok("new", "first-question"), THREAD + "\n")
         self.assertEqual(
-            self.agent_git("rev-parse", "chat/" + SESSION),
+            self.agent_git("rev-parse", "chat/" + THREAD),
             self.git(self.repository_path(), "rev-parse", "main"),
         )
 
-    def test_names_the_session_by_the_date_in_utc(self) -> None:
+    def test_names_the_thread_by_the_date_in_utc(self) -> None:
         self.addCleanup(time.tzset)
         patch = unittest.mock.patch.dict(os.environ, {"TZ": "UTC-14"})
         patch.start()
@@ -38,9 +38,9 @@ class NewTest(base.ChatTest):
         self.assertEqual(
             time.strftime("%Y-%m-%d", time.localtime(base.NOW)), "2026-12-20"
         )
-        self.assertEqual(self.ok("new", "late"), base.TODAY + "-late\n")
+        self.assertEqual(self.ok("new", "late"), "late-" + base.TODAY + "\n")
 
-    def test_keeps_sessions_in_a_bare_repository_of_its_own(self) -> None:
+    def test_keeps_threads_in_a_bare_repository_of_its_own(self) -> None:
         # Found by searching up from .meta/repo-chat/agent,
         # the project's repository would take the agent's branches.
         subprocess.check_call(["git", "init", "-q", self.project])
@@ -54,7 +54,7 @@ class NewTest(base.ChatTest):
         os.rmdir(self.chat("agent"))
         self.ok("new", "first-question")
         self.assert_private_directory(self.chat("agent"))
-        self.agent_git("rev-parse", "chat/" + SESSION)
+        self.agent_git("rev-parse", "chat/" + THREAD)
 
     def test_takes_slugs_of_up_to_63_characters(self) -> None:
         self.ok("new", "a")
@@ -64,35 +64,29 @@ class NewTest(base.ChatTest):
         for slug in ("", "Capital", "-first", "two words", "a/b", "a.b"):
             with self.subTest(slug=slug):
                 err = self.bad("new", "--", slug)
-                self.assertIn("cannot name a session", err)
-        self.assertIn("cannot name a session", self.bad("new", "c" * 64))
+                self.assertIn("cannot name a thread", err)
+        self.assertIn("cannot name a thread", self.bad("new", "c" * 64))
         self.assertEqual(os.listdir(self.chat("agent")), [])
 
-    def test_refuses_a_session_in_use(self) -> None:
+    def test_refuses_a_thread_in_use(self) -> None:
         self.ok("new", "first-question")
-        start = self.agent_git("rev-parse", "chat/" + SESSION)
+        start = self.agent_git("rev-parse", "chat/" + THREAD)
         err = self.bad("new", "first-question")
-        self.assertIn(SESSION + " is in use", err)
-        self.assertEqual(self.agent_git("rev-parse", "chat/" + SESSION), start)
+        self.assertIn(THREAD + " is in use", err)
+        self.assertEqual(self.agent_git("rev-parse", "chat/" + THREAD), start)
 
-    def test_refuses_a_session_the_user_has(self) -> None:
-        self.git(self.repository_path(), "branch", "chat/" + SESSION)
-        self.assertIn(
-            SESSION + " is in use", self.bad("new", "first-question")
-        )
+    def test_refuses_a_thread_the_user_has(self) -> None:
+        self.git(self.repository_path(), "branch", "chat/" + THREAD)
+        self.assertIn(THREAD + " is in use", self.bad("new", "first-question"))
         self.assertEqual(
             self.agent_git("for-each-ref", "--format=%(refname)"),
-            "refs/remotes/user/chat/{}\nrefs/remotes/user/main".format(
-                SESSION
-            ),
+            "refs/remotes/user/chat/{}\nrefs/remotes/user/main".format(THREAD),
         )
 
-    def test_refuses_a_session_with_a_bundle_waiting(self) -> None:
-        with open(self.chat("bundles", SESSION + ".bundle"), "wb"):
+    def test_refuses_a_thread_with_a_bundle_waiting(self) -> None:
+        with open(self.chat("bundles", THREAD + ".bundle"), "wb"):
             pass
-        self.assertIn(
-            SESSION + " is in use", self.bad("new", "first-question")
-        )
+        self.assertIn(THREAD + " is in use", self.bad("new", "first-question"))
 
     def test_refuses_an_agent_directory_holding_something_else(self) -> None:
         with open(self.chat("agent", "notes.md"), "w") as file:
@@ -122,7 +116,7 @@ class NewTest(base.ChatTest):
     def test_works_with_safe_bare_repository_explicit(self) -> None:
         with self.explicit_bare_repositories():
             self.ok("new", "first-question")
-        self.agent_git("rev-parse", "chat/" + SESSION)
+        self.agent_git("rev-parse", "chat/" + THREAD)
 
     def test_refuses_a_repository_of_another_version(self) -> None:
         self.set_key(self.repository_path(), "version", "0.0.9")

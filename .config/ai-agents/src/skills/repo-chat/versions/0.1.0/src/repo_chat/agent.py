@@ -1,19 +1,24 @@
 # responsibility: The agent's side of a project's chat:
-# sessions on branches of a repository of its own, sent by bundle.
+# threads on branches of a repository of its own, sent by bundle.
 # |- The repository, .meta/repo-chat/agent, is bare:
-#    sessions share no working tree or index, and contend for nothing.
+#    threads share no working tree or index, and contend for nothing.
 # |- It keeps the user's branches, as last fetched from the user's repository,
 #    under refs/remotes/user/: what bundles leave out.
-# |- A session holds chat.md and documents beside it, a question each:
+# |- A thread holds chat.md and documents beside it, a question each:
 #    the agent appends to them, never changing the user's text,
 #    and removes those settled.
 # |- read takes the user's reply from the user's repository,
-#    after what pull last took in there, which marks the agent's text.
+#    after what deliver last took in there, which marks the agent's text.
+# |- copy writes files as the agent last read them,
+#    from the user's repository, overwriting nothing.
+# |- wait looks at both repositories, without the lock, every few seconds,
+#    until the user has replied or the agent's branch moves.
 
 # Need Python 3.5 support.
 # pylint: disable=consider-using-f-string
 
 # Standard libraries.
+import collections
 import contextlib
 import fcntl
 import os
@@ -22,17 +27,28 @@ import stat
 import time
 import uuid
 
-from typing import Callable, Dict, Iterator, List, Sequence, Tuple, Union
+from typing import (
+    Callable,
+    Dict,
+    Iterable,
+    Iterator,
+    List,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 # Internal modules.
-from . import changes, common, files, git, pull, user_repository
+from . import changes, common, deliver, files, git, user_repository
 
 USER_REMOTE = "user"
 USER_REFS = "refs/remotes/{}/".format(USER_REMOTE)
 CHAT_FILE = "chat.md"
-# The form of a document's name: a file at the top of the session.
+# The form of a document's name: a file at the top of the thread.
 DOCUMENT_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]{0,62}\.md\Z")
 HEADING = "## Agent"
+# Ends each message in the chat, for the user to write under.
+USER_HEADING = "## User"
 # The most that a message or a document may hold.
 MESSAGE_LIMIT = 1024 * 1024
 SUBJECT_PREFIX = "agent: "
@@ -44,9 +60,9 @@ _BUNDLES = common.CHAT + (common.BUNDLES,)
 # over any identity that the environment or git's configuration gives.
 _IDENTITY = {
     "GIT_AUTHOR_NAME": "Agent",
-    "GIT_AUTHOR_EMAIL": "agent@repo-chat.invalid",
+    "GIT_AUTHOR_EMAIL": common.AGENT_EMAIL,
     "GIT_COMMITTER_NAME": "Agent",
-    "GIT_COMMITTER_EMAIL": "agent@repo-chat.invalid",
+    "GIT_COMMITTER_EMAIL": common.AGENT_EMAIL,
 }
 # The modes of a regular file in a tree, as git ls-tree shows them.
 _FILE_MODES = ("100644", "100755")
@@ -54,7 +70,7 @@ _ELLIPSIS = "..."
 # A change to a file: given its text, or None where it is missing,
 # it returns the new text, or None to leave the file out.
 _Change = Callable[[Union[None, bytes]], Union[None, bytes]]
-# What read prints first, by case, given the session's name.
+# What read prints first, by case, given the thread's name.
 _NEW = "New from the user in {}:"
 _AGAIN = (
     "Nothing new from the user in {} since the agent read it;"
@@ -62,42 +78,52 @@ _AGAIN = (
 )
 _NO_REPLY = (
     "No reply from the user in {}"
-    " since they pulled the agent's last message."
+    " since the agent's last message was delivered."
 )
-_NOT_PULLED = "No reply from the user in {}: they have not pulled it yet."
+_NOT_DELIVERED_YET = (
+    "No reply from the user in {}: the agent's message is not delivered yet."
+)
 # Then, after a reply, before the agent's messages that read drops.
 _NOT_DELIVERED = (
     "Not delivered, as it does not build on this reply;"
     " send again what still applies:"
 )
-_NO_CHANGE = "No change to the session's files."
+_NO_CHANGE = "No change to the thread's files."
+# How long wait sleeps between looks, in seconds.
+WAIT_INTERVAL = 5
+# What wait prints as it ends, by case, given the thread's name.
+_REPLIED = "The user has replied in {0}: read it with `repo-chat read {0}`."
+_MOVED = (
+    "The agent's branch of {} moved while waiting, by a send or a read:"
+    " this wait ends, and a send starts another."
+)
 
 
-def _check_session(session: str) -> None:
-    """Refuse a name that cannot name a session."""
-    if not common.SESSION_PATTERN.match(session):
+def _check_thread(thread: str) -> None:
+    """Refuse a name that cannot name a thread."""
+    if not common.THREAD_PATTERN.match(thread):
         raise common.ChatError(
-            "{!r} is not a session's name,"
-            " such as `repo-chat new` prints".format(common.clean(session))
+            "{!r} is not a thread's name,"
+            " such as `repo-chat new` prints".format(common.clean(thread))
         )
 
 
-def _branch(session: str) -> str:
-    """Return the ref of the session's branch."""
-    return "refs/heads/" + common.BRANCH_PREFIX + session
+def _branch(thread: str) -> str:
+    """Return the ref of the thread's branch."""
+    return "refs/heads/" + common.BRANCH_PREFIX + thread
 
 
 class _Repository(git.Repository):
     """The agent's repository, held by one command at a time."""
 
-    def session_tip(self, session: str) -> str:
-        """Return the commit at the tip of the session's branch,
-        refusing a session that the agent has not started."""
-        tip = self.commit(_branch(session))
+    def thread_tip(self, thread: str) -> str:
+        """Return the commit at the tip of the thread's branch,
+        refusing a thread that the agent has not started."""
+        tip = self.commit(_branch(thread))
         if tip is None:
             raise common.ChatError(
-                "the agent has no session {}:"
-                " start one with `repo-chat new SLUG`".format(session)
+                "the agent has no thread {}:"
+                " start one with `repo-chat new SLUG`".format(thread)
             )
         return tip
 
@@ -130,7 +156,7 @@ class _Repository(git.Repository):
             mode, kind, blob = details.split(" ")
             if kind != "blob" or mode not in _FILE_MODES:
                 raise common.ChatError(
-                    "{} in the session is not a regular file:"
+                    "{} in the thread is not a regular file:"
                     " ask the user to make it one".format(common.clean(name))
                 )
             olds[name] = (mode, self.output(["cat-file", "blob", blob]))
@@ -158,11 +184,11 @@ class _Repository(git.Repository):
             environment=_IDENTITY,
         ).strip()
 
-    def bundle(self, project: str, session: str) -> None:
-        """Write the session's bundle for the user, replacing any waiting:
+    def bundle(self, project: str, thread: str) -> None:
+        """Write the thread's bundle for the user, replacing any waiting:
         its branch, less what the user's branches hold."""
-        name = session + common.BUNDLE_SUFFIX
-        # Starting with a dot, unlike a session's name: pull leaves it.
+        name = thread + common.BUNDLE_SUFFIX
+        # Starting with a dot, unlike a thread's name: deliver leaves it.
         temporary = ".{}.{}".format(name, uuid.uuid4().hex)
         with files.directory(project, _BUNDLES, create=True) as bundles:
             try:
@@ -171,7 +197,7 @@ class _Repository(git.Repository):
                         "bundle",
                         "create",
                         os.path.join(project, *(_BUNDLES + (temporary,))),
-                        _branch(session),
+                        _branch(thread),
                         "--not",
                         "--remotes=" + USER_REMOTE,
                     ]
@@ -179,9 +205,10 @@ class _Repository(git.Repository):
                 size = os.stat(temporary, dir_fd=bundles).st_size
                 if size > common.BUNDLE_LIMIT:
                     raise common.ChatError(
-                        "the bundle of the messages the user has not pulled"
+                        "the bundle of the messages not yet delivered"
                         " would be {} bytes, over the {} bytes that"
-                        " `repo-chat pull` takes: ask the user to pull,"
+                        " `repo-chat deliver` takes:"
+                        " ask the user to deliver them,"
                         " then send again".format(size, common.BUNDLE_LIMIT)
                     )
                 os.rename(
@@ -199,12 +226,12 @@ def _repository(project: str, create: bool) -> Iterator[_Repository]:
     path = os.path.join(project, *_REPOSITORY)
     with files.directory(project, _REPOSITORY, create=create) as directory:
         if directory is not None:
-            # Commands in other sessions wait for this one.
+            # Other commands wait for this one, in any thread or conversation.
             fcntl.flock(directory, fcntl.LOCK_EX)
         if directory is None or not os.listdir(directory):
             if not create:
                 raise common.ChatError(
-                    "the agent has started no session in this project:"
+                    "the agent has started no thread in this project:"
                     " start one with `repo-chat new SLUG`"
                 )
             git.run(["init", "-q", "--bare", path])
@@ -223,52 +250,52 @@ def _repository(project: str, create: bool) -> Iterator[_Repository]:
         yield repository
 
 
-def _bundle_waiting(project: str, session: str) -> bool:
+def _bundle_waiting(project: str, thread: str) -> bool:
     with files.directory(project, _BUNDLES) as bundles:
         return (
             bundles is not None
-            and files.file_type(bundles, session + common.BUNDLE_SUFFIX)
+            and files.file_type(bundles, thread + common.BUNDLE_SUFFIX)
             is not None
         )
 
 
 def new(project: str, slug: str) -> str:
-    """Start a session on a branch from the user's main,
-    and return its name: the date in UTC, and the slug."""
+    """Start a thread on a branch from the user's main,
+    and return its name: the slug, then the date in UTC."""
     # Through time.time, which tests set.
     date = time.strftime("%Y-%m-%d", time.gmtime(time.time()))
-    session = "{}-{}".format(date, slug)
-    if not common.SESSION_PATTERN.match(session):
+    thread = "{}-{}".format(slug, date)
+    if not common.THREAD_PATTERN.match(thread):
         raise common.ChatError(
-            "{!r} cannot name a session: give new a SLUG of up to 63"
+            "{!r} cannot name a thread: give new a SLUG of up to 63"
             " lower case letters, digits and hyphens,"
             " starting with a letter or digit".format(common.clean(slug))
         )
     project = os.path.realpath(project)
     user = user_repository.linked(project)
-    branch = common.BRANCH_PREFIX + session
+    branch = common.BRANCH_PREFIX + thread
     with _repository(project, create=True) as repository:
         repository.fetch(user)
         if (
             repository.commit("refs/heads/" + branch) is not None
             or repository.commit(USER_REFS + branch) is not None
-            or _bundle_waiting(project, session)
+            or _bundle_waiting(project, thread)
         ):
             raise common.ChatError(
-                "the session {} is in use:"
-                " start one with another SLUG".format(session)
+                "the thread {} is in use:"
+                " start one with another SLUG".format(thread)
             )
         start = repository.commit(USER_REFS + user_repository.BRANCH)
         if start is None:
             raise common.ChatError(
                 "the user's repository {} has no branch {}"
-                " to start sessions from: ask the user to make one".format(
+                " to start threads from: ask the user to make one".format(
                     common.clean(user), user_repository.BRANCH
                 )
             )
         # An empty old value: only if the branch is not there.
         repository.run(["update-ref", "refs/heads/" + branch, start, ""])
-    return session
+    return thread
 
 
 def _read_text(path: str, what: str) -> str:
@@ -347,7 +374,7 @@ def _check_document_name(name: str) -> None:
     """Refuse a name that cannot name a document."""
     if name == CHAT_FILE:
         raise common.ChatError(
-            "{} is the session's chat, not a document:"
+            "{} is the thread's chat, not a document:"
             " the message goes there, and it stays".format(CHAT_FILE)
         )
     if not DOCUMENT_PATTERN.match(name):
@@ -412,7 +439,7 @@ def _removal(name: str) -> _Change:
     def change(old: Union[None, bytes]) -> None:
         if old is None:
             raise common.ChatError(
-                "the session has no document {} to remove:"
+                "the thread has no document {} to remove:"
                 " name one that it has".format(name)
             )
         return None
@@ -420,7 +447,7 @@ def _removal(name: str) -> _Change:
     return change
 
 
-def _remove_sent(session: str, paths: Sequence[str]) -> None:
+def _remove_sent(thread: str, paths: Sequence[str]) -> None:
     """Remove the files sent, refusing if any is left."""
     left = []  # type: List[str]
     for path in paths:
@@ -433,150 +460,185 @@ def _remove_sent(session: str, paths: Sequence[str]) -> None:
     if left:
         raise common.ChatError(
             "sent to {}, but these files are still there: remove them,"
-            " not to send them again: {}".format(session, "; ".join(left))
+            " not to send them again: {}".format(thread, "; ".join(left))
         )
 
 
 def send(
     project: str,
-    session: str,
+    thread: str,
     path: str,
     documents: Sequence[str] = (),
     removed: Sequence[str] = (),
 ) -> str:
-    """Send the message in the file at path to the session,
+    """Send the message in the file at path to the thread,
     with the documents in the files at the paths in documents,
     removing the documents named in removed;
     then remove the files, returning what to tell the agent."""
-    _check_session(session)
+    _check_thread(thread)
     names = _document_names(path, documents, removed)
     message = _read_text(path, "message")
     edits = {}  # type: Dict[str, _Change]
-    edits[CHAT_FILE] = lambda old: _appended(old or b"", message)
+    edits[CHAT_FILE] = lambda old: _appended(
+        old or b"", "{}\n{}\n".format(message, USER_HEADING)
+    )
     for name, document in zip(names, documents):
         edits[name] = _document_change(_read_text(document, "document"))
     for name in removed:
         edits[name] = _removal(name)
     project = os.path.realpath(project)
     user = user_repository.linked(project)
-    branch = _branch(session)
+    branch = _branch(thread)
     with _repository(project, create=False) as repository:
-        tip = repository.session_tip(session)
+        tip = repository.thread_tip(thread)
         repository.fetch(user)
-        reply = repository.commit(USER_REFS + common.BRANCH_PREFIX + session)
+        reply = repository.commit(USER_REFS + common.BRANCH_PREFIX + thread)
         if reply is not None and not repository.contains(tip, reply):
             raise common.ChatError(
-                "the user has written in the session {0}"
+                "the user has written in the thread {0}"
                 " since the agent last read it:"
                 " read it with `repo-chat read {0}`,"
-                " then send again".format(session)
+                " then send again".format(thread)
             )
         commit = repository.make_commit(tip, edits, _subject(message))
         repository.run(["update-ref", branch, commit, tip])
         try:
-            repository.bundle(project, session)
+            repository.bundle(project, thread)
         except BaseException:
             # Sent with its bundle or not at all, so that it can be sent again.
             repository.run(["update-ref", branch, tip, commit])
             raise
-    _remove_sent(session, [path] + list(documents))
-    return "Sent to {}, as commit {}.".format(session, commit[:12])
+    _remove_sent(thread, [path] + list(documents))
+    return "Sent to {}, as commit {}.".format(thread, commit[:12])
 
 
-def read(project: str, session: str) -> str:
-    """Return what read prints of the session:
+def read(project: str, thread: str) -> str:
+    """Return what read prints of the thread:
     the user's reply since the agent last read it, else the last again,
     then the agent's messages that do not build on it, as they are dropped;
     and mark the reply read, moving the agent's branch to it."""
-    _check_session(session)
+    _check_thread(thread)
     project = os.path.realpath(project)
     user = git.Repository(user_repository.linked(project))
-    branch = _branch(session)
+    branch = _branch(thread)
     with _repository(project, create=False) as repository:
-        tip = repository.session_tip(session)
+        tip = repository.thread_tip(thread)
         # Taken before fetching, so that a push landing after waits
         # for the next read, as send refuses until then.
-        pulled = user.commit(pull.PULLED_REFS + session)
+        delivered = user.commit(deliver.DELIVERED_REFS + thread)
         reply = user.commit(branch)
-        if pulled is None and reply is None:
-            return _NOT_PULLED.format(session)
-        if pulled is None or reply is None or not user.contains(reply, pulled):
-            raise _unreadable(user.path, session, pulled, reply)
+        if delivered is None and reply is None:
+            return _NOT_DELIVERED_YET.format(thread)
+        if (
+            delivered is None
+            or reply is None
+            or not user.contains(reply, delivered)
+        ):
+            raise _unreadable(user.path, thread, delivered, reply)
         repository.fetch(user.path)
         if repository.commit(reply) is None:
             raise common.ChatError(
                 "the user's branch {}{} changed while being read:"
-                " read it again".format(common.BRANCH_PREFIX, session)
+                " read it again".format(common.BRANCH_PREFIX, thread)
             )
         # What the agent last read, as the agent's branch holds it.
         last = repository.merge_base(tip, reply)
-        start = _start(user, last, pulled, reply)
+        start = _start(user, last, delivered, reply)
         if start != reply:
-            lines = [_NEW.format(session)] + _shown(user, start, reply)
-        elif pulled != reply:
-            lines = [_AGAIN.format(session)] + _shown(user, pulled, reply)
+            lines = [_NEW.format(thread)] + _shown(user, start, reply)
+        elif delivered != reply:
+            lines = [_AGAIN.format(thread)] + _shown(user, delivered, reply)
         else:
-            lines = [_NO_REPLY.format(session)]
+            lines = [_NO_REPLY.format(thread)]
         if not repository.contains(tip, reply):
-            # The agent's commits that the reply lacks can never be pulled.
+            # The agent's commits that the reply lacks can never be delivered.
             dropped = not repository.contains(reply, tip)
             if dropped:
                 lines += ["", _NOT_DELIVERED]
                 lines += _shown(repository, last or reply, tip)
             repository.run(["update-ref", branch, reply, tip])
             if dropped:
-                _remove_bundle(project, session)
+                _remove_bundle(project, thread)
     return "\n".join(lines)
 
 
+def wait(project: str, thread: str) -> str:
+    """Wait, with no time limit, until the user's branch of the thread
+    holds what the agent's lacks, or the agent's branch moves,
+    and return what wait prints."""
+    _check_thread(thread)
+    project = os.path.realpath(project)
+    user = git.Repository(user_repository.linked(project))
+    branch = _branch(thread)
+    with _repository(project, create=False) as repository:
+        tip = repository.thread_tip(thread)
+    # Unlocked from here, so that send and read go on meanwhile:
+    # each looks at one ref, which git updates whole.
+    while True:
+        # First, so that a read meanwhile is not taken for a new reply.
+        if repository.commit(branch) != tip:
+            return _MOVED.format(thread)
+        reply = user.commit(branch)
+        # A reply missing from the agent's repository is new to it.
+        if reply is not None and (
+            repository.commit(reply) is None
+            or not repository.contains(tip, reply)
+        ):
+            return _REPLIED.format(thread)
+        time.sleep(WAIT_INTERVAL)
+
+
 def _unreadable(
-    user: str, session: str, pulled: Union[None, str], reply: Union[None, str]
+    user: str,
+    thread: str,
+    delivered: Union[None, str],
+    reply: Union[None, str],
 ) -> common.ChatError:
     """Return the error refusing a reply that cannot be told
     from the agent's messages, by what the user's repository lacks."""
-    branch = common.BRANCH_PREFIX + session
-    ref = pull.PULLED_REFS + session
-    if pulled is None:
+    branch = common.BRANCH_PREFIX + thread
+    ref = deliver.DELIVERED_REFS + thread
+    if delivered is None:
         problem = (
             "has the branch {}, but not {},"
-            " which `repo-chat pull` keeps at the agent's last message"
-            " pulled".format(branch, ref)
+            " which `repo-chat deliver` keeps at the agent's last message"
+            " delivered".format(branch, ref)
         )
         fix = "restore that ref"
     elif reply is None:
         problem = (
-            "has no branch {}, though `repo-chat pull`"
+            "has no branch {}, though `repo-chat deliver`"
             " took the agent's messages into it".format(branch)
         )
         fix = "restore the branch"
     else:
         problem = (
             "has the branch {}, which does not build on {},"
-            " the agent's last message pulled".format(branch, ref)
+            " the agent's last message delivered".format(branch, ref)
         )
         fix = "make the branch build on that ref again"
     return common.ChatError(
         "the user's repository {} {},"
         " so the user's text cannot be told from the agent's:"
-        " ask the user to {}, or start another session"
+        " ask the user to {}, or start another thread"
         " with `repo-chat new SLUG`".format(common.clean(user), problem, fix)
     )
 
 
 def _start(
-    user: git.Repository, last: Union[None, str], pulled: str, reply: str
+    user: git.Repository, last: Union[None, str], delivered: str, reply: str
 ) -> str:
     """Return where the reply still to read starts in the user's repository:
-    at last, what the agent last read, where it lies from pulled to reply,
-    else at pulled."""
+    at last, what the agent last read, where it lies from delivered to reply,
+    else at delivered."""
     if (
         last is not None
         and user.commit(last) == last
-        and user.contains(last, pulled)
+        and user.contains(last, delivered)
         and user.contains(reply, last)
     ):
         return last
-    return pulled
+    return delivered
 
 
 def _shown(repository: git.Repository, base: str, tip: str) -> List[str]:
@@ -592,9 +654,118 @@ def _shown(repository: git.Repository, base: str, tip: str) -> List[str]:
     return lines
 
 
-def _remove_bundle(project: str, session: str) -> None:
-    """Remove the session's bundle, if one is waiting."""
+def copy(
+    project: str, thread: str, paths: Sequence[str], target: str
+) -> str:
+    """Write the files at paths in the thread, and those below
+    directories there, as the agent last read them,
+    from the user's repository, under target with their paths kept;
+    overwrite nothing, and return what copy prints."""
+    _check_thread(thread)
+    wanted = [_thread_path(path) for path in paths]
+    project = os.path.realpath(project)
+    user = git.Repository(user_repository.linked(project))
+    with _repository(project, create=False) as repository:
+        tip = repository.thread_tip(thread)
+        repository.fetch(user.path)
+        reply = repository.commit(USER_REFS + common.BRANCH_PREFIX + thread)
+        last = None if reply is None else repository.merge_base(tip, reply)
+        if last is None or user.commit(last) != last:
+            raise common.ChatError(
+                "the user's repository lacks the thread {}"
+                " as the agent last read it:"
+                " the agent's messages are not delivered yet".format(thread)
+            )
+        found = _files_at(user, last, wanted)
+    _check_target(target, found)
+    os.makedirs(target, exist_ok=True)
+    for path, blob in found.items():
+        parts = tuple(path.split("/"))
+        with files.directory(target, parts[:-1], create=True) as directory:
+            files.write_new_file(
+                directory, parts[-1], user.output(["cat-file", "blob", blob])
+            )
+    return "\n".join(
+        [
+            "Copied from {} as the agent last read it, at commit {},"
+            " into {}:".format(thread, last[:12], common.clean(target))
+        ]
+        + [common.clean(path) for path in found]
+    )
+
+
+def _thread_path(path: str) -> str:
+    """Return a path in the thread, as git names it,
+    refusing one that could reach outside it."""
+    parts = [part for part in path.split("/") if part]
+    if path.startswith("/") or not parts or {".", ".."} & set(parts):
+        raise common.ChatError(
+            "{!r} is not a path in the thread: name a file or directory"
+            " from the thread's top, such as notes/a.md".format(
+                common.clean(path)
+            )
+        )
+    return "/".join(parts)
+
+
+def _files_at(
+    user: git.Repository, commit: str, wanted: Sequence[str]
+) -> Dict[str, str]:
+    """Return the blob of each file at commit that wanted names,
+    itself or a directory above it, by its path, in git's order."""
+    # In the order given, for Python 3.5.
+    found = collections.OrderedDict()  # type: Dict[str, str]
+    entries = user.run(["ls-tree", "-r", "-z", "--full-tree", commit])
+    listed = []  # type: List[Tuple[str, str, str]]
+    for entry in entries.split("\0")[:-1]:
+        details, _, path = entry.partition("\t")
+        mode, _, blob = details.split(" ")
+        listed.append((mode, blob, path))
+    for name in wanted:
+        matched = False
+        for mode, blob, path in listed:
+            if path != name and not path.startswith(name + "/"):
+                continue
+            matched = True
+            if mode not in _FILE_MODES:
+                raise common.ChatError(
+                    "{} in the thread is not a regular file:"
+                    " copy what is below it, or ask the user"
+                    " to make it one".format(common.clean(path))
+                )
+            found[path] = blob
+        if not matched:
+            raise common.ChatError(
+                "{} is not in the thread as the agent last read it:"
+                " name a file or directory that read showed".format(
+                    common.clean(name)
+                )
+            )
+    return found
+
+
+def _check_target(target: str, found: Iterable[str]) -> None:
+    """Refuse to write where a file is, or through a symlink."""
+    if not os.path.isdir(target):
+        return
+    for path in found:
+        parts = tuple(path.split("/"))
+        with files.directory(target, parts[:-1]) as directory:
+            if (
+                directory is not None
+                and files.file_type(directory, parts[-1]) is not None
+            ):
+                raise common.ChatError(
+                    "{} is already in {}: copy overwrites nothing;"
+                    " move it away or copy elsewhere".format(
+                        common.clean(path), common.clean(target)
+                    )
+                )
+
+
+def _remove_bundle(project: str, thread: str) -> None:
+    """Remove the thread's bundle, if one is waiting."""
     with files.directory(project, _BUNDLES) as bundles:
         if bundles is not None:
             with contextlib.suppress(FileNotFoundError):
-                os.unlink(session + common.BUNDLE_SUFFIX, dir_fd=bundles)
+                os.unlink(thread + common.BUNDLE_SUFFIX, dir_fd=bundles)
