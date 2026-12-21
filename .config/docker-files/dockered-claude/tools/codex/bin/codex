@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Start Codex, forwarding every argument to it.
+# The codex tool installs this as bin/codex,
+# with Codex's whole package at libexec/codex,
+# so that only codex goes on PATH,
+# and not the package's other executables.
+# Every argument goes to Codex,
+# so this takes no options of its own, not even --help.
+# Volumes are named by Codex's version,
+# so a change to it reaches them with the next version of Codex.
+
+# Replace this shell with Codex, given args.
+# Reads args and codex_binary from main.
+run() {
+  exec "${codex_binary}" "${args[@]}"
+}
+
+main() {
+  declare script_path
+  script_path="$(realpath -- "${BASH_SOURCE[0]}")" || return
+  declare codex_binary="${script_path%/*/*}/libexec/codex/bin/codex"
+
+  # All of them are Codex's.
+  declare -a args=("$@")
+
+  run || return
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -euo pipefail
+  main "$@"
+fi
