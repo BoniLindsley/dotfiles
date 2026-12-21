@@ -38,6 +38,7 @@ select_files() {
   for file in \
     "${repository}/bin/dockered-claude" \
     "${repository}/tools/claude-code/bin/claude" \
+    "${repository}/tools/codex/bin/codex" \
     "${repository}"/test/{run,lint,lib.bash} \
     "${repository}"/test/{unit,e2e}/*.bash \
     "${repository}"/profiles/*/launcher.bash; do
