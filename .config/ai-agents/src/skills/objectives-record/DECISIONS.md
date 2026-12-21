@@ -944,3 +944,77 @@ Records start at 5.1.0; earlier reasons were not kept.
     falling back to the suggested root, which may be another checkout.
   - Cost: a record worktree both outside `.meta/objectives/`
     and on a detached HEAD is not found, as before.
+- **D-41** `[accepted]` 8.1.0: `record status DIR` reports open work
+  to scripts outside the project.
+  - Change: `record status DIR`, given a record's `objectives/`,
+    prints JSON with `"format": 1`: the version,
+    objectives not finished, tasks `todo`, `in_progress` or `blocked`
+    with their objective and `blocked_by`,
+    decisions `proposed`, `awaiting_user` or `deferred`
+    with `revisit`, four fields of the index as text to display,
+    and what `record check` reports without git.
+    It runs no git and never looks for a record from the current directory.
+    It refuses, each with its own exit status,
+    broken fixed lines or version line (3), another version (4),
+    and what is not a record, unreadable or past the limits (5);
+    the host's own errors exit with 1.
+    `check` now reports missing fixed lines
+    and a status of another entry type,
+    which `status` would otherwise leave out without a word.
+    `blocked_by` holds the `depends:` IDs not met:
+    finished entries, accepted decisions, active constraints
+    and assumptions that hold meet one.
+    `depends`, as written, is reported for display,
+    since `depends:` may name items outside the record,
+    such as the user's review, which no script can judge met.
+  - Reason: a host tool mails each project's status to the planner,
+    and must not run git in a project nor read its record by eye.
+    User, 2026-12-13, on splitting record files
+    into scripted and agent-written ones:
+    "We can leave this,
+    if the `record` command can reliably provide a status for `mailroom`."
+    The design was agreed with the user on 2026-12-16,
+    including: "Done and dropped tasks are no longer of interest
+    to a planner, other than perhaps knowing what has freshly
+    become unblocked."
+    On reporting `depends` as written, user, 2026-12-20:
+    "Agreed with recommended."
+    Assumptions that hold were not discussed:
+    `holds` says the belief was checked, as `accepted` says of a decision.
+  - Rejected: tab-separated output;
+    finding records in `status`, kept for `version.sh`;
+    reporting finished entries,
+    or accepted decisions, constraints and assumptions;
+    refusing a record for any `check` problem,
+    which would leave the planner with a stale report, unaware;
+    a list of the items in `depends:` besides IDs,
+    which may hold commas, as in a path and a step in parentheses.
+  - Cost: a record is reported only by the helper of its own version;
+    the index's labels become a format scripts read,
+    though only to display.
+- **D-42** `[accepted]` 8.1.0: `status` reads a copy,
+  following no symlinks.
+  - Change: `status` copies the index, `entries/` and `log/`
+    into a temporary directory,
+    opening each name relative to its directory's descriptor
+    without following symlinks,
+    and refuses any symlink or file that is not a regular one,
+    by its mode before opening it and again after,
+    and a record over 1 MiB a file, 16 MiB in all,
+    10000 files and directories or 8 levels;
+    the checks then run on the copy, unchanged.
+    Names in messages have control characters and line breaks escaped.
+  - Reason: the host runs `status` on files that agents write;
+    a symlink could put the host's own files into a mailed report,
+    a FIFO, a device, a huge file or many directories could stall it,
+    and a name could forge lines of a message the host logs or mails.
+    The copy lets the existing checks run as they are.
+  - Rejected: reading so in every command,
+    which run inside the project, where nothing is gained;
+    rewriting the checks to read through descriptors,
+    a larger change for the same effect;
+    skipping a symlink and reporting the rest,
+    which a record never needs and a report would hide.
+  - Cost: a stray symlink refuses the whole report;
+    the directories above `DIR` are not checked:
+    finding records safely is `version.sh`'s.
