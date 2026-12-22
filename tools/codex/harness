@@ -1,14 +1,10 @@
 # Codex as a harness: what the launcher starts and sets up for it.
-# bin/codex is a start script, which runs Codex from its package
-# with --profile default where Codex takes it,
-# layering ~/.codex/default.config.toml over ~/.codex/config.toml.
+# bin/codex is a start script, which runs Codex from its package.
 command = bin/codex
 # TODO: Check that Codex reads it; a login with codex login is kept anyway.
 environment = OPENAI_API_KEY
-# Configuration managed on the host, such as default.config.toml,
+# Configuration managed on the host, such as config.toml,
 # linked into ~/.codex, which stays writable state.
-# Codex writes config.toml itself, such as to trust a project,
-# so a config.toml linked from the host is read-only to it.
 # A link there to ../../.agents/AGENTS.md
 # gives Codex the instructions in ~/.agents/AGENTS.md.
 config = .config/codex .codex/

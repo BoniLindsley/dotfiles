@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
-# Start Codex, with every argument given,
-# and with --profile default in front of them when Codex takes it there,
-# so that ~/.codex/default.config.toml, when it exists,
-# is layered on top of ~/.codex/config.toml.
-# The profile is left out when the arguments give one,
-# since Codex refuses --profile twice,
-# and for the subcommands that refuse it, such as login.
+# Start Codex, forwarding every argument to it.
 # The codex tool installs this as bin/codex,
 # with Codex's whole package at libexec/codex,
 # so that only codex goes on PATH,
@@ -15,57 +9,9 @@
 # Volumes are named by Codex's version,
 # so a change to it reaches them with the next version of Codex.
 
-# Subcommands of Codex that refuse --profile, as of Codex 0.179.0:
-# all but its runtime commands, mcp and migrate-nfs-db,
-# and debug, but for debug prompt-input, which wants_default_profile handles.
-# Those that refuse it are listed rather than those that take it,
-# so that a new one missing here fails with Codex's error,
-# "--profile only applies to runtime commands",
-# instead of running without the profile unnoticed.
-declare -a profile_refusing_commands=(
-  agents
-  app-server
-  completion
-  doctor
-  exec-server
-  features
-  login
-  logout
-  migrate-rollouts
-  plugin
-  remote-control
-  update
-)
-
-# Return 0 when Codex takes --profile default in front of ARGUMENT...:
-# unless they give a profile already, in any form, before any --,
-# or their first is a subcommand that refuses one.
-# A subcommand is recognized only as the first argument,
-# as Codex's usage puts options after it.
-wants_default_profile() {
-  declare argument command="${1:-}"
-  for argument in "$@"; do
-    case "${argument}" in
-    --) break ;;
-    -p | -p?* | --profile | --profile=*) return 1 ;;
-    esac
-  done
-  if [[ "${command}" == debug ]]; then
-    [[ "${2:-}" == prompt-input ]]
-    return
-  fi
-  for argument in "${profile_refusing_commands[@]}"; do
-    [[ "${command}" != "${argument}" ]] || return 1
-  done
-}
-
-# Replace this shell with Codex, given args,
-# with --profile default in front when Codex takes it.
+# Replace this shell with Codex, given args.
 # Reads args and codex_binary from main.
 run() {
-  if wants_default_profile "${args[@]}"; then
-    args=(--profile default "${args[@]}")
-  fi
   exec "${codex_binary}" "${args[@]}"
 }
 
