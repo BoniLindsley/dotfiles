@@ -7,3 +7,6 @@ args = ["-c", 'exec /usr/bin/python3 -u "$HOME/.codex/statuslines/usage.py"']
 
 [tui]
 status_line_provider = { server = "usage-footer", tool = "statusline" }
+
+[plugins._default]
+enabled = false
