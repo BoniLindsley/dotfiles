@@ -536,7 +536,7 @@ test_codex_system_link_is_in_the_run_image_even_without_host_config() {
   harness=codex
   declare -a mounted_tools=(codex) harness_config_tools=() harness_config_targets=()
   declare -a harness_config_exclusions=()
-  declare -A harness_links=() persisted_kinds=([".codex"]=directory)
+  declare -A harness_links=() harness_link_tools=() persisted_kinds=([".codex"]=directory)
   harness_config_sources=()
   persisted_paths=(.codex)
   persisted_bases[".codex"]="${state_dir}/tools/codex"

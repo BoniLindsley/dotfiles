@@ -361,6 +361,9 @@ Tools:
     link = SOURCE /etc/TOOL/NAME
                           A link in the run image to ~/SOURCE, even when
                           absent. TOOL is the tool declaring the link.
+    link = SOURCE DIR/NAME
+                          A relative link in the tool's persisted ~/DIR
+                          to ~/SOURCE, made after config links are updated.
 
   Each key but command may be given more than once. Config links go in
   the tool's state, so each directory they go into must be in or at one
@@ -844,7 +847,7 @@ validate_tool_name() {
 # to harness_variables,
 # config lines to harness_config_tools, harness_config_sources
 # harness_config_targets and harness_config_exclusions,
-# and links under /etc to harness_links.
+# and links to harness_links and harness_link_tools.
 # Only the selected harness gives the command,
 # but another harness mounted as a tool still gets its variables and links.
 read_harness_files() {
@@ -873,7 +876,7 @@ read_harness_files() {
 # command is a normalized path relative to the tool's directory;
 # environment, a list of variable names;
 # config gives two home directories and optional names to skip.
-# A link names a home file and its location under /etc/TOOL.
+# A link names a home file and its location under /etc/TOOL or in state.
 read_harness_file() {
   declare tool="$1" file="$2"
   declare line key value name source target extra home_path home_kind
@@ -942,18 +945,21 @@ read_harness_file() {
     link)
       read -r source target extra <<<"${value}"
       name="${target##*/}"
-      if [[ -n "${extra}" || "${target}" != "/etc/${tool}/${name}" ||
-        -z "${name}" || "${name}" == . || "${name}" == .. ]] ||
-        ! validate_home_path "${source}" || [[ "${home_kind}" == directory ]]; then
-        warn "${file}:${number}: expected link = SOURCE /etc/${tool}/NAME"
+      if [[ -n "${extra}" || "${target}" != */* || -z "${name}" ]] ||
+        ! validate_home_path "${source}" || [[ "${home_kind}" == directory ]] ||
+        ! validate_home_path "${target#/etc/"${tool}"/}" ||
+        [[ "${target}" == /* && "${target}" != "/etc/${tool}/${name}" ]]; then
+        warn "${file}:${number}: expected link = SOURCE /etc/${tool}/NAME or DIR/NAME"
         return 1
       fi
       if [[ -n "${harness_links["${target}"]:-}" &&
-        "${harness_links["${target}"]}" != "${home}/${source}" ]]; then
+        ("${harness_links["${target}"]}" != "${source}" ||
+        "${harness_link_tools["${target}"]}" != "${tool}") ]]; then
         warn "${file}:${number}: conflicting links at ${target}"
         return 1
       fi
-      harness_links["${target}"]="${home}/${source}"
+      harness_links["${target}"]="${source}"
+      harness_link_tools["${target}"]="${tool}"
       ;;
     *)
       warn "${file}:${number}: unknown key '${key}'"
@@ -2090,17 +2096,28 @@ write_user_identity() {
 # Schedule system links for the run image and make config links in state.
 link_harness_files() {
   declare -i index
-  declare state_path link
-  for link in "${!harness_links[@]}"; do
-    run_links+=("${link}")
-    link_targets["${link}"]="${harness_links["${link}"]}"
-  done
+  declare state_path link directory prefix
   for index in "${!harness_config_targets[@]}"; do
     find_tool_state_path "${harness_config_tools[index]}" \
       "${harness_config_targets[index]}" || return
     link_config_files "${harness_config_sources[index]}" \
       "${harness_config_targets[index]}" "${state_path}" \
       "${harness_config_exclusions[index]:-}" || return
+  done
+
+  # Retire excluded config links before installing their replacements.
+  for link in "${!harness_links[@]}"; do
+    if [[ "${link}" == /* ]]; then
+      run_links+=("${link}")
+      link_targets["${link}"]="${home}/${harness_links["${link}"]}"
+      continue
+    fi
+    directory="${link%/*}"
+    find_tool_state_path "${harness_link_tools["${link}"]}" "${directory}" || return
+    prefix="$(climb_to_home "${directory}")" || return
+    mkdir -p -- "${state_path}" || return
+    link_entry "link '${link}'" "${state_path}/${link##*/}" \
+      "${prefix}${harness_links["${link}"]}" || return
   done
 }
 
@@ -2139,7 +2156,8 @@ link_config_files() {
     entry="$(readlink -- "${link}")" || return
     name="${link##*/}"
     if [[ "${entry}" != "${link_prefix}${name}" ]]; then
-      if [[ -n "${excluded["${name}"]:-}" ]]; then
+      if [[ -n "${excluded["${name}"]:-}" &&
+        -z "${harness_links["${target}/${name}"]:-}" ]]; then
         warn "keeping ${link}: already links to ${entry}"
       fi
       continue
@@ -3246,7 +3264,7 @@ run() {
   declare -a harness_variables=() harness_config_tools=()
   declare -a harness_config_sources=() harness_config_targets=()
   declare -a harness_config_exclusions=()
-  declare -A harness_links=()
+  declare -A harness_links=() harness_link_tools=()
   declare agents_linked=''
   declare user_config persists_home
   declare profile_image_id profile_generation

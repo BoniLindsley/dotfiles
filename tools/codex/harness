@@ -6,7 +6,6 @@ environment = OPENAI_API_KEY
 # Use the host's config.toml as system defaults
 # so Codex can write its own settings to ~/.codex/config.toml.
 link = .config/codex/config.toml /etc/codex/config.toml
-# A link in ~/.config/codex to ../../.agents/AGENTS.md
-# gives Codex the instructions in ~/.agents/AGENTS.md.
-config = .config/codex .codex/ config.toml
+link = .agents/AGENTS.md .codex/AGENTS.md
+config = .config/codex .codex/ config.toml AGENTS.md
 # Codex reads ~/.agents/skills itself, so it needs no skills line.

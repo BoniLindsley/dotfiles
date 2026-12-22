@@ -17,7 +17,7 @@ reset_harness() {
   declare -ga mounted_tools=(claude-code) harness_variables=()
   declare -ga harness_config_tools=() harness_config_sources=()
   declare -ga harness_config_targets=() harness_config_exclusions=() run_links=()
-  declare -gA harness_links=() link_targets=()
+  declare -gA harness_links=() harness_link_tools=() link_targets=()
   declare -ga persisted_paths=()
   declare -gA persisted_kinds=() persisted_bases=()
   project_directory="${temporary_directory}/launcher"
@@ -222,7 +222,7 @@ test_system_links_are_confined_to_the_tool_and_conflicts_are_refused() {
   assert_contains "${errors}" 'conflicting links'
 }
 
-test_codex_as_a_tool_retires_only_the_old_config_link() {
+test_codex_as_a_tool_migrates_config_and_instructions() {
   reset_harness
   persist_claude
   project_directory="${repository}"
@@ -232,14 +232,16 @@ test_codex_as_a_tool_retires_only_the_old_config_link() {
   persisted_bases[".codex"]="${state_dir}/tools/codex"
   declare state="${state_dir}/tools/codex/.codex"
   mkdir -p -- "${state}" "${HOME}/.config/codex"
-  touch -- "${HOME}/.config/codex/"{config.toml,AGENTS.md}
+  touch -- "${HOME}/.config/codex/"{config.toml,AGENTS.md,other.toml}
+  ln -s -- ../.config/codex/AGENTS.md "${state}/AGENTS.md"
   ln -s -- ../.config/codex/config.toml "${state}/config.toml"
   capture read_harness_files
   assert_status 0
   capture link_harness_files
   assert_status 0
   [[ ! -L "${state}/config.toml" ]] || fail 'old config link remains'
-  assert_equal ../.config/codex/AGENTS.md "$(readlink -- "${state}/AGENTS.md")"
+  assert_equal ../.agents/AGENTS.md "$(readlink -- "${state}/AGENTS.md")"
+  assert_equal ../.config/codex/other.toml "$(readlink -- "${state}/other.toml")"
   printf 'local\n' >"${state}/config.toml"
   capture link_harness_files
   assert_status 0
@@ -251,4 +253,41 @@ test_codex_as_a_tool_retires_only_the_old_config_link() {
   assert_status 0
   assert_contains "${errors}" 'already links to ../.config/codex/other'
   assert_equal ../.config/codex/other "$(readlink -- "${state}/config.toml")"
+}
+
+test_home_links_preserve_local_files_and_unrelated_links() {
+  reset_harness
+  persist_claude
+  write_harness claude-code 'command = bin/claude' \
+    'link = .agents/AGENTS.md .claude/AGENTS.md' \
+    'link = .agents/AGENTS.md .claude/other' \
+    'link = .agents/AGENTS.md .claude/nested/instructions'
+  declare state="${state_dir}/tools/claude-code/.claude"
+  printf 'local\n' >"${state}/AGENTS.md"
+  ln -s -- elsewhere "${state}/other"
+  capture read_harness_files
+  assert_status 0
+  capture link_harness_files
+  assert_status 0
+  assert_contains "${errors}" 'AGENTS.md already exists'
+  assert_contains "${errors}" 'already links to elsewhere'
+  assert_equal local "$(<"${state}/AGENTS.md")"
+  assert_equal elsewhere "$(readlink -- "${state}/other")"
+  assert_equal ../../.agents/AGENTS.md "$(readlink -- "${state}/nested/instructions")"
+}
+
+test_home_links_require_a_directory_the_tool_persists() {
+  reset_harness
+  persist_claude
+  write_harness claude-code 'command = bin/claude' \
+    'link = .agents/AGENTS.md .claude/../other/file'
+  capture read_harness_files
+  assert_status 1
+  write_harness claude-code 'command = bin/claude' \
+    'link = .agents/AGENTS.md .other/file'
+  capture read_harness_files
+  assert_status 0
+  capture link_harness_files
+  assert_status 1
+  assert_contains "${errors}" 'not inside a directory the tool persists'
 }
