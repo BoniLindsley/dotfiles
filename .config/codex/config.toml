@@ -1,0 +1,9 @@
+[features]
+omit_skill_descriptions = false
+
+[mcp_servers.usage-footer]
+command = "/bin/sh"
+args = ["-c", 'exec /usr/bin/python3 -u "$HOME/.codex/statuslines/usage.py"']
+
+[tui]
+status_line_provider = { server = "usage-footer", tool = "statusline" }
