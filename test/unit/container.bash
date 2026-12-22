@@ -529,3 +529,26 @@ type=bind,src=${HOME}/.config/other,dst=${home}/.config/other,readonly"
     "${output}" != *.config/missing* ]] ||
     fail "expected one mount, of the existing source: ${output}"
 }
+
+test_codex_system_link_is_in_the_run_image_even_without_host_config() {
+  reset_run_container
+  project_directory="${repository}"
+  harness=codex
+  declare -a mounted_tools=(codex) harness_config_tools=() harness_config_targets=()
+  declare -a harness_config_exclusions=()
+  declare -A harness_links=() persisted_kinds=([".codex"]=directory)
+  harness_config_sources=()
+  persisted_paths=(.codex)
+  persisted_bases[".codex"]="${state_dir}/tools/codex"
+  capture read_harness_files
+  assert_status 0
+  capture link_harness_files
+  assert_status 0
+  capture write_run_archive "${temporary_directory}/image"
+  assert_status 0
+  capture tar --list --verbose --numeric-owner \
+    --file "${temporary_directory}/image/context/run.tar" etc/codex/config.toml
+  assert_status 0
+  assert_contains "${output}" '0/0'
+  assert_contains "${output}" "etc/codex/config.toml -> ${home}/.config/codex/config.toml"
+}

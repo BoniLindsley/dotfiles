@@ -16,7 +16,8 @@ reset_harness() {
   set_launcher_paths
   declare -ga mounted_tools=(claude-code) harness_variables=()
   declare -ga harness_config_tools=() harness_config_sources=()
-  declare -ga harness_config_targets=()
+  declare -ga harness_config_targets=() harness_config_exclusions=() run_links=()
+  declare -gA harness_links=() link_targets=()
   declare -ga persisted_paths=()
   declare -gA persisted_kinds=() persisted_bases=()
   project_directory="${temporary_directory}/launcher"
@@ -102,7 +103,7 @@ test_invalid_harness_lines_are_refused() {
   declare line
   for line in 'command = /bin/claude' 'command = bin/' 'command = ../claude' \
     'environment = PATH' 'environment = 1KEY' 'config = .config/claude' \
-    'config = .config/claude .claude/ extra' 'config = /etc .claude/' \
+    'config = .config/claude .claude/ sub/file' 'config = /etc .claude/' \
     'skills = .claude/skills/' 'other = value' 'no setting'; do
     write_harness claude-code "${line}"
     capture read_harness_files
@@ -195,4 +196,59 @@ test_each_harness_file_of_the_launcher_reads_as_its_tools_harness() {
     [[ "${harness_command}" == "/opt/tools/${harness}/"?* ]] ||
       fail "expected a command of ${harness}: ${harness_command}"
   done
+}
+
+test_system_links_are_confined_to_the_tool_and_conflicts_are_refused() {
+  reset_harness
+  declare line
+  for line in 'link = ../file /etc/claude-code/name' 'link = file /etc/passwd' \
+    'link = file /etc/claude-code/../passwd' 'link = file /etc/other/name' \
+    'link = file /etc/claude-code/..' 'link = file /etc/claude-code/name extra'; do
+    write_harness claude-code 'command = bin/claude' "${line}"
+    capture read_harness_files
+    assert_status 1
+    assert_contains "${errors}" 'expected link'
+  done
+  write_harness claude-code 'command = bin/claude' \
+    'link = a /etc/claude-code/name' 'link = a /etc/claude-code/name'
+  capture read_harness_files
+  assert_status 0
+  capture link_harness_files
+  assert_status 0
+  assert_array run_links /etc/claude-code/name
+  write_harness claude-code 'link = b /etc/claude-code/name'
+  capture read_harness_files
+  assert_status 1
+  assert_contains "${errors}" 'conflicting links'
+}
+
+test_codex_as_a_tool_retires_only_the_old_config_link() {
+  reset_harness
+  persist_claude
+  project_directory="${repository}"
+  mounted_tools+=(codex)
+  persisted_paths+=(.codex)
+  persisted_kinds[".codex"]=directory
+  persisted_bases[".codex"]="${state_dir}/tools/codex"
+  declare state="${state_dir}/tools/codex/.codex"
+  mkdir -p -- "${state}" "${HOME}/.config/codex"
+  touch -- "${HOME}/.config/codex/"{config.toml,AGENTS.md}
+  ln -s -- ../.config/codex/config.toml "${state}/config.toml"
+  capture read_harness_files
+  assert_status 0
+  capture link_harness_files
+  assert_status 0
+  [[ ! -L "${state}/config.toml" ]] || fail 'old config link remains'
+  assert_equal ../.config/codex/AGENTS.md "$(readlink -- "${state}/AGENTS.md")"
+  printf 'local\n' >"${state}/config.toml"
+  capture link_harness_files
+  assert_status 0
+  assert_equal '' "${errors}"
+  assert_equal local "$(<"${state}/config.toml")"
+  mv -- "${state}/config.toml" "${state}/local"
+  ln -s -- ../.config/codex/other "${state}/config.toml"
+  capture link_harness_files
+  assert_status 0
+  assert_contains "${errors}" 'already links to ../.config/codex/other'
+  assert_equal ../.config/codex/other "$(readlink -- "${state}/config.toml")"
 }

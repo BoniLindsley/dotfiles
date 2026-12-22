@@ -134,10 +134,12 @@ Skills:
 
 Configuration:
   The configuration directories that harness files name (see Tools), for
-  claude-code ~/.config/claude, are mounted read-only, and each entry in
+  claude-code ~/.config/claude, are mounted read-only. By default each entry in
   one is symlinked into the directory named with it, for claude-code the
   container's ~/.claude (e.g. settings.json), so the configuration is
   managed on the host while the rest of ~/.claude stays writable state.
+  Codex reads ~/.config/codex/config.toml through /etc/codex/config.toml,
+  leaving ~/.codex/config.toml writable for its own settings.
   ~/.config/git is mounted read-only, so git uses the host's configuration.
 
 Home:
@@ -350,16 +352,20 @@ Tools:
     command = PATH        The program to start, relative to the tool's
                           directory (e.g. bin/claude)
     environment = NAME... Host variables to pass, when set and not empty
-    config = SOURCE TARGET
+    config = SOURCE TARGET [EXCLUDE...]
                           A host directory, ~/SOURCE, mounted read-only at
                           the same path in the container's home, whose
-                          entries are symlinked into ~/TARGET
+                          entries except the names in EXCLUDE are
+                          symlinked into ~/TARGET
                           (e.g. .config/claude .claude/)
+    link = SOURCE /etc/TOOL/NAME
+                          A link in the run image to ~/SOURCE, even when
+                          absent. TOOL is the tool declaring the link.
 
-  Each key but command may be given more than once. The links are made in
+  Each key but command may be given more than once. Config links go in
   the tool's state, so each directory they go into must be in or at one
-  that its home file persists. Links whose file is gone are removed, and
-  what else is there is kept, with a warning for each link that would
+  that its home file persists. Links to missing or excluded files go away.
+  What else is there is kept, with a warning for each link that would
   replace it. The variables and links of each mounted tool with a harness
   file are set up, but only the harness gives the command.
 
@@ -837,7 +843,8 @@ validate_tool_name() {
 # the host variables named by environment lines that are set and not empty
 # to harness_variables,
 # config lines to harness_config_tools, harness_config_sources
-# and harness_config_targets.
+# harness_config_targets and harness_config_exclusions,
+# and links under /etc to harness_links.
 # Only the selected harness gives the command,
 # but another harness mounted as a tool still gets its variables and links.
 read_harness_files() {
@@ -865,8 +872,8 @@ read_harness_files() {
 # Read FILE, the harness file of TOOL, as read_harness_files says.
 # command is a normalized path relative to the tool's directory;
 # environment, a list of variable names;
-# and config, a host directory and the directory its entries are linked into,
-# both home paths, as persisted home paths are given.
+# config gives two home directories and optional names to skip.
+# A link names a home file and its location under /etc/TOOL.
 read_harness_file() {
   declare tool="$1" file="$2"
   declare line key value name source target extra home_path home_kind
@@ -908,10 +915,18 @@ read_harness_file() {
       ;;
     config)
       read -r source target extra <<<"${value}"
-      if [[ -z "${target}" || -n "${extra}" ]]; then
-        warn "${file}:${number}: expected config = SOURCE TARGET"
+      if [[ -z "${target}" ]]; then
+        warn "${file}:${number}: expected config = SOURCE TARGET [EXCLUDE...]"
         return 1
       fi
+      read -r -a names <<<"${extra}"
+      for name in "${names[@]}"; do
+        if [[ "${name}" == */* || "${name}" == . || "${name}" == .. ]]; then
+          warn "${file}:${number}: invalid config exclusion '${name}'"
+          return 1
+        fi
+      done
+      harness_config_exclusions+=("${extra}")
       if ! validate_home_path "${source}"; then
         warn "${file}:${number}: invalid config source"
         return 1
@@ -923,6 +938,22 @@ read_harness_file() {
       fi
       harness_config_targets+=("${home_path}")
       harness_config_tools+=("${tool}")
+      ;;
+    link)
+      read -r source target extra <<<"${value}"
+      name="${target##*/}"
+      if [[ -n "${extra}" || "${target}" != "/etc/${tool}/${name}" ||
+        -z "${name}" || "${name}" == . || "${name}" == .. ]] ||
+        ! validate_home_path "${source}" || [[ "${home_kind}" == directory ]]; then
+        warn "${file}:${number}: expected link = SOURCE /etc/${tool}/NAME"
+        return 1
+      fi
+      if [[ -n "${harness_links["${target}"]:-}" &&
+        "${harness_links["${target}"]}" != "${home}/${source}" ]]; then
+        warn "${file}:${number}: conflicting links at ${target}"
+        return 1
+      fi
+      harness_links["${target}"]="${home}/${source}"
       ;;
     *)
       warn "${file}:${number}: unknown key '${key}'"
@@ -2056,16 +2087,20 @@ write_user_identity() {
   chmod 644 -- "${directory}/etc/passwd" "${directory}/etc/group" || return
 }
 
-# Make the links to the config entries that the harness files ask for,
-# in the state directories of their tools.
+# Schedule system links for the run image and make config links in state.
 link_harness_files() {
   declare -i index
-  declare state_path
+  declare state_path link
+  for link in "${!harness_links[@]}"; do
+    run_links+=("${link}")
+    link_targets["${link}"]="${harness_links["${link}"]}"
+  done
   for index in "${!harness_config_targets[@]}"; do
     find_tool_state_path "${harness_config_tools[index]}" \
       "${harness_config_targets[index]}" || return
     link_config_files "${harness_config_sources[index]}" \
-      "${harness_config_targets[index]}" "${state_path}" || return
+      "${harness_config_targets[index]}" "${state_path}" \
+      "${harness_config_exclusions[index]:-}" || return
   done
 }
 
@@ -2091,13 +2126,25 @@ link_config_files() {
   declare link_prefix entry name link
   link_prefix="$(climb_to_home "${target}")${source}/" || return
 
-  # Drop links from earlier runs whose file has since been removed.
+  declare -a names
+  declare -A excluded=()
+  read -r -a names <<<"$4"
+  for name in "${names[@]}"; do
+    excluded["${name}"]=1
+  done
+
+  # Drop only the exact links we would have made on an earlier run.
   for link in "${config_target}"/* "${config_target}"/.[!.]*; do
     [[ -L "${link}" ]] || continue
     entry="$(readlink -- "${link}")" || return
-    [[ "${entry}" == "${link_prefix}"* ]] || continue
     name="${link##*/}"
-    if [[ ! -e "${config_source}/${name}" ]]; then
+    if [[ "${entry}" != "${link_prefix}${name}" ]]; then
+      if [[ -n "${excluded["${name}"]:-}" ]]; then
+        warn "keeping ${link}: already links to ${entry}"
+      fi
+      continue
+    fi
+    if [[ -n "${excluded["${name}"]:-}" || ! -e "${config_source}/${name}" ]]; then
       rm -f -- "${link}" || return
     fi
   done
@@ -2107,6 +2154,7 @@ link_config_files() {
   for entry in "${config_source}"/* "${config_source}"/.[!.]*; do
     [[ -e "${entry}" ]] || continue
     name="${entry##*/}"
+    [[ -z "${excluded["${name}"]:-}" ]] || continue
     link="${config_target}/${name}"
     link_entry "config '${name}'" "${link}" "${link_prefix}${name}" || return
   done
@@ -3197,6 +3245,8 @@ run() {
   declare harness harness_pin harness_command=''
   declare -a harness_variables=() harness_config_tools=()
   declare -a harness_config_sources=() harness_config_targets=()
+  declare -a harness_config_exclusions=()
+  declare -A harness_links=()
   declare agents_linked=''
   declare user_config persists_home
   declare profile_image_id profile_generation
