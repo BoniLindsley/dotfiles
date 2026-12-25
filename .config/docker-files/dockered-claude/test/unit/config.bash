@@ -169,13 +169,13 @@ test_saving_no_mounts_removes_them() {
   assert_contains "${errors}" 'removed the mounts'
 }
 
-test_saving_in_git_excludes_the_meta_directory() {
+test_saving_in_git_excludes_only_the_launcher_directory() {
   reset_configuration
   git init -q -- "${project_root}"
   capture save_project_option tools uv
   assert_status 0
-  assert_equal /.meta/ "$(tail -n 1 -- "${project_root}/.git/info/exclude")"
-  assert_contains "${errors}" 'excluded /.meta/ from git'
+  assert_equal /.boni/dockered-claude/ "$(tail -n 1 -- "${project_root}/.git/info/exclude")"
+  assert_contains "${errors}" 'excluded /.boni/dockered-claude/ from git'
 }
 
 test_finding_walks_up_from_the_working_directory() {
@@ -259,4 +259,51 @@ test_saving_keeps_given_ports() {
   capture save_project_options
   assert_status 0
   assert_file "${project_config}" $'tools = uv\npublish = 8080 9000'
+}
+
+test_migration_moves_only_the_config_once() {
+  reset_configuration
+  declare old="${project_root}/.meta/dockered-claude/config"
+  workdir="${project_root}/sub"
+  git init -q -- "${project_root}"
+  mkdir -p -- "${old%/*}" "${workdir}"
+  printf '%s\n' '# keep' 'tools = uv' >"${old}"
+  : >"${old%/*}/other"
+  capture find_project_config
+  assert_status 0
+  assert_equal "${project_root}/.boni/dockered-claude/config" "${project_config}"
+  assert_file "${project_config}" $'# keep\ntools = uv'
+  [[ ! -e "${old}" && -f "${old%/*}/other" ]] || fail 'incorrect migration'
+  git -C "${project_root}" check-ignore -q -- "${project_config}" ||
+    fail 'migrated config is visible to git'
+  capture find_project_config
+  assert_status 0
+  assert_equal '' "${errors}"
+}
+
+test_conflicting_project_configs_are_preserved() {
+  reset_configuration
+  workdir="${project_root}"
+  declare old="${project_root}/.meta/dockered-claude/config"
+  mkdir -p -- "${old%/*}"
+  printf '%s\n' 'profile = old' >"${old}"
+  write_config 'profile = new'
+  capture find_project_config
+  assert_status 1
+  assert_contains "${errors}" 'both'
+  assert_file "${old}" 'profile = old'
+  assert_file "${project_config}" 'profile = new'
+}
+
+test_migration_stops_on_a_linked_destination() {
+  reset_configuration
+  workdir="${project_root}"
+  declare old="${project_root}/.meta/dockered-claude/config"
+  mkdir -p -- "${old%/*}" "${project_config%/*}"
+  printf '%s\n' 'profile = old' >"${old}"
+  ln -s -- missing "${project_config}"
+  capture find_project_config
+  assert_status 1
+  assert_file "${old}" 'profile = old'
+  [[ -L "${project_config}" ]] || fail 'link replaced'
 }

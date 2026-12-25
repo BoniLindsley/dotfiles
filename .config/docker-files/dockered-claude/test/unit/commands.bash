@@ -240,9 +240,9 @@ test_tool_build_builds_each_tool_without_the_cache() {
 
 test_build_rebuilds_the_image_and_the_saved_packages() {
   reset_commands
-  mkdir -p -- "${HOME}/project/.meta/dockered-claude"
+  mkdir -p -- "${HOME}/project/.boni/dockered-claude"
   printf '%s\n' 'packages = gdb libssl-dev' \
-    >"${HOME}/project/.meta/dockered-claude/config"
+    >"${HOME}/project/.boni/dockered-claude/config"
   cd -- "${HOME}/project" || return
   # shellcheck disable=SC2329 # Called by build_images.
   build_image() { record_call; }
@@ -342,10 +342,10 @@ test_profile_build_refuses_a_missing_profile() {
 test_build_builds_the_saved_profile() {
   reset_commands
   mkdir -p -- "${project_directory}/profiles/minimal" \
-    "${HOME}/project/.meta/dockered-claude"
+    "${HOME}/project/.boni/dockered-claude"
   : >"${project_directory}/profiles/minimal/Dockerfile"
   printf '%s\n' 'profile = minimal' \
-    >"${HOME}/project/.meta/dockered-claude/config"
+    >"${HOME}/project/.boni/dockered-claude/config"
   cd -- "${HOME}/project" || return
   declare -gA fake_images=()
   fake_build_id=sha256:new

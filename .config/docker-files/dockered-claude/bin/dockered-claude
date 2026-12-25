@@ -111,8 +111,8 @@ Environment:
                           neither --harness nor the project configuration
                           gives one (default: claude-code)
   DOCKERED_CLAUDE_HOME    Host state directory, STATE below (default:
-                          \$XDG_STATE_HOME/dockered-claude or
-                          \$HOME/.local/state/dockered-claude), holding the
+                          \$XDG_STATE_HOME/boni/dockered-claude or
+                          \$HOME/.local/state/boni/dockered-claude), holding the
                           persisted home paths (see Home); Claude Code's
                           ~/.claude is kept in STATE/tools/claude-code/.claude,
                           its configuration file in it as .claude.json
@@ -125,8 +125,9 @@ Environment:
   ANTHROPIC_MODEL
 
 Skills:
-  ~/.config/ai-agents is mounted read-only. When ~/.agents leads to its
-  src, the container's ~/.agents is a link to .config/ai-agents/src;
+  The host ai-agents directory under \$XDG_CONFIG_HOME/boni (default
+  ~/.config/boni) is mounted read-only. When ~/.agents leads to its
+  src, the container's ~/.agents is a link to .config/boni/ai-agents/src;
   otherwise ~/.agents is mounted read-only. Claude Code does not read
   ~/.agents/skills, so claude-code's bin/claude, a start script, symlinks
   each skill there into ~/.claude/skills before it starts Claude Code;
@@ -166,7 +167,8 @@ Home:
   in STATE is created, empty, when a run starts.
 
 User configuration:
-  ~/.config/dockered-claude/config holds settings for all projects as
+  \$XDG_CONFIG_HOME/boni/dockered-claude/config (default
+  ~/.config/boni/dockered-claude/config) holds settings for all projects as
   "KEY = VALUE" lines and # comments, each key given any number of times.
   It is read as data and never run, and is mounted read-only in the
   container when the working directory or a writable mount holds it.
@@ -190,7 +192,10 @@ Project configuration:
   replacing the line for their key (all mount lines, for mounts) and
   keeping all other lines; packages are saved only once their image has
   been built. When there is no file yet, it is created in the main
-  worktree, or else in the working directory. .meta/ is excluded from git through info/exclude unless it is
+  worktree, or else in the working directory.
+  On first use, .meta/dockered-claude/config moves to the new path,
+  even with --no-save. If both files exist, startup stops.
+  .boni/dockered-claude/ is excluded through git info/exclude unless
   ignored already. The directory is mounted read-only in the container,
   since the launcher reads it on the host. Tool builds (tool build)
   neither read nor save it.
@@ -205,7 +210,7 @@ Project configuration:
   mount = PATH[:rw]       A path to mount when no --mount is given,
                           read-only, or writable with :rw (one line per
                           path; a relative PATH is relative to the
-                          directory holding .meta/)
+                          directory holding .boni/)
   publish = PORT...       Ports to publish when no --publish is given
 
 Mounts:
@@ -224,9 +229,9 @@ Mounts:
 
   A mount must not be at, inside or above a persisted home path (such as
   ~/.claude), /opt/tools or system directories such as /usr and /etc; nor
-  at or inside ~/.agents, ~/.config/ai-agents, ~/.config/claude or
+  at or inside ~/.agents, ~/.config/boni/ai-agents, ~/.config/claude or
   ~/.config/git, which the launcher mounts on top of a mount above them;
-  nor be ~/.cache, the working directory or inside .meta/dockered-claude.
+  nor be ~/.cache, the working directory or inside .boni/dockered-claude.
   A project configuration that a writable mount (or the working
   directory) would expose stays read-only: this project's, and one at the
   root of a writable mount. Others deeper inside a writable mount are not
@@ -718,16 +723,17 @@ resolve_paths() {
 
   # The run image makes the home, with only the persisted paths mounted in it.
   home="/home/${username}"
-  state_dir="${DOCKERED_CLAUDE_HOME:-${XDG_STATE_HOME:-${HOME:?}/.local/state}/dockered-claude}"
+  state_dir="${DOCKERED_CLAUDE_HOME:-${XDG_STATE_HOME:-${HOME:?}/.local/state}/boni/dockered-claude}"
   # Persisted paths are stored at their paths in the container,
   # those in the home at persists/home/<user>,
   # leaving room for other absolute paths.
   persists_home="${state_dir}/persists${home}"
   agents_dir="${HOME:?}/.agents"
-  ai_agents_dir="${HOME:?}/.config/ai-agents"
+  declare config_base="${XDG_CONFIG_HOME:-${HOME:?}/.config}/boni"
+  ai_agents_dir="${config_base}/ai-agents"
   git_config_dir="${HOME:?}/.config/git"
   # Resolved, to compare with the resolved paths of writable mounts.
-  user_config="$(realpath -m -- "${HOME:?}/.config/dockered-claude/config")" ||
+  user_config="$(realpath -m -- "${config_base}/dockered-claude/config")" ||
     return
 }
 
@@ -1214,9 +1220,9 @@ select_run_links() {
   done
 }
 
-# When the host's ~/.agents resolves to ~/.config/ai-agents/src,
+# When the host's ~/.agents resolves to ~/.config/boni/ai-agents/src,
 # add the container's ~/.agents to run_links,
-# linking to .config/ai-agents/src, which run_container mounts,
+# linking to .config/boni/ai-agents/src, which run_container mounts,
 # and set agents_linked, so that run_container does not mount ~/.agents.
 select_agents_link() {
   declare agents src
@@ -1225,7 +1231,7 @@ select_agents_link() {
   src="$(realpath -m -- "${ai_agents_dir}/src")" || return
   [[ "${agents}" == "${src}" ]] || return 0
   run_links+=("${home}/.agents")
-  link_targets["${home}/.agents"]=.config/ai-agents/src
+  link_targets["${home}/.agents"]=.config/boni/ai-agents/src
   agents_linked=1
 }
 
@@ -1247,7 +1253,7 @@ set_reserved_paths() {
   done
   mounted_paths+=(
     "${home}/.config/git"
-    "${home}/.config/ai-agents"
+    "${home}/.config/boni/ai-agents"
   )
 }
 
@@ -1709,11 +1715,42 @@ warn_unused_tool_volumes() {
     "remove them with: docker volume rm ${unused[*]}"
 }
 
-declare project_config_path='.meta/dockered-claude/config'
+declare project_config_path='.boni/dockered-claude/config'
 
-# The project configuration is kept with the project's agent state in .meta/,
-# which is excluded from git,
-# so a cloned repository cannot bring its own.
+# Remove this helper and its two calls once all projects have switched.
+migrate_project_config() {
+  declare root="$1" old="$1/.meta/dockered-claude/config"
+  declare target="$1/${project_config_path}" path
+  [[ -e "${old}" || -L "${old}" ]] || return 0
+  if [[ -e "${target}" || -L "${target}" ]]; then
+    warn "both ${old} and ${target} exist"
+    return 1
+  fi
+  for path in "${root}/.meta" "${old%/*}" "${old}" "${root}/.boni" "${target%/*}"; do
+    if [[ -L "${path}" ]]; then
+      warn "cannot migrate project configuration through symlink ${path}"
+      return 1
+    fi
+  done
+  if [[ ! -f "${old}" ]]; then
+    warn "expected a regular file at ${old}"
+    return 1
+  fi
+  if git -C "${root}" ls-files --error-unmatch -- "${old}" >/dev/null 2>&1; then
+    warn "cannot migrate tracked file ${old}"
+    return 1
+  fi
+  exclude_project_config "${root}" || return
+  mkdir -p -- "${target%/*}" || return
+  # mv -n can succeed without moving the file if another writer got there first.
+  mv -nT -- "${old}" "${target}" || return
+  if [[ -e "${old}" ]]; then
+    warn "could not move ${old} to ${target}"
+    return 1
+  fi
+  warn "moved ${old} to ${target}"
+}
+
 # Set project_config to the first one found
 # walking up from the working directory, stopping below $HOME,
 # or else in the main worktree of the git repository;
@@ -1723,6 +1760,7 @@ find_project_config() {
   home_host="$(cd -- "${HOME:?}" && pwd -P)" || return
 
   while [[ "${directory}" != / && "${directory}" != "${home_host}" ]]; do
+    migrate_project_config "${directory}" || return
     if [[ -f "${directory}/${project_config_path}" ]]; then
       project_config="${directory}/${project_config_path}"
       return 0
@@ -1733,6 +1771,7 @@ find_project_config() {
   if common_dir="$(git -C "${workdir}" rev-parse --path-format=absolute \
     --git-common-dir 2>/dev/null)" && [[ "${common_dir}" == */.git ]]; then
     main_worktree="${common_dir%/.git}"
+    migrate_project_config "${main_worktree}" || return
   fi
   project_config="${main_worktree:-${workdir}}/${project_config_path}"
 }
@@ -1895,12 +1934,12 @@ read_project_config_lines() {
 }
 
 # Write config_lines to project_config,
-# creating its directory and excluding .meta/ from git.
+# creating its directory and excluding .boni/dockered-claude/ from git.
 write_project_config() {
   declare directory="${project_config%/*}" temporary
 
   mkdir -p -- "${directory}" || return
-  exclude_meta_directory "${project_root}" || return
+  exclude_project_config "${project_root}" || return
 
   # Written to a temporary file in the same directory
   # and renamed over the configuration,
@@ -1986,19 +2025,19 @@ save_project_mounts() {
   fi
 }
 
-# Exclude .meta/ at root from git through info/exclude,
+# Exclude .boni/dockered-claude/ at root from git through info/exclude,
 # which is not itself tracked,
-# unless root is not in a work tree or .meta/ is ignored already.
-exclude_meta_directory() {
+# unless root is not in a work tree or .boni/dockered-claude/ is ignored already.
+exclude_project_config() {
   declare root="$1" exclude prefix
   git -C "${root}" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
-  git -C "${root}" check-ignore -q -- .meta/ && return 0
+  git -C "${root}" check-ignore -q -- .boni/dockered-claude/ && return 0
   prefix="$(git -C "${root}" rev-parse --show-prefix)" || return
   exclude="$(git -C "${root}" rev-parse --path-format=absolute \
     --git-path info/exclude)" || return
   mkdir -p -- "${exclude%/*}" || return
-  printf '/%s.meta/\n' "${prefix}" >>"${exclude}" || return
-  warn "excluded /${prefix}.meta/ from git in ${exclude}"
+  printf '/%s.boni/dockered-claude/\n' "${prefix}" >>"${exclude}" || return
+  warn "excluded /${prefix}.boni/dockered-claude/ from git in ${exclude}"
 }
 
 # Print each tool, with its generations for the profile, newest first,
@@ -2907,7 +2946,7 @@ run_container() {
 
   if [[ -d "${ai_agents_dir}" ]]; then
     docker_args+=(
-      --mount "type=bind,src=${ai_agents_dir},dst=${home}/.config/ai-agents,readonly"
+      --mount "type=bind,src=${ai_agents_dir},dst=${home}/.config/boni/ai-agents,readonly"
     )
   fi
   if [[ -z "${agents_linked}" && -d "${agents_dir}" ]]; then
