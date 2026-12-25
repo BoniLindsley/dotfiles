@@ -18,7 +18,7 @@ from . import VERSION, common, files, user_repository
 # Only the directories are made on the host:
 # git run there would obey configuration that agents can write.
 _AGENT_DIRECTORIES = (common.AGENT, common.BUNDLES)
-_CONFIG = (".meta", "dockered-claude", "config")
+_CONFIG = (".boni", "dockered-claude", "config")
 # Far more than options need.
 _CONFIG_LIMIT = 64 * 1024
 
@@ -241,7 +241,10 @@ class _Chat:
                 " unless this project's agents need that repository."
             ).format(number, files.shown(_CONFIG), common.clean(line))
         if not self.chat_found:
-            yield "Exclude /.meta/ in the repository's .git/info/exclude."
+            yield (
+                "Verify /.boni/repo-chat/ and /.boni/dockered-claude/"
+                " in the repository's .git/info/exclude."
+            )
         if not self.repository_found:
             # The user's clone is theirs: no tool needs to know where.
             yield "Reply in a clone of the repository, wherever you like:"

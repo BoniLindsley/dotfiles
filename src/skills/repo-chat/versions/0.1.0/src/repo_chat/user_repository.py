@@ -35,7 +35,7 @@ ASK_FOR_INIT = (
 
 
 def repositories_directory() -> str:
-    """Return the directory of the user's repositories, from HOME."""
+    """Return the user's repository directory under the XDG data home."""
     home = os.environ.get("HOME", "")
     if (
         not os.path.isabs(home)
@@ -48,7 +48,15 @@ def repositories_directory() -> str:
         )
     # Joined as bin/repo-chat joins it, which compares link targets as text.
     # In a directory of their own, leaving repo-chat/ room for other data.
-    return home + "/.local/share/ai-agents/repo-chat/repositories"
+    data = os.environ.get("XDG_DATA_HOME", "")
+    if not os.path.isabs(data):
+        data = home + "/.local/share"
+    data = data.rstrip("/")
+    if os.path.normpath(data or "/") != (data or "/") or (
+        common.clean(data) != data
+    ):
+        raise common.ChatError("use a simple absolute XDG_DATA_HOME")
+    return data + "/boni/repo-chat/repositories"
 
 
 def path(repositories: str, name: str) -> str:

@@ -19,8 +19,8 @@ or, in a clone of a chat's repository, as for \`sync\`, that chat's.
 
 The version is \`ai-agents.repo-chat.version\` in the Git config
 of the user's repository, ${repositories_dir}/NAME.repo-chat.git.
-In a project's root, with .meta/repo-chat/,
-the repository is found through the link .meta/repo-chat/user,
+In a project's root, with .boni/repo-chat/,
+the repository is found through the link .boni/repo-chat/user,
 which must name it in exactly that form,
 and its \`ai-agents.repo-chat.project\` must be the current directory.
 Elsewhere, it is the origin of the Git checkout
@@ -109,7 +109,7 @@ repository_version() {
 project_version() {
   declare project link target config repository_project
   project="$(pwd -P)" || return
-  link="${project}/.meta/repo-chat/user"
+  link="${project}/.boni/repo-chat/user"
   if [[ ! -L "${link}" ]]; then
     warn "no link ${link}: run \`${script_name} init\` on the host"
     return 1
@@ -146,7 +146,7 @@ project_version() {
 not_a_chat() {
   declare directory="$1"
   shift
-  warn "${directory} is neither a project's root, with .meta/repo-chat/," \
+  warn "${directory} is neither a project's root, with .boni/repo-chat/," \
     "nor in a clone of a chat's repository: $*;" \
     "to set a project's chat up, run \`${script_name} init\` in its root," \
     "on the host"
@@ -195,8 +195,8 @@ run() {
   declare version tool
   if [[ "${args[0]}" == init ]]; then
     version="$(latest_version)" || return
-  # A project's root has .meta/repo-chat/, even when it is not set up right.
-  elif [[ -e .meta/repo-chat || -L .meta/repo-chat ]]; then
+  # A project's root has .boni/repo-chat/, even when it is not set up right.
+  elif [[ -e .boni/repo-chat || -L .boni/repo-chat ]]; then
     version="$(project_version)" || return
   else
     version="$(clone_version)" || return
@@ -214,7 +214,14 @@ main() {
   script_name="$(basename -- "${BASH_SOURCE[0]}")" || return
   skill_dir="$(realpath -- "${BASH_SOURCE[0]}")" || return
   skill_dir="${skill_dir%/*/*}"
-  repositories_dir="${HOME}/.local/share/ai-agents/repo-chat/repositories"
+  declare data="${XDG_DATA_HOME:-}"
+  if [[ "${data}" != /* ]]; then
+    data="${HOME}/.local/share"
+  fi
+  while [[ "${data}" == */ ]]; do
+    data="${data%/}"
+  done
+  repositories_dir="${data}/boni/repo-chat/repositories"
 
   declare -A kwargs=()
   declare -a args=()

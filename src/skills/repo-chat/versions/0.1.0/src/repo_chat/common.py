@@ -34,7 +34,7 @@ BUNDLE_LIMIT = 16 * 1024 * 1024
 # The chat's directory below a project, and what init makes in it:
 # the link to the user's repository,
 # and the directories of the agent's repository and of its bundles.
-CHAT = (".meta", "repo-chat")
+CHAT = (".boni", "repo-chat")
 USER = "user"
 AGENT = "agent"
 BUNDLES = "bundles"

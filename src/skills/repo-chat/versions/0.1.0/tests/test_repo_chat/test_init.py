@@ -85,7 +85,7 @@ class InitTest(base.ChatTest):
         self.assertEqual(
             os.readlink(self.chat("user")),
             os.environ["HOME"]
-            + "/.local/share/ai-agents/repo-chat/repositories"
+            + "/.local/share/boni/repo-chat/repositories"
             + "/flipbot.repo-chat.git",
         )
         for path in (repository, self.chat("agent"), self.chat("bundles")):
@@ -101,6 +101,24 @@ class InitTest(base.ChatTest):
                 "wherever you like:\n    git clone {}\n".format(repository)
             )
         )
+
+    def test_custom_home_leaves_old_config_alone(self) -> None:
+        old = os.path.join(self.project, ".meta", "dockered-claude")
+        os.makedirs(old)
+        config = os.path.join(old, "config")
+        with open(config, "w") as file:
+            file.write("old")
+        data = self.path("data dir")
+        os.environ["XDG_DATA_HOME"] = data + "/"
+        self.repositories = os.path.join(
+            data, "boni", "repo-chat", "repositories"
+        )
+        self.ok("init")
+        self.ok("init")
+        self.assertEqual(os.readlink(self.chat("user")), self.repository_path())
+        self.assertEqual(self.read_config(), self.mount_line())
+        with open(config) as file:
+            self.assertEqual(file.read(), "old")
 
     def test_makes_a_missing_config(self) -> None:
         self.ok("init")
@@ -328,7 +346,7 @@ class InitTest(base.ChatTest):
         with open(self.chat("user", "keep"), "w") as file:
             file.write("Kept.\n")
         err = self.bad("init")
-        self.assertIn(os.path.join(".meta", "repo-chat", "user"), err)
+        self.assertIn(os.path.join(".boni", "repo-chat", "user"), err)
         self.assertEqual(os.listdir(self.chat("user")), ["keep"])
         shutil.rmtree(self.chat("user"))
         with open(self.chat("user"), "w") as file:
@@ -358,10 +376,10 @@ class InitTest(base.ChatTest):
             file.write("Kept.\n")
         for number, (parts, target) in enumerate(
             (
-                ((".meta",), victim),
-                ((".meta", "repo-chat"), victim),
-                ((".meta", "dockered-claude"), victim),
-                ((".meta", "dockered-claude", "config"), victim_file),
+                ((".boni",), victim),
+                ((".boni", "repo-chat"), victim),
+                ((".boni", "dockered-claude"), victim),
+                ((".boni", "dockered-claude", "config"), victim_file),
             )
         ):
             with self.subTest(parts=parts):

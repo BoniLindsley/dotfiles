@@ -466,3 +466,11 @@ Where each part lives is in each version's `layout.md`.
     Then, on the rename to "thread":
     "since session means two different things,
     I am not sure the replacement can be entirely mechanical."
+- **D-25** `[accepted]` Use the boni namespace in 0.1.0.
+  - User, 2026-12-25: "Reference dockered-claude config in the new location
+    if needed. The actual implementation migration for that config
+    will be done elsewhere."
+    The user approved changing the project and repository paths together.
+  - Start fresh under `.boni/repo-chat/` and the XDG data home.
+    The host, clone and agent need the same absolute repository path.
+    Keep Git configuration keys and refs unchanged.

@@ -28,6 +28,14 @@ and `repo-chat COMMAND --help` a command.
 
 ## Load
 
+Before host setup, have the user verify that the launcher reads
+`.boni/dockered-claude/config` and uses the same absolute XDG data home.
+Check for tracked files under `.boni/repo-chat/` and
+`.boni/dockered-claude/` first.
+Exclude both directories locally and verify each rule
+as the standing instructions require.
+See [the layout](versions/0.1.0/layout.md) for paths and mounts.
+
 Run `repo-chat --version`.
 
 - It prints `repo-chat <version>`:

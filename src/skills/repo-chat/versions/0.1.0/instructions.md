@@ -49,15 +49,15 @@ and a new thread starts only when the user asks for one.
 
 1. Write the message, and any documents,
    with the agent's file-writing tool,
-   in `.meta/repo-chat/drafts/<thread>/`:
+   in `.boni/repo-chat/drafts/<thread>/`:
    the message as `message.md`,
    each document under the name it is to have in the thread.
    Write them in parallel, or in the same turn as the call that sends.
 2. Send them all at once:
 
    ```sh
-   repo-chat send <thread> .meta/repo-chat/drafts/<thread>/message.md \
-     .meta/repo-chat/drafts/<thread>/<document>.md ...
+   repo-chat send <thread> .boni/repo-chat/drafts/<thread>/message.md \
+     .boni/repo-chat/drafts/<thread>/<document>.md ...
    ```
 
    It appends the message to `chat.md` under `## Agent`,

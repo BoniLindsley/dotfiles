@@ -41,7 +41,7 @@ class NewTest(base.ChatTest):
         self.assertEqual(self.ok("new", "late"), "late-" + base.TODAY + "\n")
 
     def test_keeps_threads_in_a_bare_repository_of_its_own(self) -> None:
-        # Found by searching up from .meta/repo-chat/agent,
+        # Found by searching up from .boni/repo-chat/agent,
         # the project's repository would take the agent's branches.
         subprocess.check_call(["git", "init", "-q", self.project])
         self.ok("new", "first-question")
@@ -92,7 +92,7 @@ class NewTest(base.ChatTest):
         with open(self.chat("agent", "notes.md"), "w") as file:
             file.write("Mine.\n")
         err = self.bad("new", "first-question")
-        self.assertIn(".meta/repo-chat/agent is not", err)
+        self.assertIn(".boni/repo-chat/agent is not", err)
         self.assertEqual(os.listdir(self.chat("agent")), ["notes.md"])
 
     def test_needs_the_user_link(self) -> None:
