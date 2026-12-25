@@ -134,10 +134,18 @@ so that one sender cannot suppress another's mail.
 
 ## Layout and delivery
 
-Agreed. Details below are proposed.
+`mailroom` and `amail` share one private host directory.
+A nonempty `MAILROOM_HOME` selects the entire directory.
+Use an absolute path so it stays the same in every project.
+
+With `MAILROOM_HOME` unset or empty, the layout below is the default.
+An absolute `XDG_DATA_HOME` replaces `~/.local/share`.
+Both commands warn and ignore a relative `XDG_DATA_HOME`.
 
 ```text
-~/.local/share/mailroom/        host only
+~/.local/share/boni/mailroom/   host only
+  user/                         user's Maildir, if initialised
+  maildirs/user -> ../user      relative link made by mailroom init --user
   maildirs/planner -> <planner directory>/.meta/maildir
   maildirs/flipbot -> <flipbot>/.meta/maildir
   lock                          one pass at a time
@@ -149,8 +157,17 @@ Agreed. Details below are proposed.
   .Outbox/ .Sent/ .Refused/ .Archive/    ordinary Maildir folders
 ```
 
+Before upgrading, stop delivery and point every host command,
+including older versions, at the same directory.
+Even `deliver` can create an empty registry and log.
+Each directory has its own lock and delivery history,
+so commands using different directories can deliver the same message twice.
+
+Keep the host directory out of agent mounts.
+An agent with write access to `user/` could send mail as the user.
 Agents use `./.meta/maildir` and never see the symlinks.
-`mailroom deliver` makes one pass on the host, by hand or on a timer.
+
+The user runs `mailroom deliver` on the host for one delivery pass.
 For each message in each outbox it:
 
 1. copies it out and checks it;

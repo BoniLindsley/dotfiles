@@ -87,9 +87,9 @@ Read before proposing a change to it; not needed to use it.
   - Change: commands `send`, `reply`, `check`, `list`, `read`, `handled`,
     `status`, `init` and `deliver`; `bin/amail` runs `mailroom.amail`,
     which takes the earlier options and runs the same commands.
-    Its home, environment variables and hint file follow the name:
-    `~/.local/share/mailroom`, `MAILROOM_HOME`, `MAILROOM_ARCHIVE`,
-    `mailroom-name`.
+    Its environment variables and hint file follow the name
+    (`MAILROOM_HOME`, `MAILROOM_ARCHIVE` and `mailroom-name`).
+    D-10 changes the host directory.
   - Reason: user, 2026-12-04: "Suggest another name for the package.
     Use normal `<command>` instead of `mailx` flag commands.
     Have `amail` run a `<package>.amail` that forwards to equivalent
@@ -99,3 +99,14 @@ Read before proposing a change to it; not needed to use it.
     `postbox`, which names only the mailbox;
     names for the planner alone, wrong once other routes come.
   - Cost: two command lines to keep equal, which `test_amail.py` checks.
+- **D-10** `[accepted]` Both host commands use `boni/mailroom/`
+  under the XDG data directory, normally `~/.local/share/`.
+  - The user agreed on 2026-12-24 to move host data
+    into the `boni` namespace independently of project mailboxes.
+    A nonempty `MAILROOM_HOME` still selects the entire directory.
+  - Choosing by configuration alone keeps the location predictable
+    even when an earlier installation left files behind.
+  - Each home has its own lock and delivery history.
+    Commands that disagree on the home can process the same queue twice.
+    Existing installations need to move the whole home
+    or set the override before switching.
