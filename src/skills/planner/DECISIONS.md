@@ -123,3 +123,9 @@ Read before proposing a change to it; not needed to use it.
   - The user agreed on 2026-12-25 to exclude each skill's own directory.
     Exclude `/.boni/mailroom/` before setup so other files stay visible.
     The agent handles Git in the checkout because of D-8.
+- **D-12** `[accepted]` Follow the new record and shared draft paths.
+  - User, 2026-12-25: "Instead of the staged approach,
+    consider replacing them all in one go."
+    The user approved a joint change.
+    The record skill handles its own upgrade.
+    Leave shared drafts to the user and avoid starting another copy.

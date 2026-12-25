@@ -81,7 +81,7 @@ git -C restored.git fetch <copied>/<project>.bundle '+refs/*:refs/*'
 Tried on one project: code, record branch and 19 stable-ID notes restored.
 `git clone` of the bundle restores the branches but **not the notes**.
 The bundle omits uncommitted and untracked files,
-including project mail and `.meta/` outside the record.
+including project mail and other state under `.boni/` and `.meta/`.
 
 ## Step 5
 

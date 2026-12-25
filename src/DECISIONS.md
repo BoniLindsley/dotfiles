@@ -314,3 +314,14 @@ Records start on 2026-10-27; earlier reasons were not kept.
     Each writer must arrange its exclusion before creating state.
     Keep `/.meta/` until narrower rules cover the remaining files
     and older tools no longer depend on it.
+- **D-19** `[accepted]` Switch project state paths together.
+  - User, 2026-12-25: "Instead of the staged approach, consider replacing
+    them all in one go. Versioned skills can do the migration automatically."
+    The user approved one release with automatic first-use upgrades
+    for compatible records and backlogs.
+  - Check both roots for the backlog marker and entries.
+    A move can stop between the two renames.
+    Leave shared drafts for the user to move when needed.
+    Discovery in the current directory avoids installing a parent's drafts.
+  - Keep the exclusions in D-18.
+    The launcher handles its own config migration.

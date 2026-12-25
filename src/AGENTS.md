@@ -54,30 +54,34 @@ A project's own `AGENTS.md` adds to these.
 
 ## Project state
 
-- Keep agent state at the project root.
-  Keep objectives records, the instruction backlog and drafts for review
-  under `.meta/`.
-  Tools I run may keep their own configuration there too,
-  such as `.meta/dockered-claude/config`,
-  and skills their own state in `.meta/<skill-name>/`.
-  Mailroom is the exception.
+- Keep agent state under `.boni/` at the project root.
+  Use `objectives/` for records, `instruction-backlog.md` and
+  `instruction-backlog/` for corrections and `drafts/` for review.
+  Skills may keep their own state in `.boni/<skill-name>/`.
+  Follow each skill's first-use migration.
+  Leave older formats at their original paths pending explicit conversion.
   Keep project mail in `.boni/mailroom/maildir/` until handled,
   then only as long as convenient.
   Nothing backs it up, so what matters goes into a record.
   Do not add other state files or directories to the project tree.
-- In Git, use `.git/info/exclude` for agent state.
-  Keep `/.meta/` excluded.
-  Before creating state under `.boni/`, check for tracked files,
-  add a rule for the skill's own directory, such as `/.boni/mailroom/`,
-  and verify it with `git check-ignore -v`.
+- In Git, before creating state, check for tracked paths with
+  `git ls-files -- <paths>` and stop if any are tracked.
+  Add only the relevant rules to the common Git directory's
+  `info/exclude`, such as `/.boni/drafts/` or `/.boni/mailroom/`.
+  Verify each with `git check-ignore -v`.
+  Keep existing `/.meta/` rules for remaining files.
   Do not exclude all of `.boni/` or edit `.gitignore` for agent state.
-- Do not edit tool configuration under `.meta/`;
-  propose changes as a draft in `.meta/drafts/` instead.
-- Before the first reply of a session, and again after compaction,
-  if `.meta/instruction-backlog.md` exists in the project root,
-  load the instruction-backlog skill.
-  Check for the file with `ls`;
-  do not rely on git, which may ignore the file or its directory.
+- Do not edit tool configuration such as `.boni/dockered-claude/config`.
+  Propose changes as drafts in `.boni/drafts/`.
+  Before writing any shared draft, check for `.meta/drafts/`.
+  If present, let me move it or reconcile both copies first.
+  Check outstanding references and reminders after a move.
+- Before the first reply of a session and again after compaction,
+  use `ls -d` to check for both `instruction-backlog.md` and
+  `instruction-backlog/` under both `.boni/` and `.meta/`.
+  Load the instruction-backlog skill if any part exists.
+  Report errors other than absence and resolve them before proceeding.
+  Git may ignore this state.
 - When a task or objective is done
   and the session's context has grown long,
   bring the project record up to date for a fresh session
@@ -99,12 +103,12 @@ A project's own `AGENTS.md` adds to these.
   proves wrong, missing or unclear,
   record it when it happens:
   in the objectives record if it concerns only the current work,
-  otherwise in the instruction backlog under `.meta/`.
+  otherwise in the instruction backlog under `.boni/`.
   The instruction-backlog skill describes how.
 - Backlog entries in my words override the skill or file they target,
   where they apply, as the instruction-backlog skill loads them.
 - Never edit a skill or an `AGENTS.md` file without my approval.
-  Ask whether to write a modified version in `.meta/drafts/`
+  Ask whether to write a modified version in `.boni/drafts/`
   instead of updating the file in place.
 - When writing instructions for agents,
   such as a skill, an `AGENTS.md` file, a prompt for another agent
