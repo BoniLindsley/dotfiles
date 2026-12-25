@@ -3,17 +3,18 @@
 Each backlog follows the release of this skill
 it was started or last upgraded with, named in its version,
 which `version.sh` prints.
-Every release is kept in full in `versions/<version>/`,
-so that installing a newer release changes no backlog.
+Every release is kept in full in `versions/<version>/`.
 
 ## Upgrade a backlog
 
-Only when the user asks:
-follow, in order, the `converting.md` of each version
+The [first-use migration to 3.3.0](versions/3.3.0/converting.md)
+runs automatically for the compatible versions listed there.
+For other upgrades wait for the user's request,
+then follow, in order, the `converting.md` of each version
 after the backlog's, up to the one the user names, or the latest.
 Judgment is allowed; ask the user where a step cannot decide.
-Each step writes the backlog's version last,
-so that an interrupted upgrade leaves a backlog that still loads.
+Each step writes the version last.
+For an interrupted move follow the target release's recovery instructions.
 
 ## Release a new version
 

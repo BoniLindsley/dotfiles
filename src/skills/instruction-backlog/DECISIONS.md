@@ -158,3 +158,11 @@ Records start at 2.0.0; earlier reasons were not kept.
     Reminders must look in the same place as the planner.
   - A backlog pinned to 3.1.0 retains its original check
     until the user requests an upgrade.
+- **D-8** `[accepted]` 3.3.0 moves the marker and entries on first use.
+  - User, 2026-12-25: "Versioned skills can do the migration automatically."
+    The user approved upgrading 3.0.0 through 3.2.0 automatically,
+    including the newer reminder behaviour.
+    Converting 2.1.0 still needs judgement.
+  - Check both project roots for incomplete moves before loading.
+    Stop on conflicting copies so no correction disappears.
+    Shared drafts move separately, by hand.

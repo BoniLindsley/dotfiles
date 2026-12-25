@@ -5,12 +5,13 @@ __help() {
 Usage: ${script_name} [--help] [PROJECT]
 
 Print the description of each instruction backlog entry in effect
-in PROJECT, by default the current directory, as version 3.2.0 keeps them:
-entries in .meta/instruction-backlog/
+in PROJECT, by default the current directory, as version 3.3.0 keeps them:
+entries in .boni/instruction-backlog/
 whose decisions.md starts with "status: active" or "status: drafted".
 Fails, after printing the rest, when an entry has no known status
-or an entry in effect has no description.md.
+or an entry in effect lacks its description or instructions.
 
+  --check-directory DIR   Validate a backlog directly before migration
   -h, --help              Show this help
 HELP
 }
@@ -26,6 +27,7 @@ parse_arguments() {
     shift
     case "${argument}" in
     -h | --help) kwargs[help]=1 ;;
+    --check-directory) kwargs[check]=1 ;;
     --)
       args+=("$@")
       break
@@ -37,6 +39,10 @@ parse_arguments() {
     *) args+=("${argument}") ;;
     esac
   done
+  if [[ -n "${kwargs[check]+defined}" && ${#args[@]} != 1 ]]; then
+    warn "expected a backlog directory"
+    return 1
+  fi
   if ((${#args[@]} > 1)); then
     warn "expected at most one PROJECT"
     return 1
@@ -47,8 +53,11 @@ parse_arguments() {
 # in the PROJECT in args, or in the current directory.
 # Entries are in ID order, since IDs have three digits.
 run() {
-  declare directory="${args[0]:-.}/.meta/instruction-backlog"
+  declare directory="${args[0]:-.}/.boni/instruction-backlog"
   declare entry id status
+  if [[ -n "${kwargs[check]+defined}" ]]; then
+    directory="${args[0]}"
+  fi
   declare -i failed=0
 
   if ! [[ -d "${directory}" ]]; then
@@ -56,10 +65,14 @@ run() {
     return 1
   fi
 
-  for entry in "${directory}"/I-*/; do
-    # An unmatched glob stays as written.
-    [[ -d "${entry}" ]] || continue
-    entry="${entry%/}"
+  for entry in "${directory}"/I-*; do
+    [[ -e "${entry}" || -L "${entry}" ]] || continue
+    if [[ ! -d "${entry}" || -L "${entry}" ||
+      -L "${entry}/decisions.md" || -L "${entry}/description.md" ||
+      -L "${entry}/instructions.md" ]]; then
+      warn "invalid entry: ${entry}"
+      return 1
+    fi
     id="${entry##*/}"
 
     if ! [[ -f "${entry}/decisions.md" ]]; then
@@ -83,6 +96,12 @@ run() {
       failed=1
       continue
     fi
+    if [[ ! -f "${entry}/instructions.md" ]]; then
+      warn "${id}: missing instructions.md"
+      failed=1
+      continue
+    fi
+    [[ -z "${kwargs[check]+defined}" ]] || continue
     printf '%s [%s]\n' "${id}" "${status#status: }"
     cat -- "${entry}/description.md" || return
     printf '\n'

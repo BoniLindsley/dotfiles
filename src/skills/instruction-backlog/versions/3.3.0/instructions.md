@@ -1,4 +1,4 @@
-# Instruction backlog 3.2.0
+# Instruction backlog 3.3.0
 
 Agents never edit skills or the user's `AGENTS.md`,
 and a project's `AGENTS.md` changes only with the user's approval.
@@ -25,19 +25,25 @@ so do not use it in place of the backlog.
 
 ## The backlog
 
-The backlog is the directory `.meta/instruction-backlog/`,
-beside an empty file `.meta/instruction-backlog.md`
+The backlog is the directory `.boni/instruction-backlog/`,
+beside an empty file `.boni/instruction-backlog.md`
 that tells a session start, by name alone, to load this skill,
-with `.meta/` at the root of the project,
+with `.boni/` at the root of the project,
 or in the working directory without one.
-`.meta/` holds agent state for the project.
-In git, keep it out of commits
-through `.git/info/exclude`, not `.gitignore`,
-adding the line only if it is missing:
+`.boni/` holds agent state for the project.
+In Git, run `git ls-files -- .boni/instruction-backlog{,.md}`
+in Bash at the project root before creating a backlog.
+Stop if anything is tracked.
+Add both rules to the common Git directory's local exclusions
+and verify them before writing.
 
 ```sh
 exclude="$(git rev-parse --git-common-dir)/info/exclude"
-grep -qxF '/.meta/' "$exclude" || echo '/.meta/' >> "$exclude"
+mkdir -p "$(dirname "$exclude")"
+for rule in /.boni/instruction-backlog/ /.boni/instruction-backlog.md; do
+  grep -qxF "$rule" "$exclude" || printf '\n%s\n' "$rule" >> "$exclude"
+done
+git check-ignore -v -- .boni/instruction-backlog/probe .boni/instruction-backlog.md
 ```
 
 `git clean -fdx` deletes excluded files, so it would delete the backlog.
@@ -48,9 +54,9 @@ If it cannot be written,
 say so and give the entry in the reply instead.
 
 ```text
-.meta/instruction-backlog.md      Empty: marks that there is a backlog.
-.meta/instruction-backlog/
-  version                 3.2.0: the skill version the backlog follows.
+.boni/instruction-backlog.md      Empty: marks that there is a backlog.
+.boni/instruction-backlog/
+  version                 3.3.0: the skill version the backlog follows.
   I-004/description.md    Always read while in effect: target, and when it applies.
   I-004/instructions.md   Read when it applies: the override.
   I-004/decisions.md      Read when recording or resolving: status, findings, reasons.
@@ -58,9 +64,9 @@ say so and give the entry in the reply instead.
 
 Start a new backlog by writing its `version` file,
 one line holding this version,
-then creating `.meta/instruction-backlog.md`, empty.
+then creating `.boni/instruction-backlog.md`, empty.
 Keep both while the backlog has no entries.
-Change it only by upgrading the backlog, at the user's request.
+For upgrades follow the skill’s [version policy](../../versions.md).
 
 ## Decision records
 
@@ -82,7 +88,7 @@ Print the description of each entry in effect
 with this version's `load.sh`, run from the project root:
 
 ```sh
-bash <this skill's directory>/versions/3.2.0/load.sh
+bash <this skill's directory>/versions/3.3.0/load.sh
 ```
 
 Where a description applies to the work at hand,
@@ -148,10 +154,12 @@ An entry that needs more is probably several entries.
 An agent's finding becomes `active` only when the user approves it.
 
 Find the entries for one target across projects,
-then read each one's status:
+including backlogs still awaiting migration.
+Read each one's status:
 
 ```sh
-find ~ -path '*/.meta/instruction-backlog/I-*/description.md' \
+find ~ \( -path '*/.boni/instruction-backlog/I-*/description.md' -o \
+  -path '*/.meta/instruction-backlog/I-*/description.md' \) \
   -exec grep -lx 'Target: skill:objectives-record' {} +
 ```
 
@@ -159,16 +167,23 @@ Do not interrupt the user's request to discuss entries.
 
 ## Resolve
 
-When the user asks to address the backlog:
+When the user asks to address the backlog,
+first check whether `.meta/drafts/` still exists.
+If so, let the user move or reconcile shared drafts before drafting.
+Check outstanding draft paths with the user after a move.
+Keep historical notes and sent messages as written.
+Add the current path to affected entries and flag stale reminders.
+Before writing drafts in Git, check for tracked files,
+exclude `/.boni/drafts/` locally and verify the rule.
 
 1. Group the entries `proposed` or `active` by target
    and propose each change.
 2. Write each change as a draft, even with the user's approval,
    for the user to install:
    for a skill, a copy of its whole directory
-   in `.meta/drafts/skills/<name>/`;
+   in `.boni/drafts/skills/<name>/`;
    for the user's `AGENTS.md`, a copy with its `DECISIONS.md`
-   in `.meta/drafts/user-agents/`.
+   in `.boni/drafts/user-agents/`.
    A project's `AGENTS.md` changes in place,
    only with the user's approval.
 3. Follow the target's own conventions:
@@ -180,7 +195,7 @@ When the user asks to address the backlog:
    and the change from its `instructions.md`.
    Set each entry's status to `drafted` or `rejected`,
    noting for `drafted` the draft and the version it starts from,
-   for example "drafted: `.meta/drafts/skills/objectives-record/`, from 4.0.0".
+   for example "drafted: `.boni/drafts/skills/objectives-record/`, from 4.0.0".
 5. Where the project has a mailbox at `.boni/mailroom/maildir/`
    and the planner skill is installed,
    offer to mail the planner a reminder for each draft,
@@ -192,8 +207,8 @@ When the user asks to address the backlog:
 
    ```text
    Note for the planner, from myproject, 2026-12-05:
-   - myproject:I-004 Integrate .meta/drafts/skills/objectives-record/, from 4.0.0: keep the index short.
-   - myproject:I-007 Integrate .meta/drafts/skills/objectives-record/, from 4.0.0: rejected, list only open entries.
+   - myproject:I-004 Integrate .boni/drafts/skills/objectives-record/, from 4.0.0: keep the index short.
+   - myproject:I-007 Integrate .boni/drafts/skills/objectives-record/, from 4.0.0: rejected, list only open entries.
    ```
 
    Send it as that skill's `project.md` says under "Replying",
