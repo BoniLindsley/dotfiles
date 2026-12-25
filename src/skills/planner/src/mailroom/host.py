@@ -7,6 +7,7 @@
 import contextlib
 import fcntl
 import os
+import sys
 import uuid
 
 from typing import Iterator, Union
@@ -18,9 +19,20 @@ MAIL_SUFFIX = os.path.join("/.meta", "maildir")
 
 
 def mailroom_home() -> str:
-    default = os.path.join("~", ".local", "share", "mailroom")
-    path = os.environ.get("MAILROOM_HOME") or os.path.expanduser(default)
-    return os.path.abspath(path)
+    override = os.environ.get("MAILROOM_HOME")
+    if override:
+        return os.path.abspath(override)
+
+    data = os.environ.get("XDG_DATA_HOME")
+    if data and not os.path.isabs(data):
+        common.write_text(
+            "warning: ignoring relative XDG_DATA_HOME, using ~/.local/share\n",
+            sys.stderr,
+        )
+        data = None
+    if not data:
+        data = os.path.expanduser("~/.local/share")
+    return os.path.abspath(os.path.join(data, "boni", "mailroom"))
 
 
 @contextlib.contextmanager
