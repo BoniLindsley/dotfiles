@@ -152,3 +152,9 @@ Records start at 2.0.0; earlier reasons were not kept.
     so the backlog's overrides were not loaded.
     User, 2026-12-14: "Agreed."
   - Cost: the copy must change with the objectives-record skill's.
+- **D-7** `[accepted]` 3.2.0 checks `.boni/mailroom/maildir/`
+  before offering a planner reminder.
+  - The user approved the project mailbox move on 2026-12-25.
+    Reminders must look in the same place as the planner.
+  - A backlog pinned to 3.1.0 retains its original check
+    until the user requests an upgrade.

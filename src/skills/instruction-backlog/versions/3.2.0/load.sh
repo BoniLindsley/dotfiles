@@ -5,7 +5,7 @@ __help() {
 Usage: ${script_name} [--help] [PROJECT]
 
 Print the description of each instruction backlog entry in effect
-in PROJECT, by default the current directory, as version 3.1.0 keeps them:
+in PROJECT, by default the current directory, as version 3.2.0 keeps them:
 entries in .meta/instruction-backlog/
 whose decisions.md starts with "status: active" or "status: drafted".
 Fails, after printing the rest, when an entry has no known status

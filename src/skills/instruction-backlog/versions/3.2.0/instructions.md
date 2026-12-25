@@ -1,4 +1,4 @@
-# Instruction backlog 3.1.0
+# Instruction backlog 3.2.0
 
 Agents never edit skills or the user's `AGENTS.md`,
 and a project's `AGENTS.md` changes only with the user's approval.
@@ -50,7 +50,7 @@ say so and give the entry in the reply instead.
 ```text
 .meta/instruction-backlog.md      Empty: marks that there is a backlog.
 .meta/instruction-backlog/
-  version                 3.1.0: the skill version the backlog follows.
+  version                 3.2.0: the skill version the backlog follows.
   I-004/description.md    Always read while in effect: target, and when it applies.
   I-004/instructions.md   Read when it applies: the override.
   I-004/decisions.md      Read when recording or resolving: status, findings, reasons.
@@ -82,7 +82,7 @@ Print the description of each entry in effect
 with this version's `load.sh`, run from the project root:
 
 ```sh
-bash <this skill's directory>/versions/3.1.0/load.sh
+bash <this skill's directory>/versions/3.2.0/load.sh
 ```
 
 Where a description applies to the work at hand,
@@ -181,7 +181,7 @@ When the user asks to address the backlog:
    Set each entry's status to `drafted` or `rejected`,
    noting for `drafted` the draft and the version it starts from,
    for example "drafted: `.meta/drafts/skills/objectives-record/`, from 4.0.0".
-5. Where the project has a mailbox, `.meta/maildir`,
+5. Where the project has a mailbox at `.boni/mailroom/maildir/`
    and the planner skill is installed,
    offer to mail the planner a reminder for each draft,
    so that the user integrates it later;
