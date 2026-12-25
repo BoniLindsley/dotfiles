@@ -18,6 +18,10 @@ from typing import Any, Dict, List, Tuple, Union
 from . import common
 
 _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+PROJECT_MAILROOM = (".boni", "mailroom")
+PROJECT_EXCLUDE = "/" + os.path.join(*PROJECT_MAILROOM) + "/"
+PROJECT_PARTS = PROJECT_MAILROOM + ("maildir",)
+PROJECT_MAILDIR = os.path.join(*PROJECT_PARTS)
 
 
 def read_file(directory: int, name: str, limit: int) -> bytes:
@@ -87,6 +91,21 @@ def exists(directory: int, name: str) -> bool:
     return True
 
 
+def has_mailroom(project: str) -> bool:
+    """Stop at Mailroom's directory even if its Maildir is damaged.
+
+    Other skills can create .boni in a subdirectory of the project.
+    """
+    try:
+        root = os.open(os.path.join(project, PROJECT_MAILROOM[0]), _DIR_FLAGS)
+    except FileNotFoundError:
+        return False
+    try:
+        return exists(root, PROJECT_MAILROOM[1])
+    finally:
+        os.close(root)
+
+
 def make_directory(parent: int, name: str) -> int:
     try:
         os.mkdir(name, 0o700, dir_fd=parent)
@@ -117,7 +136,7 @@ class Mailbox:
         self,
         project: str,
         create: bool = False,
-        parts: Tuple[str, ...] = (".meta", "maildir"),
+        parts: Tuple[str, ...] = PROJECT_PARTS,
     ) -> None:
         self._descriptors = {}  # type: Dict[Tuple[str, str], int]
         self._open = []  # type: List[int]

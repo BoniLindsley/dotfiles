@@ -35,12 +35,14 @@ Only when the directory is empty:
 these, run in it, print nothing.
 
 ```sh
-ls -A | grep -vxE '\.git|\.meta|\.claude'
+ls -A | grep -vxE '\.git|\.meta|\.boni|\.claude'
 git rev-parse --verify -q HEAD
 bash <objectives-record skill's directory>/version.sh "${PWD}"
 ```
 
 `.meta` and `.claude` may hold configuration of the tools in use.
+Allow `.boni/` only for the planner's own Mailroom state.
+If it contains other work or you cannot tell, stop and ask.
 Where `git rev-parse` complains that there is no repository,
 that counts as nothing.
 Inside a subdirectory of a project's repository, do not set up:
@@ -107,7 +109,7 @@ If there is no record, propose starting one, and wait for agreement.
 1. Load the record.
    Mention in a line or two what changed or is due;
    do not recite the list.
-   Where `.meta/maildir` exists, look for mail
+   Where `.boni/mailroom/maildir/` exists, look for mail
    as in [The planner's side](project.md#the-planners-side).
 2. Take in what the user says: new items, changes, what is done.
    Record them at once, and say in a line what was recorded.

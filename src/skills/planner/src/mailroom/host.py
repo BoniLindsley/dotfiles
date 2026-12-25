@@ -15,7 +15,7 @@ from typing import Iterator, Union
 # Internal modules.
 from . import common, files
 
-MAIL_SUFFIX = os.path.join("/.meta", "maildir")
+MAIL_SUFFIX = "/" + files.PROJECT_MAILDIR
 
 
 def mailroom_home() -> str:
@@ -85,7 +85,8 @@ def project_of(link: str) -> str:
                 common.clean(link), MAIL_SUFFIX
             )
         )
-    # Only the part before .meta, as agents can write from there on.
+    # Resolve only the trusted project path.
+    # Mailbox opens each component below it without following links.
     return os.path.realpath(target[: -len(MAIL_SUFFIX)] or "/")
 
 
@@ -156,8 +157,8 @@ def initialise(name: Union[None, str]) -> str:
             os.symlink(project + MAIL_SUFFIX, os.path.join(links, name))
     return (
         "The mailbox of {} is {}.\n"
-        "In a git repository, exclude /.meta/ in .git/info/exclude.\n"
-    ).format(name, common.clean(project) + MAIL_SUFFIX)
+        "In a git repository, exclude {} in .git/info/exclude.\n"
+    ).format(name, common.clean(project) + MAIL_SUFFIX, files.PROJECT_EXCLUDE)
 
 
 def initialise_user() -> str:

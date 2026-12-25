@@ -34,9 +34,12 @@ Stopping after step 3 is a good result if the list is enough.
 
 Built: see [project.md](../project.md).
 On the host, link `bin/mailroom` as `mailroom` in a directory on `PATH`.
+Before creating mail in each Git checkout,
+[exclude Mailroom's directory](../project.md#preparing-a-git-checkout-for-mail).
 Run `mailroom init` in each project's directory,
 and `mailroom init planner` in the planner's.
-Mount `.meta` writable in containers, with the same user ID,
+Keep the project's `.boni/mailroom/` writable in its container
+with the same user ID as on the host,
 and run `mailroom deliver` whenever mail should move.
 
 ## Step 1
@@ -77,8 +80,8 @@ git -C restored.git fetch <copied>/<project>.bundle '+refs/*:refs/*'
 
 Tried on one project: code, record branch and 19 stable-ID notes restored.
 `git clone` of the bundle restores the branches but **not the notes**.
-Uncommitted and untracked files, and `.meta/` outside the record,
-are not in it.
+The bundle omits uncommitted and untracked files,
+including project mail and `.meta/` outside the record.
 
 ## Step 5
 

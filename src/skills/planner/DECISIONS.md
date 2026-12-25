@@ -55,6 +55,7 @@ Read before proposing a change to it; not needed to use it.
   - Cost: `SKILL.md`'s limits differ until mail exists.
 - **D-7** `[proposed]` The first mail is one Maildir per project,
   in `.meta/maildir`, delivered by `amail --deliver` on the host.
+  D-11 changes the project path.
   - Reason: user, 2026-12-03: "Mail is a communication mechanism,
     not a durable storage."
   - Rejected: a spool written by a courier or the planner.
@@ -110,3 +111,15 @@ Read before proposing a change to it; not needed to use it.
     Commands that disagree on the home can process the same queue twice.
     Existing installations need to move the whole home
     or set the override before switching.
+- **D-11** `[accepted]` Project mail lives in `.boni/mailroom/maildir/`.
+  - On 2026-12-25 the user approved the nested layout
+    to allow for "potential mailroom config and data".
+    A direct move avoids switching the registration links twice.
+  - Other skills may own a `.boni/` directory.
+    Search for Mailroom's own directory and stop there,
+    so a broken mailbox cannot send through a parent project.
+  - Use one path for both commands and the planner's startup check.
+    Each courier and the projects it serves must switch together.
+  - The user agreed on 2026-12-25 to exclude each skill's own directory.
+    Exclude `/.boni/mailroom/` before setup so other files stay visible.
+    The agent handles Git in the checkout because of D-8.

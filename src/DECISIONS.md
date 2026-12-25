@@ -155,6 +155,7 @@ Records start on 2026-10-27; earlier reasons were not kept.
     it could not work on a 7.0.0 record without the skill anyway.
 - **D-11** `[accepted]` Mail in `.meta/maildir` is listed as agent state,
   kept only until handled.
+  D-17 changes the location.
   - Change: "Project state" lists mail in `.meta/maildir`
     among what is kept under `.meta/`,
     and says that nothing backs it up,
@@ -300,3 +301,16 @@ Records start on 2026-10-27; earlier reasons were not kept.
   - Accepted cost: a history may mix two names for one meaning,
     such as `add:` and `feat:`;
     a project whose tools parse types names them in its own `AGENTS.md`.
+- **D-17** `[accepted]` Project mail moves to `.boni/mailroom/maildir/`.
+  - On 2026-12-25 the user approved the nested Maildir
+    in the new project namespace.
+    The user wanted room for "potential mailroom config and data".
+  - Moving the whole of `.meta/` would also move registered worktrees.
+- **D-18** `[accepted]` Each skill excludes its own state as it moves.
+  - User, 2026-12-25: "Can we have each skill Git excluding their own
+    directory instead of a blanket `.meta` and `.boni` exclusion?"
+    The user agreed to start with `/.boni/mailroom/`.
+  - Unrelated files stay visible in Git.
+    Each writer must arrange its exclusion before creating state.
+    Keep `/.meta/` until narrower rules cover the remaining files
+    and older tools no longer depend on it.

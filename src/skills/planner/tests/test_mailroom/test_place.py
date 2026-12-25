@@ -15,9 +15,24 @@ from . import base
 
 class PlaceTest(base.MailroomTest):
     def test_subdirectory(self) -> None:
-        os.mkdir(self.path("flipbot", "src"))
+        os.makedirs(self.path("flipbot", "src", ".meta"))
+        os.makedirs(self.path("flipbot", "src", ".boni", "other"))
         os.chdir(self.path("flipbot", "src"))
         self.assertEqual(mailroom.agent.find_project(), self.path("flipbot"))
+
+    def test_broken_inner_mailroom_never_uses_outer_mail(self) -> None:
+        inner = self.path("flipbot", "inner")
+        os.makedirs(os.path.join(inner, ".boni", "mailroom"))
+        self.assertIn("no usable mailbox", self.bad(inner, "list"))
+
+    def test_agent_refuses_links_at_every_level(self) -> None:
+        for depth in range(1, len(base.MAILDIR) + 1):
+            path = self.path("flipbot", *base.MAILDIR[:depth])
+            os.rename(path, self.path("aside"))
+            os.symlink(self.path("aside"), path)
+            self.bad("flipbot", "list")
+            os.unlink(path)
+            os.rename(self.path("aside"), path)
 
     def test_clone_and_worktree_have_none(self) -> None:
         for kind in ("directory", "file"):

@@ -54,16 +54,23 @@ A project's own `AGENTS.md` adds to these.
 
 ## Project state
 
-- Keep agent state for a project under `.meta/` at its root,
-  excluded through `.git/info/exclude`, not `.gitignore`:
-  objectives records, the instruction backlog, drafts for review,
-  and mail in `.meta/maildir`.
-  Mail is kept until handled, then only as long as convenient:
-  nothing backs it up, so what matters goes into a record.
+- Keep agent state at the project root.
+  Keep objectives records, the instruction backlog and drafts for review
+  under `.meta/`.
   Tools I run may keep their own configuration there too,
   such as `.meta/dockered-claude/config`,
   and skills their own state in `.meta/<skill-name>/`.
+  Mailroom is the exception.
+  Keep project mail in `.boni/mailroom/maildir/` until handled,
+  then only as long as convenient.
+  Nothing backs it up, so what matters goes into a record.
   Do not add other state files or directories to the project tree.
+- In Git, use `.git/info/exclude` for agent state.
+  Keep `/.meta/` excluded.
+  Before creating state under `.boni/`, check for tracked files,
+  add a rule for the skill's own directory, such as `/.boni/mailroom/`,
+  and verify it with `git check-ignore -v`.
+  Do not exclude all of `.boni/` or edit `.gitignore` for agent state.
 - Do not edit tool configuration under `.meta/`;
   propose changes as a draft in `.meta/drafts/` instead.
 - Before the first reply of a session, and again after compaction,

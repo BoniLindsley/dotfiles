@@ -20,6 +20,7 @@ import mailroom.__main__
 SKILL = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
+MAILDIR = (".boni", "mailroom", "maildir")
 
 
 class Stdin:
@@ -54,7 +55,7 @@ class MailroomTest(unittest.TestCase):
         return os.path.join(self.root, *parts)
 
     def box(self, project: str, *parts: str) -> str:
-        return self.path(project, ".meta", "maildir", *parts)
+        return self.path(project, *MAILDIR, *parts)
 
     def command(
         self, project: str, *arguments: str, body: str = ""

@@ -6,8 +6,13 @@ Without a mailbox, use the note for the planner in [SKILL.md](SKILL.md).
 ## Running it
 
 `mailroom` below is `python3 <this skill's directory>/bin/mailroom`.
-It finds the project's `.meta/maildir` from the working directory;
-do not edit the files there.
+It looks upwards from the working directory for `.boni/mailroom/`,
+stopping at the root of the Git checkout.
+The mailbox is `.boni/mailroom/maildir/` in that project.
+If a nested project needs its own mailbox,
+check that it has one before running a command.
+Without a Git boundary, a command can use the parent project's mailbox.
+Do not edit the files in the mailbox.
 Bodies are read from standard input.
 An ID is the one `mailroom list` shows, a unique start of it,
 or a Message-ID.
@@ -21,6 +26,28 @@ Only the user runs these, on the host:
 
 The planner's mailbox must be named `planner`.
 Where there is no mailbox, say so and ask; make none.
+
+## Preparing a Git checkout for mail
+
+Before asking the user to run `mailroom init` or move an existing mailbox,
+prepare the exclusion in the agent's checkout.
+The host command never runs Git.
+Skip these steps outside Git.
+
+1. From the checkout root, run `git ls-files -- .boni/mailroom`.
+   If Git lists anything, stop and report it.
+   An exclusion cannot hide tracked mail.
+2. Run `git rev-parse --git-path info/exclude`.
+   Add `/.boni/mailroom/` on its own line to that file if missing.
+   Leave other rules intact.
+3. Run `git check-ignore -v -- .boni/mailroom/maildir/new/probe`.
+   Verify the Mailroom rule applies.
+   If verification fails, stop and report why.
+   Before narrowing an existing rule for all of `.boni/`,
+   check what that would expose in every linked worktree.
+   They share the exclusion file.
+
+## Sending and checking mail
 
 `--key KEY` sends once, however often it is repeated.
 The same key with other text fails: use another.
