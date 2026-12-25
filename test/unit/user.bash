@@ -18,9 +18,9 @@ reset_user() {
   declare -gA mount_given_paths=() link_targets=() link_climbs=()
   declare -ga user_mounts=() user_persists=() mount_paths=() link_paths=()
   HOME="${temporary_directory}/home"
-  user_config="${HOME}/.config/dockered-claude/config"
+  user_config="${HOME}/.config/boni/dockered-claude/config"
   workdir="${temporary_directory}/project"
-  mkdir -p -- "${HOME}/.config/dockered-claude" "${workdir}"
+  mkdir -p -- "${HOME}/.config/boni/dockered-claude" "${workdir}"
   # shellcheck disable=SC2329 # Called by add_mount.
   check_mount_path() { :; }
 }
@@ -97,4 +97,25 @@ test_a_refused_user_mount_names_the_configuration() {
   capture add_user_mounts
   assert_status 1
   assert_contains "${errors}" "${user_config}: cannot mount '${HOME}/notes'"
+}
+
+test_launcher_paths_follow_xdg_bases_and_explicit_state() {
+  set_launcher_paths
+  HOME="${temporary_directory}/home"
+  unset XDG_CONFIG_HOME XDG_STATE_HOME DOCKERED_CLAUDE_HOME
+  resolve_paths
+  assert_equal "${HOME}/.config/boni/dockered-claude/config" "${user_config}"
+  assert_equal "${HOME}/.config/boni/ai-agents" "${ai_agents_dir}"
+  assert_equal "${HOME}/.local/state/boni/dockered-claude" "${state_dir}"
+
+  XDG_CONFIG_HOME="${temporary_directory}/custom config"
+  XDG_STATE_HOME="${temporary_directory}/custom state"
+  resolve_paths
+  assert_equal "${XDG_CONFIG_HOME}/boni/dockered-claude/config" "${user_config}"
+  assert_equal "${XDG_CONFIG_HOME}/boni/ai-agents" "${ai_agents_dir}"
+  assert_equal "${XDG_STATE_HOME}/boni/dockered-claude" "${state_dir}"
+
+  DOCKERED_CLAUDE_HOME="${temporary_directory}/explicit"
+  resolve_paths
+  assert_equal "${DOCKERED_CLAUDE_HOME}" "${state_dir}"
 }

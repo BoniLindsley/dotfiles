@@ -235,10 +235,10 @@ test_checking_refuses_what_the_launcher_mounts() {
 
 test_checking_refuses_a_mount_inside_ai_agents() {
   reset_mounts
-  capture check_mount_path /home/someone/.config/ai-agents/src
+  capture check_mount_path /home/someone/.config/boni/ai-agents/src
   assert_status 1
   assert_contains "${errors}" \
-    'it would replace /home/someone/.config/ai-agents'
+    'it would replace /home/someone/.config/boni/ai-agents'
 }
 
 test_checking_refuses_a_persisted_path_inside_the_cache() {

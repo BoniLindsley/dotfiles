@@ -234,14 +234,14 @@ reset_run_container() {
   set_profile default
   HOME="${temporary_directory}/home"
   workdir="${temporary_directory}/work"
-  user_config="${HOME}/.config/dockered-claude/config"
+  user_config="${HOME}/.config/boni/dockered-claude/config"
   declare -ga mount_paths=() ports=()
   declare -gA mount_modes=()
   project_config="${workdir}/${project_config_path}"
   state_dir="${temporary_directory}/state"
   home="${HOME}"
   agents_dir="${HOME}/.agents"
-  ai_agents_dir="${HOME}/.config/ai-agents"
+  ai_agents_dir="${HOME}/.config/boni/ai-agents"
   agents_linked=''
   harness_command=/opt/tools/claude-code/bin/claude
   declare -ga harness_variables=() harness_config_sources=(.config/claude)
@@ -252,7 +252,7 @@ reset_run_container() {
   groupname=staff
   uid_host=1000
   gid_host=1001
-  mkdir -p -- "${workdir}" "${HOME}/.config/dockered-claude"
+  mkdir -p -- "${workdir}" "${HOME}/.config/boni/dockered-claude"
 }
 
 # Run run_container in a subshell, with a docker on PATH
@@ -345,7 +345,8 @@ ADD run.tar /
 -rw-r--r-- 0/0 etc/passwd
 -rw-r--r-- 0/0 etc/group
 drwx------ 1000/1001 ${home#/}/
-drwxr-xr-x 1000/1001 ${home#/}/.config/"
+drwxr-xr-x 1000/1001 ${home#/}/.config/
+drwxr-xr-x 1000/1001 ${home#/}/.config/boni/"
   [[ "${output}" != *etc/passwd* && "${output}" != *etc/group* ]] ||
     fail "expected no mount of /etc files: ${output}"
 }
@@ -392,6 +393,7 @@ test_the_run_image_adds_the_links_after_the_home_directories() {
 -rw-r--r-- 0/0 etc/group
 drwx------ 1000/1001 ${home#/}/
 drwxr-xr-x 1000/1001 ${home#/}/.config/
+drwxr-xr-x 1000/1001 ${home#/}/.config/boni/
 drwxr-xr-x 1000/1001 ${home#/}/a/
 drwxr-xr-x 1000/1001 ${home#/}/a/b/
 lrwxrwxrwx 0/0 ${home#/}/src -> /data/src
@@ -444,6 +446,7 @@ test_the_run_image_makes_the_directories_above_mount_points_in_the_home() {
 -rw-r--r-- 0/0 etc/group
 drwx------ 1000/1001 ${home#/}/
 drwxr-xr-x 1000/1001 ${home#/}/.config/
+drwxr-xr-x 1000/1001 ${home#/}/.config/boni/
 drwxr-xr-x 1000/1001 ${home#/}/.local/
 drwxr-xr-x 1000/1001 ${home#/}/.local/share/
 drwxr-xr-x 1000/1001 ${home#/}/notes/
@@ -460,10 +463,10 @@ test_the_user_configuration_in_a_writable_path_is_mounted_read_only() {
     "type=bind,src=${user_config%/*},dst=${user_config%/*},readonly"
 }
 
-# Make ~/.config/ai-agents/src, and ~/.agents linking to it.
+# Make ~/.config/boni/ai-agents/src, and ~/.agents linking to it.
 make_agents_link() {
   mkdir -p -- "${ai_agents_dir}/src"
-  ln -s -- .config/ai-agents/src "${agents_dir}"
+  ln -s -- .config/boni/ai-agents/src "${agents_dir}"
 }
 
 test_agents_linking_to_src_is_a_link_in_the_run_image() {
@@ -472,15 +475,15 @@ test_agents_linking_to_src_is_a_link_in_the_run_image() {
   capture select_agents_link
   assert_status 0
   assert_array run_links "${home}/.agents"
-  assert_equal .config/ai-agents/src "${link_targets["${home}/.agents"]}"
+  assert_equal .config/boni/ai-agents/src "${link_targets["${home}/.agents"]}"
   capture_run_container
   assert_status 0
   assert_contains "${output}" "--mount
-type=bind,src=${ai_agents_dir},dst=${home}/.config/ai-agents,readonly"
+type=bind,src=${ai_agents_dir},dst=${home}/.config/boni/ai-agents,readonly"
   [[ "${output}" != *dst=${home}/.agents,* ]] ||
     fail "expected no mount of ~/.agents: ${output}"
   assert_contains "$(cat -- "${build}")" \
-    "lrwxrwxrwx 0/0 ${home#/}/.agents -> .config/ai-agents/src"
+    "lrwxrwxrwx 0/0 ${home#/}/.agents -> .config/boni/ai-agents/src"
 }
 
 test_an_agents_directory_is_mounted_beside_ai_agents() {
@@ -492,7 +495,7 @@ test_an_agents_directory_is_mounted_beside_ai_agents() {
   capture_run_container
   assert_status 0
   assert_contains "${output}" "--mount
-type=bind,src=${ai_agents_dir},dst=${home}/.config/ai-agents,readonly"
+type=bind,src=${ai_agents_dir},dst=${home}/.config/boni/ai-agents,readonly"
   assert_contains "${output}" "--mount
 type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
 }
@@ -506,7 +509,7 @@ test_agents_is_mounted_without_ai_agents() {
   capture_run_container
   assert_status 0
   [[ "${output}" != *ai-agents* ]] ||
-    fail "expected no mount of ~/.config/ai-agents: ${output}"
+    fail "expected no mount of ~/.config/boni/ai-agents: ${output}"
   assert_contains "${output}" "--mount
 type=bind,src=${agents_dir},dst=${home}/.agents,readonly"
 }
