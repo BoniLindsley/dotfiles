@@ -71,8 +71,13 @@ validate_root() {
 
 # Print the absolute path of the common git directory of directory.
 common_git_dir() {
-  declare directory="$1"
-  git -C "${directory}" rev-parse --path-format=absolute --git-common-dir
+  declare directory="$1" path
+  # Git 2.30.2 echoes --path-format=absolute as a separate line.
+  path="$(git -C "${directory}" rev-parse --git-common-dir)" || return
+  if [[ "${path}" != /* ]]; then
+    path="${directory}/${path}"
+  fi
+  realpath -- "${path}"
 }
 
 # Succeed where directory is the top of a worktree
