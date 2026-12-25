@@ -7,10 +7,10 @@ When no record exists:
 1. Agree the objective with the user,
    with observable acceptance criteria and how to check each.
 2. In git, create the objectives branch as an orphan
-   checked out at `.meta/objectives/<trunk>`,
+   checked out at `.boni/objectives/<trunk>`,
    with the exclusion and worktree commands
    in [git-setup.md](git-setup.md).
-   Without git, create `.meta/objectives/` in the working directory.
+   Without git, create `.boni/objectives/` in the working directory.
 3. In `objectives/`, create `entries/` and `log/`.
 4. Write the entries ([entries.md](entries.md)):
    at least one objective with its criteria

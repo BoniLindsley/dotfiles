@@ -260,7 +260,7 @@ def find(cwd: str) -> str:
     """The record's objectives/ directory, seen from `cwd`.
 
     The directory holding `cwd`, or else the worktree
-    of the meta/*/objectives branch, or else .meta/objectives/ without git.
+    of the meta/*/objectives branch, or else .boni/objectives/ without git.
     """
     directory = cwd
     while True:
@@ -296,9 +296,9 @@ def find(cwd: str) -> str:
         )
     if worktrees:
         return os.path.join(worktrees[0], "objectives")
-    meta = os.path.join(cwd, ".meta", "objectives")
-    if os.path.isfile(os.path.join(meta, "OBJECTIVES.md")):
-        return meta
+    standalone = os.path.join(cwd, ".boni", "objectives")
+    if os.path.isfile(os.path.join(standalone, "OBJECTIVES.md")):
+        return standalone
     raise RecordError("no objectives record found from %s" % cwd)
 
 

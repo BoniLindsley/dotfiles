@@ -2,8 +2,7 @@
 
 Each record follows the release of this skill its index names,
 which `version.sh` prints.
-Every release is kept in full in `versions/<version>/`,
-so that installing a newer release changes no record.
+Every release is kept in full in `versions/<version>/`.
 Each release's `SKILL.md` is kept as `description.md`,
 its frontmatter's description,
 and `instructions.md`, the rest,
@@ -17,8 +16,10 @@ changed only explanations, not the layout.
 
 ## Upgrade a record
 
-Only when the user asks:
-follow the `converting.md` of the version to upgrade to.
+The [first-use migration to 8.2.0](versions/8.2.0/converting.md)
+runs automatically for the compatible versions listed there.
+For other upgrades wait for the user's request,
+then follow the `converting.md` of the version to upgrade to.
 Each covers a range of earlier versions;
 a record older than the range is first upgraded
 with the `converting.md` of the newest version that covers it,

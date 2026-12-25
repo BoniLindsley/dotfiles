@@ -99,7 +99,7 @@ or one found as a record's by a check of its own.
             "next_action": "...", "waiting_on_the_user": null},
   "problems": ["log/2026-12-02.md:3:not a log line  (log line format)"],
   "problems_total": 1,
-  "version": "8.1.0"
+  "version": "8.2.0"
 }
 ```
 

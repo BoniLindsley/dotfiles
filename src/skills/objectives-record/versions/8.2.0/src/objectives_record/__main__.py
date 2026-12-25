@@ -17,6 +17,7 @@ from . import checks
 from . import commits
 from . import edits
 from . import layout
+from . import migration
 from . import status
 
 # Commits unrecorded lists when no cited commit is on the trunk.
@@ -25,6 +26,7 @@ UNANCHORED_LIMIT = 10
 USAGE = """\
 Helper for an objectives record (objectives-record skill).
 
+  record migrate ROOT   move a compatible record and update its version
   record list           open entries, one line each
   record applies PATH   entries whose applies: covers PATH
   record next PREFIX    next free ID, such as OR-T or OR-AC
@@ -56,13 +58,13 @@ Routine events, each logged in today's log, then checked:
   record log TEXT
       log one line, naming the full IDs it concerns
 
-They never edit OBJECTIVES.md, and never commit.
+Only migrate edits OBJECTIVES.md. No command commits.
 
 `record` stands for `python3 <skill>/versions/<version>/bin/record`.
 Run from the code checkout or inside the record.
 The record is the objectives/ directory holding the current directory,
 or else the worktree of the meta/*/objectives branch,
-or else .meta/objectives/ without git.
+or else .boni/objectives/ without git.
 """
 
 
@@ -143,6 +145,8 @@ def _edited(record: str, paths: List[str]) -> int:
 
 
 def run(command: str, arguments: argparse.Namespace, cwd: str) -> int:
+    if command == "migrate":
+        return migration.run(arguments.root)
     if command == "status":
         # Given its record, so that it never looks for one, nor runs git.
         sys.stdout.write(status.run(arguments.dir))
@@ -215,6 +219,7 @@ def main(argv: Union[None, List[str]] = None) -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     subparsers = parser.add_subparsers(dest="command")
+    subparsers.add_parser("migrate").add_argument("root")
     subparsers.add_parser("list")
     subparsers.add_parser("applies").add_argument("path")
     subparsers.add_parser("next").add_argument("prefix")

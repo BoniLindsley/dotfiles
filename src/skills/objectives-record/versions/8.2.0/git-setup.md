@@ -30,36 +30,49 @@ The objectives directory is `objectives/` at its root, and only there.
   such as `meta/<trunk>/time-tracking`,
   belong in the same namespace.
 
-Check the objectives branch out at `.meta/objectives/<trunk>`
+Check the objectives branch out at `.boni/objectives/<trunk>`
 inside the code checkout,
 so that it is within reach of tools that work in the project directory.
-Start a new branch as an orphan there:
+Before creating a worktree, check `.meta/objectives/`
+and `.boni/objectives/` for existing records.
+Run `git ls-files -- .boni/objectives` from the code root
+and stop if it lists any files.
+Set up the local exclusion for a new or existing branch, then verify it.
+Stop on any error or if the rule does not apply.
 
 ```sh
 exclude="$(git rev-parse --git-common-dir)/info/exclude"
-grep -qxF '/.meta/' "$exclude" || echo '/.meta/' >> "$exclude"
-git worktree add --detach --no-checkout .meta/objectives/<trunk>
-git -C .meta/objectives/<trunk> switch --orphan meta/<trunk>/objectives
+mkdir -p "$(dirname "$exclude")"
+grep -qxF '/.boni/objectives/' "$exclude" ||
+  printf '\n/.boni/objectives/\n' >> "$exclude"
+git check-ignore -v -- .boni/objectives/probe
+```
+
+For a new branch only, start it as an orphan.
+
+```sh
+git worktree add --detach --no-checkout .boni/objectives/<trunk>
+git -C .boni/objectives/<trunk> switch --orphan meta/<trunk>/objectives
 ```
 
 An existing orphan branch is checked out with
-`git worktree add .meta/objectives/<trunk> meta/<trunk>/objectives`.
+`git worktree add .boni/objectives/<trunk> meta/<trunk>/objectives`.
 A branch started from the trunk before 7.2.0,
 for which `git merge-base <trunk> meta/<trunk>/objectives` prints a commit,
 still holds the code files;
 check it out with a sparse checkout limited to `objectives/`:
 
 ```sh
-git worktree add --no-checkout .meta/objectives/<trunk> meta/<trunk>/objectives
-git -C .meta/objectives/<trunk> sparse-checkout set --no-cone '/objectives/'
-git -C .meta/objectives/<trunk> checkout
+git worktree add --no-checkout .boni/objectives/<trunk> meta/<trunk>/objectives
+git -C .boni/objectives/<trunk> sparse-checkout set --no-cone '/objectives/'
+git -C .boni/objectives/<trunk> checkout
 ```
 
-The index is then `.meta/objectives/<trunk>/objectives/OBJECTIVES.md`.
+The index is then `.boni/objectives/<trunk>/objectives/OBJECTIVES.md`.
 
-- `.meta/` holds agent state for the project, not only this record,
+- `.boni/` holds agent state for the project, not only this record,
   such as the instruction backlog.
-  Keep the record under `.meta/objectives/` and nothing else there.
+  Keep the record under `.boni/objectives/` and nothing else there.
 - The exclusion goes in `.git/info/exclude`, not `.gitignore`,
   so that no code commit mentions it.
   The command adds it only if it is missing.
@@ -202,7 +215,7 @@ Published ones may not.
 
 ## Without git
 
-Keep the objectives directory at `.meta/objectives/` in the working directory,
+Keep the objectives directory at `.boni/objectives/` in the working directory,
 and skip the branch rules.
 If the location is not writable,
 say that progress cannot be kept between sessions.

@@ -48,7 +48,7 @@ Flip the pancake.
 
 
 class RecordTest(unittest.TestCase):
-    """A git repository on trunk `main` with a record at .meta/objectives."""
+    """A git repository on trunk `main` with a record at .boni/objectives."""
 
     def setUp(self) -> None:
         self.root = os.path.realpath(tempfile.mkdtemp())
@@ -69,7 +69,7 @@ class RecordTest(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         self.code = os.path.join(self.root, "code")
-        self.record = os.path.join(self.code, ".meta", "objectives")
+        self.record = os.path.join(self.code, ".boni", "objectives")
         os.makedirs(os.path.join(self.record, "entries"))
         os.makedirs(os.path.join(self.record, "log"))
         self.write("OBJECTIVES.md", INDEX)
@@ -166,7 +166,7 @@ class RecordTest(unittest.TestCase):
         with open(
             os.path.join(self.code, ".git", "info", "exclude"), "a"
         ) as file:
-            file.write("/.meta/\n")
+            file.write("/.boni/objectives/\n")
         self.commit_code("first")
 
     def lines(self, output: str) -> List[str]:
@@ -175,7 +175,7 @@ class RecordTest(unittest.TestCase):
     def init_meta_branch(self) -> None:
         """Move the record to the worktree of `meta/main/objectives`."""
         self.init_git()
-        worktree = os.path.join(self.code, ".meta", "objectives", "main")
+        worktree = os.path.join(self.code, ".boni", "objectives", "main")
         self.git(
             "worktree", "add", "-q", "--detach", "--no-checkout", worktree
         )

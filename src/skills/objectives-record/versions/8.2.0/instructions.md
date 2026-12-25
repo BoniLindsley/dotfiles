@@ -31,13 +31,13 @@ objectives/
   so `grep -H OR-T053 log/*.md` gives an entry's history;
   one about the whole record, such as a conversion, names none.
 - `record <command>` stands for
-  `python3 <skill directory>/versions/8.1.0/bin/record <command>`,
+  `python3 <skill directory>/versions/8.2.0/bin/record <command>`,
   run from the code checkout or inside the record.
   The record holds no copy of the skill.
 - In git, the record is `objectives/` on branch `meta/<trunk>/objectives`,
-  checked out at `.meta/objectives/<trunk>`,
+  checked out at `.boni/objectives/<trunk>`,
   never merged with code branches;
-  without git, it is `.meta/objectives/`.
+  without git, it is `.boni/objectives/`.
   Never keep it in a temporary directory.
 
 ## Session loop

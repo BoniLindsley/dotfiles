@@ -1,23 +1,52 @@
-# Converting a record to 8.1.0
+# Converting to objectives-record 8.2.0
 
-Convert only at the user's request.
-Until then, the record keeps working with the version it names.
-A record older than 8.0 is first converted to 8.0.0,
-with `versions/8.0.0/converting.md`.
+The skill runs `record migrate <project root>` on first use.
+Here `record` means `python3 <this release's directory>/bin/record`.
+The root must be absolute.
+From 8.0.0 and 8.1.0 the entry format stays the same.
+This adopts the stricter checks and status report introduced in 8.1.0.
+For older records, convert to 8.0.0 only at the user's request,
+following [its conversion instructions](../8.0.0/converting.md).
 
-## From version 8.0
+## Before moving an older record
 
-The layout does not change.
-The helper adds `record status DIR`,
-which reports a record's open work to scripts outside the project
-(`index.md`, "What `record status` reports");
-it reads only records that name its version.
+Stop older sessions and other writers.
+Keep a verified backup outside the checkout for standalone data.
+For Git, save outstanding changes and check the worktree registration
+with `git worktree list --porcelain`.
+Use the code checkout that owns the worktree.
+Do not move a parent directory containing registered worktrees.
 
-1. In `OBJECTIVES.md`, change the version line to
-   `Follows the objectives-record skill, version 8.1.0.`
-2. Run `record check` and fix what it reports:
-   it now reports missing fixed lines,
-   and a status that is not one of its entry type's.
-3. Log the conversion,
-   such as `record log "Converted to objectives-record 8.1.0."`,
-   and commit, for example `Convert the record to objectives-record 8.1.0.`
+## What changes
+
+The command validates the old record with the new checks.
+In Git it protects `/.boni/objectives/` locally
+and uses `git worktree move` for a registered worktree.
+It preserves `meta/<trunk>/objectives`, HEAD, history and stable IDs.
+A standalone directory moves by rename.
+After rediscovery and validation it replaces the index's version line.
+There is no change when already current.
+
+After a conversion run the new `record check`,
+review active paths in the handoff and update them where needed.
+Log the conversion with `record log`.
+In Git commit the changed index and log on the record branch.
+The command itself never commits.
+
+## Recovery
+
+Stop on competing records, missing data, a locked or dirty worktree
+or a failed check. Keep both copies if they differ.
+Resolve the reported condition before trying again.
+If interrupted after the move, rerun with the same project root.
+An old pin under the new path can finish the upgrade.
+With the new pin already written, finish the checks, log and commit.
+If Git registration disagrees with the filesystem,
+repair it before retrying.
+
+To reverse, stop writers and preserve the latest data including new edits.
+Check that the old destination is free and excluded.
+Move the current worktree back with `git worktree move`
+or rename the standalone directory back to `.meta/objectives/`.
+Restore the prior version line, run that release's checks,
+log the reversal and commit in Git before resuming the old installation.
