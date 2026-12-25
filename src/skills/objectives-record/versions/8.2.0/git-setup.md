@@ -64,7 +64,8 @@ check it out with a sparse checkout limited to `objectives/`:
 
 ```sh
 git worktree add --no-checkout .boni/objectives/<trunk> meta/<trunk>/objectives
-git -C .boni/objectives/<trunk> sparse-checkout set --no-cone '/objectives/'
+git -C .boni/objectives/<trunk> sparse-checkout init --no-cone
+git -C .boni/objectives/<trunk> sparse-checkout set '/objectives/'
 git -C .boni/objectives/<trunk> checkout
 ```
 

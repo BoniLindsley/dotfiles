@@ -128,10 +128,10 @@ class MigrationTest(base.RecordTest):
 
     def test_sparse_worktree(self) -> None:
         self.old_worktree()
-        self.git(
-            "sparse-checkout", "set", "--no-cone", "/objectives/",
-            cwd=os.path.dirname(self.record),
-        )
+        worktree = os.path.dirname(self.record)
+        # Git 2.30.2 treats --no-cone as a pattern in set.
+        self.git("sparse-checkout", "init", "--no-cone", cwd=worktree)
+        self.git("sparse-checkout", "set", "/objectives/", cwd=worktree)
         self.migrate()
         self.assertEqual(self.main("check")[0], 0)
         self.assertEqual(
