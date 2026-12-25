@@ -28,11 +28,30 @@ class GitTest(base.MailroomTest):
     def test_tracked_mail_stops_sending(self) -> None:
         self.git("init")
         self.send("flipbot", "planner")
-        self.git("add", "-f", ".meta/maildir/" + mailroom.common.HINT)
+        mailbox = ".boni/mailroom/maildir"
+        self.git("add", "-f", mailbox + "/" + mailroom.common.HINT)
         arguments = ("send", "x", "planner")
-        self.assertIn("git rm", self.bad("flipbot", *arguments, body="x"))
-        self.git("rm", "-r", "--cached", ".meta/maildir")
+        error = self.bad("flipbot", *arguments, body="x")
+        self.assertIn("git rm -r --cached " + mailbox, error)
+        self.assertIn("exclude /.boni/mailroom/ in .git/info/exclude", error)
+        self.git("rm", "-r", "--cached", mailbox)
         self.send("flipbot", "planner")
+
+    def test_suggested_exclusion_covers_only_mailroom(self) -> None:
+        self.git("init")
+        output = self.ok("flipbot", "init")
+        rule = "/.boni/mailroom/"
+        self.assertIn("exclude {} in .git/info/exclude".format(rule), output)
+        exclude = self.path("flipbot", ".git", "info", "exclude")
+        with open(exclude, "a") as file:
+            file.write(rule + "\n")
+        name = self.send("flipbot", "planner")
+        self.git("check-ignore", "-q", ".boni/mailroom/settings")
+        queued = self.box("flipbot", ".Outbox", "new", name)
+        self.git("check-ignore", "-q", queued)
+        with open(self.path("flipbot", ".boni", "other"), "w"):
+            pass
+        self.git("add", ".boni/other")
 
     def test_fsmonitor_is_not_run(self) -> None:
         ran = self.path("ran")

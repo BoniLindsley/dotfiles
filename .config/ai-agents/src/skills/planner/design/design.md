@@ -76,8 +76,9 @@ git config --add remote.origin.fetch '+refs/notes/*:refs/notes/origin/*'
 git remote add record <hub>/records/<project>.git
 git fetch record
 git branch meta/main/objectives record/main
-grep -qxF /.meta/ .git/info/exclude || echo /.meta/ >> .git/info/exclude
-git worktree add .meta/objectives/main meta/main/objectives
+exclude="$(git rev-parse --git-common-dir)/info/exclude"
+grep -qxF /.boni/objectives/ "$exclude" || echo /.boni/objectives/ >> "$exclude"
+git worktree add .boni/objectives/main meta/main/objectives
 ```
 
 Tested on throwaway clones of one real project, 2026-12-02,

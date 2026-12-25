@@ -3,50 +3,50 @@ name: instruction-backlog
 description: >
   A project's backlog of corrections to skills and AGENTS.md files,
   which agents may not edit; the user's corrections apply until resolved.
-  Use at the start of a session when `.meta/instruction-backlog.md` exists,
+  Use at session start when the instruction-backlog marker or directory
+  exists under .boni/ or .meta/,
   whenever the user corrects the agent, rejects an approach
   or repeats an instruction,
   whenever a skill or AGENTS.md proves wrong, missing, unclear
   or in conflict with another,
   and when the user asks to review or apply pending instruction changes.
 metadata:
-  version: 3.1.0
+  version: 3.3.0
 ---
 
 # Instruction backlog
 
-Each backlog follows the version of this skill it was started
-or last upgraded with, kept in full in `versions/<version>/`,
-so that installing a newer release changes no backlog.
+Each backlog names its release.
+Releases are kept in full in `versions/<version>/`.
 
 ## Load
 
-At the start of a session, and again after compaction,
-find the backlog's version with this skill's `version.sh`,
-given the project's root as an absolute path:
+At session start, after compaction and before creating a backlog,
+use the absolute project root, outside record worktrees.
+Before upgrading, stop older writers and follow the backup guidance in
+[conversion and recovery](versions/3.3.0/converting.md).
 
 ```sh
-bash <this skill's directory>/version.sh <project root>
+bash <this skill's directory>/version.sh --migrate <project root>
 ```
 
-- Make sure `<project root>` is the top of the checkout you are working in,
-  not a subdirectory or an objectives record's worktree,
-  such as `.meta/objectives/<name>`.
-  The script refuses such a path,
-  and prints a likely project root where it can:
-  run it again with that path
-  if it is the root of the project you are working in.
-- It prints nothing without a backlog.
-- Otherwise it prints the version.
-  Read `versions/<version>/instructions.md` in this skill's directory,
-  and follow it for the backlog: loading, recording and resolving.
-- Where this skill has no directory for that version,
-  newer than the skill or removed,
-  ignore the backlog and tell the user.
+This automatically upgrades 3.0.0, 3.1.0 and 3.2.0 to 3.3.0
+and moves the entries and marker to `.boni/`.
+Without `--migrate`, the same command only reports the version.
 
-A project without a backlog starts one with the latest version,
-the highest under `versions/`, as its instructions say.
+- On failure stop and report the problem.
+  Follow [conversion and recovery](versions/3.3.0/converting.md).
+  Never interpret an error as an empty backlog.
+  For a complete 2.1.0 backlog, load its corrections in place
+  under `versions/2.1.0/instructions.md` until the user requests conversion.
+  Before resolving such a backlog, check for existing `.boni/drafts/`.
+  If present, stop and agree on conversion before drafting.
+- On success read `versions/<version>/instructions.md`
+  for the printed version and follow it to load the entries.
+- Success with no output means there is no backlog.
+  Start one only when needed, following
+  [the current instructions](versions/3.3.0/instructions.md).
 
-When the user asks to upgrade a backlog,
-or to change this skill, read [versions.md](versions.md).
-Reasons for the skill's design are in [DECISIONS.md](DECISIONS.md).
+Other upgrades require a user request.
+See [versions.md](versions.md) for conversions and releases
+and [DECISIONS.md](DECISIONS.md) for the reasons.

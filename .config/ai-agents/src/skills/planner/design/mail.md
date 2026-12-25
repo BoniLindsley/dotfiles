@@ -134,23 +134,63 @@ so that one sender cannot suppress another's mail.
 
 ## Layout and delivery
 
-Agreed. Details below are proposed.
+`mailroom` and `amail` share one private host directory.
+A nonempty `MAILROOM_HOME` selects the entire directory.
+Use an absolute path so it stays the same in every project.
+
+With `MAILROOM_HOME` unset or empty, the layout below is the default.
+An absolute `XDG_DATA_HOME` replaces `~/.local/share`.
+Both commands warn and ignore a relative `XDG_DATA_HOME`.
 
 ```text
-~/.local/share/mailroom/        host only
-  maildirs/planner -> <planner directory>/.meta/maildir
-  maildirs/flipbot -> <flipbot>/.meta/maildir
+~/.local/share/boni/mailroom/   host only
+  user/                         user's Maildir, if initialised
+  maildirs/user -> ../user      relative link made by mailroom init --user
+  maildirs/planner -> <planner directory>/.boni/mailroom/maildir
+  maildirs/flipbot -> <flipbot>/.boni/mailroom/maildir
   lock                          one pass at a time
   log/                          delivery log, out of agents' reach
 
-<project>/.meta/maildir/
+<project>/.boni/mailroom/maildir/
   tmp/ new/ cur/                inbox
   mailroom-name                 hint for agents; the courier ignores it
   .Outbox/ .Sent/ .Refused/ .Archive/    ordinary Maildir folders
 ```
 
-Agents use `./.meta/maildir` and never see the symlinks.
-`mailroom deliver` makes one pass on the host, by hand or on a timer.
+Before upgrading, stop delivery and point every host command,
+including older versions, at the same directory.
+Even `deliver` can create an empty registry and log.
+Each directory has its own lock and delivery history,
+so commands using different directories can deliver the same message twice.
+
+Keep the host directory out of agent mounts.
+An agent with write access to `user/` could send mail as the user.
+Agents use `./.boni/mailroom/maildir/` and never see the symlinks.
+
+Switch all projects served by one courier together.
+Stop senders, readers and delivery before changing the project layout.
+In each Git checkout,
+[exclude Mailroom's directory](../project.md#preparing-a-git-checkout-for-mail)
+before moving mail.
+For existing mail, check each `.meta/maildir/` and its destination first.
+If both exist, stop and reconcile the copies.
+Move each whole Maildir to `.boni/mailroom/maildir/`,
+including hidden folders and the name hint.
+Replace each project registration with an absolute link to its new Maildir.
+Keep the host home, delivery log and relative user link in place.
+Verify every link and switch both host and agent commands before resuming.
+Check that each nested project that sends independently
+has its own new mailbox.
+If only the old mailbox exists and there is no intervening Git root,
+the new command can queue mail as the parent project.
+Projects using backlog reminders need instruction-backlog 3.2.0
+or a later compatible release.
+Upgrade a project's backlog only at the user's request.
+An older command can recreate a separate mailbox or reject a registration.
+For rollback, stop again and move the current mailboxes and links back
+with the commands so that later mail survives.
+
+The user runs `mailroom deliver` on the host for one delivery pass.
 For each message in each outbox it:
 
 1. copies it out and checks it;
@@ -166,7 +206,7 @@ For each message in each outbox it:
   A refusal is a message from `courier`, and the original in `.Refused`.
 - Fixed names and the log catch most repeats after a crash;
   a receiver must be able to handle one.
-- **Symlinks:** agents can write everything under `.meta`.
+- **Symlinks:** agents can write everything under `.boni/mailroom/`.
   `mailroom` trusts the project directory that the user's symlink names,
   and opens each component below it without following symlinks.
   Tried: a plain path followed a planted symlink; this refused it.
@@ -278,7 +318,7 @@ Others:
 - `.Sent` means delivered, not read.
 - Reading labels and quote marks reduce prompt injection,
   and do not prevent it.
-- The project's `.meta/` holds its mail, so it is in no git backup.
+- Git backups omit the project's excluded `.boni/mailroom/maildir/`.
 
 ## Order
 

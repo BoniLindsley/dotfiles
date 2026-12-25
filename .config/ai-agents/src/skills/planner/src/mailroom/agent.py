@@ -84,11 +84,11 @@ def show_header(parsed: Any, name: str) -> str:
 
 
 def find_project() -> str:
-    """Return the nearest directory with .meta, within the repository."""
+    """Find the nearest project with Mailroom within this checkout."""
     current = os.path.realpath(os.getcwd())
     start = current
     while True:
-        if os.path.lexists(os.path.join(current, ".meta")):
+        if files.has_mailroom(current):
             return current
         # A worktree or clone must not use the mailbox of one around it.
         parent = os.path.dirname(current)
@@ -119,7 +119,7 @@ def check_untracked(project: str) -> None:
         result = subprocess.run(
             # A repository can name a program as its fsmonitor.
             ["git", "-c", "core.fsmonitor=false", "-C", project]
-            + ["ls-files", "-z", "--", ".meta/maildir"],
+            + ["ls-files", "-z", "--", files.PROJECT_MAILDIR],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -129,9 +129,11 @@ def check_untracked(project: str) -> None:
     # Outside a repository, git fails, and nothing is tracked.
     if result.returncode == 0 and result.stdout:
         raise common.MailError(
-            "git tracks files in .meta/maildir: remove them with"
-            " git rm -r --cached .meta/maildir, and exclude /.meta/"
-            " in .git/info/exclude"
+            "git tracks files in {0}: remove them with"
+            " git rm -r --cached {0}, and exclude {1}"
+            " in .git/info/exclude".format(
+                files.PROJECT_MAILDIR, files.PROJECT_EXCLUDE
+            )
         )
 
 

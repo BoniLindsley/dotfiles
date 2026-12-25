@@ -7,6 +7,7 @@
 import contextlib
 import fcntl
 import os
+import sys
 import uuid
 
 from typing import Iterator, Union
@@ -14,13 +15,24 @@ from typing import Iterator, Union
 # Internal modules.
 from . import common, files
 
-MAIL_SUFFIX = os.path.join("/.meta", "maildir")
+MAIL_SUFFIX = "/" + files.PROJECT_MAILDIR
 
 
 def mailroom_home() -> str:
-    default = os.path.join("~", ".local", "share", "mailroom")
-    path = os.environ.get("MAILROOM_HOME") or os.path.expanduser(default)
-    return os.path.abspath(path)
+    override = os.environ.get("MAILROOM_HOME")
+    if override:
+        return os.path.abspath(override)
+
+    data = os.environ.get("XDG_DATA_HOME")
+    if data and not os.path.isabs(data):
+        common.write_text(
+            "warning: ignoring relative XDG_DATA_HOME, using ~/.local/share\n",
+            sys.stderr,
+        )
+        data = None
+    if not data:
+        data = os.path.expanduser("~/.local/share")
+    return os.path.abspath(os.path.join(data, "boni", "mailroom"))
 
 
 @contextlib.contextmanager
@@ -73,7 +85,8 @@ def project_of(link: str) -> str:
                 common.clean(link), MAIL_SUFFIX
             )
         )
-    # Only the part before .meta, as agents can write from there on.
+    # Resolve only the trusted project path.
+    # Mailbox opens each component below it without following links.
     return os.path.realpath(target[: -len(MAIL_SUFFIX)] or "/")
 
 
@@ -144,8 +157,8 @@ def initialise(name: Union[None, str]) -> str:
             os.symlink(project + MAIL_SUFFIX, os.path.join(links, name))
     return (
         "The mailbox of {} is {}.\n"
-        "In a git repository, exclude /.meta/ in .git/info/exclude.\n"
-    ).format(name, common.clean(project) + MAIL_SUFFIX)
+        "In a git repository, exclude {} in .git/info/exclude.\n"
+    ).format(name, common.clean(project) + MAIL_SUFFIX, files.PROJECT_EXCLUDE)
 
 
 def initialise_user() -> str:

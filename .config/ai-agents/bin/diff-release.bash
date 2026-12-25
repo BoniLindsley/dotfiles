@@ -11,7 +11,7 @@ so the release before VERSION is the next lower version there.
 
 SKILL is the name of a skill in this repository's src/skills,
 or, when it holds a slash, the path to a skill directory,
-such as a draft in .meta/drafts/skills/.
+such as a draft in .boni/drafts/skills/.
 VERSION defaults to the newest release of SKILL.
 
   -h, --help              Show this help

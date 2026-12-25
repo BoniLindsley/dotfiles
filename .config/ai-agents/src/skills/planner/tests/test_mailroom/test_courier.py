@@ -164,10 +164,10 @@ class CourierTest(base.MailroomTest):
         self.ok("planner", "deliver")
         self.assertEqual(len(self.all_mail("flipbot")), 1)
 
-    def test_planted_meta_and_maildir(self) -> None:
+    def test_planted_mailbox_path(self) -> None:
         self.send("planner", "flipbot")
-        for parts in ((".meta",), (".meta", "maildir")):
-            path = self.path("flipbot", *parts)
+        for depth in range(1, len(base.MAILDIR) + 1):
+            path = self.path("flipbot", *base.MAILDIR[:depth])
             os.rename(path, self.path("aside"))
             os.symlink(self.path("aside"), path)
             code, _, err = self.command("planner", "deliver")
@@ -236,7 +236,9 @@ class CourierTest(base.MailroomTest):
     def test_bad_registrations(self) -> None:
         maildirs = self.path("home", "maildirs")
         os.mkdir(os.path.join(maildirs, "dir"))
-        os.symlink("../x/.meta/maildir", os.path.join(maildirs, "relative"))
+        os.symlink(
+            "../x/.boni/mailroom/maildir", os.path.join(maildirs, "relative")
+        )
         os.symlink(self.root, os.path.join(maildirs, "wrong"))
         os.symlink(self.box("gone"), os.path.join(maildirs, "gone"))
         os.symlink(self.box("planner"), os.path.join(maildirs, "zz"))
@@ -247,6 +249,22 @@ class CourierTest(base.MailroomTest):
             self.assertIn(name, err)
         self.assertEqual(self.files("flipbot", "new"), [base])
         self.assertFalse(os.path.exists(self.path("gone")))
+
+    def test_old_registration_cannot_redirect_delivery(self) -> None:
+        link = self.path("home", "maildirs", "flipbot")
+        os.unlink(link)
+        os.symlink(self.path("flipbot", ".meta", "maildir"), link)
+        name = self.send()
+        code, _, error = self.command("planner", "deliver")
+        self.assertEqual(code, 1)
+        self.assertIn("<project>/.boni/mailroom/maildir", error)
+        self.assertEqual(self.files("planner", ".Outbox", "new"), [name])
+        self.assertEqual(self.all_mail("flipbot"), [])
+        self.bad("flipbot", "init")
+        os.unlink(link)
+        self.ok("flipbot", "init")
+        self.ok("planner", "deliver")
+        self.assertEqual(self.all_mail("flipbot"), [name])
 
     def test_recipient_unusable_keeps_mail_queued(self) -> None:
         base = self.send()

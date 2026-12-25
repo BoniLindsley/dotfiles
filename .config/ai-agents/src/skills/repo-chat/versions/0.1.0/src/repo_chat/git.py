@@ -131,7 +131,7 @@ class Repository:
 
     def _arguments(self, arguments: List[str]) -> List[str]:
         # Named, never searched for: a search can find another repository,
-        # such as the project's from .meta/repo-chat/agent,
+        # such as the project's from .boni/repo-chat/agent,
         # and safe.bareRepository=explicit, which some users set,
         # refuses a bare repository found so.
         return ["--git-dir=" + self.path] + arguments

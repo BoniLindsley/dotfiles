@@ -432,7 +432,7 @@ class DeliverTest(base.ThreadTest):
         self.assertEqual(
             out.splitlines(),
             [
-                "Left .meta/repo-chat/bundles/{}: not a thread's bundle,"
+                "Left .boni/repo-chat/bundles/{}: not a thread's bundle,"
                 " THREAD.bundle; remove it.".format(name)
                 for name in (
                     "dir-" + base.TODAY,
@@ -455,12 +455,12 @@ class DeliverTest(base.ThreadTest):
         self.assertEqual(len(lines), 11)
         self.assertEqual(
             lines[9],
-            "Left .meta/repo-chat/bundles/note-09.txt: not a thread's"
+            "Left .boni/repo-chat/bundles/note-09.txt: not a thread's"
             " bundle, THREAD.bundle; remove it.",
         )
         self.assertEqual(
             lines[10],
-            "Left 2 more entries in .meta/repo-chat/bundles"
+            "Left 2 more entries in .boni/repo-chat/bundles"
             " that are not threads' bundles.",
         )
 

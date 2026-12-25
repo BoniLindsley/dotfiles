@@ -1018,3 +1018,10 @@ Records start at 5.1.0; earlier reasons were not kept.
   - Cost: a stray symlink refuses the whole report;
     the directories above `DIR` are not checked:
     finding records safely is `version.sh`'s.
+- **D-43** `[accepted]` 8.2.0 moves compatible records on first use.
+  - User, 2026-12-25: "Versioned skills can do the migration automatically."
+    The user approved this exception to upgrades by request
+    for 8.0.0 and 8.1.0, which share the entry format.
+  - Run the stricter checks before changing a pin.
+    Move registered worktrees through Git to preserve their registration.
+    Keep version queries read-only for discovery and planner setup.

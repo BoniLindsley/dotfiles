@@ -32,17 +32,28 @@ class LauncherTest(unittest.TestCase):
         shutil.copy(LAUNCHER, os.path.join(self.skill, "bin", "repo-chat"))
         for version in ("0.2.0", "0.10.0", "0.9.1"):
             self.add_version(version)
+        self.data = ""
         self.home = os.path.join(self.root, "home")
         self.project = os.path.join(self.root, "flipbot")
-        os.makedirs(os.path.join(self.project, ".meta", "repo-chat"))
+        os.makedirs(os.path.join(self.project, ".boni", "repo-chat"))
         self.repositories = os.path.join(
             self.home,
             ".local",
             "share",
-            "ai-agents",
+            "boni",
             "repo-chat",
             "repositories",
         )
+
+    def test_absolute_data_home(self) -> None:
+        self.data = os.path.join(self.home, "data dir") + "/"
+        self.repositories = os.path.join(
+            self.data, "boni", "repo-chat", "repositories"
+        )
+        self.link(self.make_repository())
+        self.assert_runs(["--version"], ["0.2.0", "--version"])
+        self.data = "relative"
+        self.assertNotEqual(self.run_launcher("--version").returncode, 0)
 
     def add_version(self, version: str) -> None:
         directory = os.path.join(self.skill, "versions", version, "bin")
@@ -75,7 +86,7 @@ class LauncherTest(unittest.TestCase):
 
     def link(self, target: str) -> None:
         os.symlink(
-            target, os.path.join(self.project, ".meta", "repo-chat", "user")
+            target, os.path.join(self.project, ".boni", "repo-chat", "user")
         )
 
     def make_checkout(self, directory: str, origin: str) -> str:
@@ -93,7 +104,7 @@ class LauncherTest(unittest.TestCase):
         return subprocess.run(
             [os.path.join(self.skill, "bin", "repo-chat")] + list(arguments),
             cwd=cwd or self.project,
-            env=dict(os.environ, HOME=self.home),
+            env=dict(os.environ, HOME=self.home, XDG_DATA_HOME=self.data),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             universal_newlines=True,
@@ -146,7 +157,7 @@ class LauncherTest(unittest.TestCase):
     def test_refuses_a_link_of_another_form(self) -> None:
         repository = self.make_repository()
         for target in (
-            os.path.relpath(repository, os.path.join(self.project, ".meta")),
+            os.path.relpath(repository, os.path.join(self.project, ".boni")),
             repository + "/",
             os.path.join(self.repositories, ".", "flipbot.repo-chat.git"),
             os.path.join(
@@ -164,7 +175,7 @@ class LauncherTest(unittest.TestCase):
                 self.link(target)
                 self.assert_refuses(["deliver"], "not of the form")
                 os.unlink(
-                    os.path.join(self.project, ".meta", "repo-chat", "user")
+                    os.path.join(self.project, ".boni", "repo-chat", "user")
                 )
 
     def test_refuses_a_repository_that_is_missing(self) -> None:

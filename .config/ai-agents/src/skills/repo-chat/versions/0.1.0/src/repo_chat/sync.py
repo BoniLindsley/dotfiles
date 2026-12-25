@@ -144,7 +144,7 @@ def _find_clone(directory: str, repositories: str) -> "_Clone":
     top = common.worktree_top(directory)
     if top is None:
         raise common.ChatError(
-            "{} is neither a project's root, with .meta/repo-chat/,"
+            "{} is neither a project's root, with .boni/repo-chat/,"
             " nor in a clone of a chat's repository: run sync"
             " in your clone, or in the project's root".format(
                 common.clean(directory)
@@ -165,7 +165,7 @@ def _find_clone(directory: str, repositories: str) -> "_Clone":
             " run it in your clone of the chat's repository,"
             " made outside the project,"
             " or in the project's root, where it delivers;"
-            " `repo-chat init` there restores .meta/repo-chat/"
+            " `repo-chat init` there restores .boni/repo-chat/"
             " where it is missing".format(where)
         )
     dot_git = os.path.join(top, ".git")

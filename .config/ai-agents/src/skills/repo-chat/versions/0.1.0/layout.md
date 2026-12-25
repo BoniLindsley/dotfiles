@@ -7,9 +7,13 @@ Why it is so is in the skill's [DECISIONS.md](../../DECISIONS.md).
 
 ## The user's repository
 
-`~/.local/share/ai-agents/repo-chat/repositories/<name>.repo-chat.git`
-on the host:
-a bare repository that `repo-chat init` makes,
+`~/.local/share/boni/repo-chat/repositories/<name>.repo-chat.git`
+on the host by default.
+An absolute `XDG_DATA_HOME` replaces `~/.local/share`.
+Use the same base on the host and in containers, including for clones.
+Keep project bundles and the repositories on the same filesystem
+so delivery can rename bundles into the incoming directory.
+This is a bare repository that `repo-chat init` makes,
 named by the project's directory unless the user names it,
 in up to 63 lower-case letters, digits and hyphens.
 A plain `git clone` of it beside the project
@@ -45,11 +49,11 @@ and `sync` finds the repository from the clone's `origin`.
 
 ## The project
 
-Under `.meta/repo-chat/`:
+Under `.boni/repo-chat/`:
 
 - `user`: a symbolic link to the user's repository,
-  exactly
-  `<home>/.local/share/ai-agents/repo-chat/repositories/<name>.repo-chat.git`.
+  exactly `<data home>/boni/repo-chat/repositories/<name>.repo-chat.git`
+  with the data home selected above.
   Agents can write it, so it is read, never followed,
   and used only in that form,
   the repository's `project` key confirming the pair.
@@ -66,8 +70,11 @@ Under `.meta/repo-chat/`:
 - `drafts/<thread>/`: the message and documents an agent writes
   before `send`, which removes them once sent.
 
-`.meta/dockered-claude/config` gets a line `mount = <repository>`
-from `init`, which containers started after it mount read-only.
+`.boni/dockered-claude/config` gets a line `mount = <repository>`
+from `init`.
+The launcher must read this path for new containers
+to mount the repository read-only.
+The launcher owner handles configuration migration.
 
 ## A thread
 

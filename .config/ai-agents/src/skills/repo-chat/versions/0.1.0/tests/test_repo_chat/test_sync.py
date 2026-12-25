@@ -579,7 +579,7 @@ class SyncTest(base.ThreadTest):
         self.assert_trap_unsprung(inside, marker)
 
     def test_refuses_the_project_posing_as_a_clone(self) -> None:
-        # As an agent could leave it: without .meta/repo-chat/,
+        # As an agent could leave it: without .boni/repo-chat/,
         # and with an origin naming the user's repository.
         shutil.rmtree(self.chat())
         self.git(self.project, "remote", "add", "origin", self.user)
@@ -619,7 +619,7 @@ class SyncTest(base.ThreadTest):
         elsewhere = self.path("elsewhere")
         os.mkdir(elsewhere)
         self.assertIn(
-            "is neither a project's root, with .meta/repo-chat/,"
+            "is neither a project's root, with .boni/repo-chat/,"
             " nor in a clone of a chat's repository",
             self.refused(elsewhere),
         )
@@ -742,7 +742,7 @@ class SyncTest(base.ThreadTest):
             "Nothing to send on {0}, and nothing new on it.\n".format(BRANCH)
             + WAITING
             + "Delivered {}, at commit {}.\n".format(THREAD, seconds[0][:12])
-            + "Left .meta/repo-chat/bundles/notes.txt: not a thread's"
+            + "Left .boni/repo-chat/bundles/notes.txt: not a thread's"
             " bundle, THREAD.bundle; remove it.\n"
             "Took in what is new on {}.\n".format(BRANCH),
         )

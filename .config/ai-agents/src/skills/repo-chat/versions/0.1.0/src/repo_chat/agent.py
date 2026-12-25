@@ -1,6 +1,6 @@
 # responsibility: The agent's side of a project's chat:
 # threads on branches of a repository of its own, sent by bundle.
-# |- The repository, .meta/repo-chat/agent, is bare:
+# |- The repository, .boni/repo-chat/agent, is bare:
 #    threads share no working tree or index, and contend for nothing.
 # |- It keeps the user's branches, as last fetched from the user's repository,
 #    under refs/remotes/user/: what bundles leave out.

@@ -35,12 +35,16 @@ Only when the directory is empty:
 these, run in it, print nothing.
 
 ```sh
-ls -A | grep -vxE '\.git|\.meta|\.claude'
+ls -A | grep -vxE '\.git|\.meta|\.boni|\.claude'
 git rev-parse --verify -q HEAD
 bash <objectives-record skill's directory>/version.sh "${PWD}"
 ```
 
 `.meta` and `.claude` may hold configuration of the tools in use.
+Allow only tool configuration such as `.boni/dockered-claude/config`
+and the planner's own Mailroom state in `.boni/`.
+If the version check fails or you cannot rule out other work,
+stop and ask.
 Where `git rev-parse` complains that there is no repository,
 that counts as nothing.
 Inside a subdirectory of a project's repository, do not set up:
@@ -60,7 +64,7 @@ and ask the user for another directory.
    with a first project or area from the user.
    - In git, commit `AGENTS.md` first, asking before committing,
      since the record's branch starts from a commit.
-   - Without git, the record is `.meta/objectives/`,
+   - Without git, the record is `.boni/objectives/`,
      and nothing keeps its history or a copy: say so.
 
 Asking for the planner in an empty directory is the approval to copy.
@@ -107,7 +111,7 @@ If there is no record, propose starting one, and wait for agreement.
 1. Load the record.
    Mention in a line or two what changed or is due;
    do not recite the list.
-   Where `.meta/maildir` exists, look for mail
+   Where `.boni/mailroom/maildir/` exists, look for mail
    as in [The planner's side](project.md#the-planners-side).
 2. Take in what the user says: new items, changes, what is done.
    Record them at once, and say in a line what was recorded.
@@ -182,6 +186,8 @@ but the first version of mail, as [project.md](project.md) says:
 do not start agents, or act as if a service
 it describes existed, until this file says how.
 Take one step at a time, with its way to do it by hand.
+If `.meta/drafts/` exists, wait for the user to move shared drafts.
+In Git, check and exclude `/.boni/drafts/` before writing.
 Draft a change as a copy of the whole skill
-in `.meta/drafts/skills/planner/`, with its reason in
+in `.boni/drafts/skills/planner/`, with its reason in
 [DECISIONS.md](DECISIONS.md), and leave installing it to the user.

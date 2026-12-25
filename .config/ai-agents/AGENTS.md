@@ -21,4 +21,4 @@ They add to the user's `AGENTS.md`.
 - Changes to a skill or an `AGENTS.md` file here
   are made in place under `src/`,
   for the user to review in the working tree,
-  not drafted in `.meta/drafts/`.
+  not drafted in `.boni/drafts/`.

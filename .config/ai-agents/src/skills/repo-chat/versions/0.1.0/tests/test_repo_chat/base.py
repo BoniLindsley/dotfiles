@@ -56,7 +56,9 @@ class ChatTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         # Set when tests run from a hook, for one.
-        for name in ("XDG_CONFIG_HOME",) + repo_chat.git.REPOSITORY_VARIABLES:
+        for name in (
+            "XDG_CONFIG_HOME", "XDG_DATA_HOME"
+        ) + repo_chat.git.REPOSITORY_VARIABLES:
             os.environ.pop(name, None)
         # Tests run as on the host, whether or not they run in a container.
         self.container = False
@@ -66,7 +68,7 @@ class ChatTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.repositories = self.path(
-            "home", ".local", "share", "ai-agents", "repo-chat", "repositories"
+            "home", ".local", "share", "boni", "repo-chat", "repositories"
         )
         self.project = self.make_project("flipbot")
 
@@ -80,7 +82,7 @@ class ChatTest(unittest.TestCase):
         return project
 
     def meta(self, *parts: str, project: str = "") -> str:
-        return os.path.join(project or self.project, ".meta", *parts)
+        return os.path.join(project or self.project, ".boni", *parts)
 
     def chat(self, *parts: str, project: str = "") -> str:
         return self.meta("repo-chat", *parts, project=project)

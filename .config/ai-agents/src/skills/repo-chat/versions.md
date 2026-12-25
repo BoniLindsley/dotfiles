@@ -20,7 +20,7 @@ and refuses a repository of another version.
 Only when the user asks:
 follow the `converting.md` of the version to upgrade to,
 which says what to change in the user's repository,
-the project's `.meta/repo-chat/` and its threads,
+the project's `.boni/repo-chat/` and its threads,
 and which steps the user runs on the host,
 as agents cannot write the user's repository.
 Its last step sets the repository's version.

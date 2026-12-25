@@ -16,15 +16,16 @@ The index is looked for:
 - in git, on each branch meta/*/objectives, as objectives/OBJECTIVES.md
   or OBJECTIVES.md, in its worktree if it has one,
   or else on the branch, printed as BRANCH:PATH;
-- .meta/objectives/OBJECTIVES.md, .objectives/OBJECTIVES.md
-  and OBJECTIVES.md in PROJECT_ROOT.
+- .boni/objectives/OBJECTIVES.md, .meta/objectives/OBJECTIVES.md,
+  .objectives/OBJECTIVES.md and OBJECTIVES.md in PROJECT_ROOT.
 Without a record, nothing is printed.
 
 PROJECT_ROOT is refused, suggesting the project's root where it can,
 where it is in a record's worktree:
-on a branch meta/*/objectives, or at .meta/objectives/NAME;
+on a branch meta/*/objectives, at .boni/objectives/NAME
+or at .meta/objectives/NAME;
 where it is in git but not the top of its worktree;
-and, without git, where it is in .meta/objectives.
+and, without git, where it is in .boni/objectives or .meta/objectives.
 
   -h, --help              Show this help
 HELP
@@ -108,14 +109,18 @@ is_worktree_of() {
 
 # Print the root of the project whose record's worktree is top,
 # or nothing where none is found:
-# top without /.meta/objectives/NAME, if a worktree of the same repository;
+# top without the objectives directory and NAME,
+# if a worktree of the same repository;
 # else the worktree with the trunk of meta/TRUNK/objectives checked out;
 # else the main worktree.
 project_root_of() {
   declare top="$1" branch="$2"
   declare common candidate trunk
   common="$(common_git_dir "${top}")" || return
-  candidate="${top%/.meta/objectives/*}"
+  candidate="${top%/.boni/objectives/*}"
+  if [[ "${candidate}" == "${top}" ]]; then
+    candidate="${top%/.meta/objectives/*}"
+  fi
   if [[ "${candidate}" != "${top}" ]] &&
     is_worktree_of "${candidate}" "${common}"; then
     printf '%s\n' "${candidate}"
@@ -139,13 +144,14 @@ project_root_of() {
 
 # Refuse project where it is not a project's root:
 # in a record's worktree, below the top of its worktree,
-# or, without git, in .meta/objectives.
+# or, without git, in .boni/objectives or .meta/objectives.
 check_root() {
   declare top branch root
   if top="$(git -C "${project}" rev-parse --show-toplevel 2>/dev/null)"; then
     branch="$(git -C "${top}" symbolic-ref -q --short HEAD)" || branch=
     if [[ "${branch}" == meta/*/objectives ]] ||
-      [[ "${top%/*}" == */.meta/objectives ]]; then
+      [[ "${top%/*}" == */.meta/objectives ||
+        "${top%/*}" == */.boni/objectives ]]; then
       root="$(project_root_of "${top}" "${branch}")" || return
       if [[ -n "${root}" ]]; then
         warn "'${project}' is in the worktree of an objectives record;" \
@@ -159,9 +165,14 @@ check_root() {
       warn "'${project}' is not the top of its worktree, '${top}'"
       return 1
     fi
-  elif [[ "${project}/" == */.meta/objectives/* ]]; then
+  elif [[ -e "${project}/.git" || -L "${project}/.git" ]]; then
+    warn "cannot identify the Git worktree at ${project}"
+    return 1
+  elif [[ "${project}/" == */.meta/objectives/* ||
+    "${project}/" == */.boni/objectives/* ]]; then
     root="${project}/"
     root="${root%%/.meta/objectives/*}"
+    root="${root%%/.boni/objectives/*}"
     warn "'${project}' is in an objectives record;" \
       "the project root may be '${root:-/}'"
     return 1
@@ -171,7 +182,7 @@ check_root() {
 # Print a line for each record on a meta/*/objectives branch
 # of the git repository holding project, if it is in one.
 print_git_records() {
-  declare branch worktree path version index
+  declare branch worktree path version index found
   declare -A worktrees=()
 
   git -C "${project}" rev-parse --git-dir >/dev/null 2>&1 || return 0
@@ -184,6 +195,7 @@ print_git_records() {
 
   while IFS= read -r branch; do
     worktree="${worktrees["${branch}"]:-}"
+    found=''
     for path in objectives/OBJECTIVES.md OBJECTIVES.md; do
       if [[ -n "${worktree}" ]]; then
         [[ -f "${worktree}/${path}" ]] || continue
@@ -196,8 +208,13 @@ print_git_records() {
         version="$(index_version <<<"${index}")" || return
         printf '%s\t%s\n' "${version}" "${branch}:${path}"
       fi
+      found=1
       break
     done
+    if [[ -z "${found}" ]]; then
+      warn "no readable index for ${branch}, check worktree registration"
+      return 1
+    fi
   done < <(git -C "${project}" for-each-ref --format='%(refname:short)' \
     'refs/heads/meta/*/objectives')
 }
@@ -205,8 +222,8 @@ print_git_records() {
 # Print a line for each record kept in project's own directory tree.
 print_directory_records() {
   declare path version
-  for path in .meta/objectives/OBJECTIVES.md .objectives/OBJECTIVES.md \
-    OBJECTIVES.md; do
+  for path in .boni/objectives/OBJECTIVES.md .meta/objectives/OBJECTIVES.md \
+    .objectives/OBJECTIVES.md OBJECTIVES.md; do
     [[ -f "${project}/${path}" ]] || continue
     version="$(index_version <"${project}/${path}")" || return
     printf '%s\t%s\n' "${version}" "${project}/${path}"

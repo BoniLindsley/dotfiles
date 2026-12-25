@@ -18,7 +18,7 @@ class InitTest(base.MailroomTest):
     def test_names(self) -> None:
         os.mkdir(self.path("Big Name"))
         self.assertIn("init", self.bad("Big Name", "init"))
-        self.assertFalse(os.path.exists(self.path("Big Name", ".meta")))
+        self.assertFalse(os.path.exists(self.path("Big Name", ".boni")))
         self.bad("Big Name", "init", "courier")
         self.ok("Big Name", "init", "big")
         self.assertEqual(
@@ -29,7 +29,7 @@ class InitTest(base.MailroomTest):
     def test_conflicts_change_nothing(self) -> None:
         os.mkdir(self.path("other"))
         self.assertIn("flipbot", self.bad("other", "init", "flipbot"))
-        self.assertFalse(os.path.exists(self.path("other", ".meta")))
+        self.assertFalse(os.path.exists(self.path("other", ".boni")))
         self.assertIn("already named", self.bad("flipbot", "init", "second"))
 
     def test_repairs_and_keeps_mail(self) -> None:
@@ -46,7 +46,8 @@ class InitTest(base.MailroomTest):
     def test_planted_symlinks(self) -> None:
         victim = self.path("victim")
         os.mkdir(victim)
-        for parts in ((".meta",), (".meta", "maildir")):
+        for depth in range(1, len(base.MAILDIR) + 1):
+            parts = base.MAILDIR[:depth]
             project = "p{}".format(len(parts))
             os.makedirs(self.path(project, *parts[:-1]))
             os.symlink(victim, self.path(project, *parts))
@@ -55,6 +56,25 @@ class InitTest(base.MailroomTest):
                 os.path.lexists(self.path("home", "maildirs", project))
             )
         self.assertEqual(os.listdir(victim), [])
+
+    def test_existing_mail_at_the_old_path_is_left_alone(self) -> None:
+        old = self.path("flipbot", ".meta", "maildir")
+        os.makedirs(os.path.dirname(old))
+        os.rename(self.box("flipbot"), old)
+        self.assertIn("no usable mailbox", self.bad("flipbot", "list"))
+        os.unlink(self.path("home", "maildirs", "flipbot"))
+        output = self.ok("flipbot", "init", "fresh")
+        self.assertIn(self.box("flipbot"), output)
+        self.assertEqual(
+            os.readlink(self.path("home", "maildirs", "fresh")),
+            self.box("flipbot"),
+        )
+        for path, name in ((old, "flipbot"), (self.box("flipbot"), "fresh")):
+            with open(os.path.join(path, mailroom.common.HINT)) as hint:
+                self.assertEqual(hint.read().strip(), name)
+        self.send("flipbot", "planner")
+        self.assertEqual(os.listdir(os.path.join(old, ".Outbox", "new")), [])
+        self.assertEqual(len(self.files("flipbot", ".Outbox", "new")), 1)
 
     def test_planted_hint_is_replaced(self) -> None:
         victim = self.path("victim")

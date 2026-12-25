@@ -4,7 +4,7 @@ __help() {
   cat <<HELP
 Usage: ${script_name} [--help] [--all] [DRAFTS_DIR]
 
-Install skill drafts from a project's .meta/drafts/skills
+Install skill drafts from a project's .boni/drafts/skills
 over the skills in this repository's src/skills,
 which containers see as ~/.agents/skills once deployed.
 
@@ -14,9 +14,10 @@ then go on to choose drafts to install.
   -h, --help              Show this help
   -a, --all               Install every draft that differs, without prompting
 
-DRAFTS_DIR defaults to .meta/drafts/skills
-in the nearest directory up from the working directory holding .meta,
-else in the root of the git repository, else in the working directory.
+DRAFTS_DIR defaults to .boni/drafts/skills in the current directory.
+Run at the project root or pass an explicit directory from elsewhere.
+If .meta/drafts exists, move or reconcile it before using the default.
+Installation replaces whole skill directories, including local edits.
 
 Environment:
   AGENTS_SKILLS_DIR       Skills directory to install into
@@ -53,19 +54,18 @@ parse_arguments() {
   fi
 }
 
-# Set drafts_dir to .meta/drafts/skills in the nearest directory up
-# from the working directory holding .meta,
-# since projects outside git keep one too;
-# failing that, in the root of the git repository or the working directory.
+# Set drafts_dir in this directory only.
+# Searching upwards can install a parent project's drafts.
 find_drafts_directory() {
-  declare root="${PWD}"
-  while [[ ! -d "${root}/.meta" && "${root}" != / ]]; do
-    root="$(dirname -- "${root}")" || return
-  done
-  if [[ ! -d "${root}/.meta" ]]; then
-    root="$(git rev-parse --show-toplevel 2>/dev/null)" || root="${PWD}"
+  if [[ -e .meta/drafts || -L .meta/drafts ]]; then
+    warn "check .meta/drafts and .boni/drafts or give an explicit directory"
+    return 1
   fi
-  drafts_dir="${root%/}/.meta/drafts/skills"
+  if [[ -L .boni || -L .boni/drafts || -L .boni/drafts/skills ]]; then
+    warn "linked drafts path, give an explicit directory"
+    return 1
+  fi
+  drafts_dir="${PWD%/}/.boni/drafts/skills"
 }
 
 # Print the version in a SKILL.md front matter, or nothing.
